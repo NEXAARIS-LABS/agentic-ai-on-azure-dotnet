@@ -2,6 +2,7 @@ using System.ComponentModel.DataAnnotations;
 
 namespace AgenticAi.Application;
 
+/// <summary>Settings for the model. Temperature, top_p and the reply length belong to each prompt.</summary>
 public sealed class ModelOptions
 {
     public const string Section = "Model";
@@ -10,14 +11,10 @@ public sealed class ModelOptions
     [Required]
     public string Name { get; set; } = "";
 
-    /// <summary>Leave empty for models that don't accept it, such as some reasoning models.</summary>
-    [Range(0.0, 2.0)]
-    public float? Temperature { get; set; }
+    /// <summary>Set to false for models that reject temperature and top_p, such as some reasoning models.</summary>
+    public bool AcceptsSampling { get; set; } = true;
 
-    /// <summary>Leave empty for models that don't accept it, such as some reasoning models.</summary>
-    [Range(0.0, 1.0)]
-    public float? TopP { get; set; }
-
-    [Range(1, 100_000)]
-    public int MaxOutputTokens { get; set; } = 1_000;
+    /// <summary>Roughly how much of a conversation to send. Older messages are left out.</summary>
+    [Range(1, 1_000_000)]
+    public int MaxHistoryTokens { get; set; } = 2_500;
 }

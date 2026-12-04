@@ -14,7 +14,8 @@ public sealed record Message(Speaker Speaker, string Text);
 /// <summary>A conversation that is ready for a reply.</summary>
 public sealed class Conversation
 {
-    public const int MaximumLength = 20_000;
+    /// <summary>Applies to the latest message. Older ones are trimmed to fit the model.</summary>
+    public const int MaximumMessageLength = 8_000;
 
     private Conversation(IReadOnlyList<Message> messages) => Messages = messages;
 
@@ -30,8 +31,8 @@ public sealed class Conversation
             [] => "The conversation is empty.",
             _ when messages.Any(message => string.IsNullOrWhiteSpace(message?.Text)) => "A message has no text.",
             [.., { Speaker: not Speaker.User }] => "The last message must come from the user.",
-            _ when messages.Sum(message => (long)message.Text.Length) > MaximumLength =>
-                $"The conversation is longer than {MaximumLength} characters.",
+            [.., { Text.Length: > MaximumMessageLength }] =>
+                $"The message is longer than {MaximumMessageLength} characters.",
             _ => null,
         };
 

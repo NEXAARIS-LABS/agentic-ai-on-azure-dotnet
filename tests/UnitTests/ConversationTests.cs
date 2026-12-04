@@ -12,7 +12,7 @@ public class ConversationTests
         new[] { Question, Answer },
         new[] { new Message(Speaker.User, " ") },
         new Message[] { null! },
-        new[] { new Message(Speaker.User, new string('a', Conversation.MaximumLength + 1)) });
+        new[] { new Message(Speaker.User, new string('a', Conversation.MaximumMessageLength + 1)) });
 
     [Fact]
     public void Accepts_a_conversation_that_ends_with_the_user()

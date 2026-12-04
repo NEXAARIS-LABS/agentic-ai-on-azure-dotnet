@@ -1,8 +1,11 @@
 using System.ClientModel.Primitives;
 using AgenticAi.Application;
+using AgenticAi.Application.Prompts;
+using AgenticAi.Infrastructure.Prompts;
 using Azure.Identity;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Options;
 using OllamaSharp;
 using OpenAI;
@@ -11,7 +14,7 @@ namespace AgenticAi.Infrastructure.Models;
 
 public static class ModelRegistration
 {
-    /// <summary>Registers the configured model provider. Invalid settings stop the app at start-up.</summary>
+    /// <summary>Registers the configured model provider and the prompts. Invalid settings or prompts stop the app at start-up.</summary>
     public static IServiceCollection AddModels(this IServiceCollection services)
     {
         services.AddOptions<ModelOptions>()
@@ -26,13 +29,17 @@ public static class ModelRegistration
 
         // Telemetry is outermost, so retries count as one model call.
         services.AddChatClient(CreateClient)
-            .UseOpenTelemetry(sourceName: "AgenticAi.Models")
+            // Set explicitly, because an environment variable can otherwise add message content to the trace.
+            .UseOpenTelemetry(sourceName: "AgenticAi.Models", configure: telemetry => telemetry.EnableSensitiveData = false)
+            .Use(inner => new PromptTelemetryChatClient(inner))
             .Use((inner, provider) => new ResilientChatClient(
                 inner,
                 provider.GetRequiredService<IOptions<ModelProviderOptions>>().Value.ResponseTimeout,
                 retryDelay: TimeSpan.FromSeconds(1)));
 
-        return services.AddSingleton<ChatUseCase>();
+        services.AddSingleton<IPromptProvider>(PromptProvider.Load());
+        services.TryAddSingleton(TimeProvider.System);
+        return services.AddSingleton<ChatUseCase>().AddSingleton<SummaryUseCase>();
     }
 
     private static IChatClient CreateClient(IServiceProvider services)
