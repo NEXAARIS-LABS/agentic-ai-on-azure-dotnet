@@ -41,7 +41,8 @@ public sealed class SummaryUseCase(IChatClient client, IPromptProvider prompts, 
         var chatOptions = prompt.CreateOptions(model);
         chatOptions.ResponseFormat = Format;
 
-        var history = TokenBudget.Trim(conversation.Messages, model.MaxHistoryTokens);
+        var history = TokenBudget.Trim(
+            conversation.Messages, model.MaxHistoryTokens, message => JsonSerializer.Serialize(message, Json));
         List<ChatMessage> messages =
         [
             new(ChatRole.System, prompt.Text),

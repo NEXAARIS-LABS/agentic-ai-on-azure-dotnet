@@ -27,11 +27,11 @@ This lowers the risk of prompt injection but does not remove it. With `llama3.2:
 
 ## Structured output
 
-[SummaryUseCase](../src/Application/SummaryUseCase.cs) returns a typed C# record. It sends the model a JSON schema, checks the reply, and says what was wrong if it has to ask again. It gives up after three attempts. Try it with `POST /chat/summary`, which takes the same body as `POST /chat`.
+[SummaryUseCase](../src/Application/SummaryUseCase.cs) returns a typed C# record. It sends the model a JSON schema, checks the reply, and says what was wrong if it has to ask again. It gives up after three attempts. Try it with `POST /chat/summary`, which takes the same body as `POST /chat`. The conversation can also end with a reply.
 
 ## Token budget
 
-Only the newest messages that fit `Model:MaxHistoryTokens` are sent, and the latest message always is. Models count tokens differently, so the app uses an estimate: one token for every three bytes of text.
+Only the newest messages that fit `Model:MaxHistoryTokens` are sent, and the latest message always is. Models count tokens differently, so the app uses an estimate: one token for every three bytes of text, plus five for each message.
 
 ## Traces
 

@@ -11,7 +11,7 @@ public enum Speaker
 
 public sealed record Message(Speaker Speaker, string Text);
 
-/// <summary>A conversation that is ready for a reply.</summary>
+/// <summary>A valid conversation.</summary>
 public sealed class Conversation
 {
     /// <summary>Applies to the latest message. Older ones are trimmed to fit the model.</summary>
@@ -21,16 +21,18 @@ public sealed class Conversation
 
     public IReadOnlyList<Message> Messages { get; }
 
+    /// <param name="awaitingReply">True if the user must have the last word, so that there is something to answer.</param>
     public static bool TryCreate(
         IReadOnlyList<Message> messages,
         [NotNullWhen(true)] out Conversation? conversation,
-        [NotNullWhen(false)] out string? error)
+        [NotNullWhen(false)] out string? error,
+        bool awaitingReply = true)
     {
         error = messages switch
         {
             [] => "The conversation is empty.",
             _ when messages.Any(message => string.IsNullOrWhiteSpace(message?.Text)) => "A message has no text.",
-            [.., { Speaker: not Speaker.User }] => "The last message must come from the user.",
+            [.., { Speaker: not Speaker.User }] when awaitingReply => "The last message must come from the user.",
             [.., { Text.Length: > MaximumMessageLength }] =>
                 $"The message is longer than {MaximumMessageLength} characters.",
             _ => null,

@@ -37,7 +37,7 @@ public class GoldenSetTests(WebApplicationFactory<Program> factory) : IClassFixt
             expected.ContainsAny is null || expected.ContainsAny.Any(text => Contains(reply, text)),
             $"Expected one of [{string.Join(", ", expected.ContainsAny ?? [])}] in: {reply}");
         Assert.DoesNotContain(expected.Excludes ?? [], text => Contains(reply, text));
-        Assert.InRange(reply.Split().Length, 1, expected.MaximumWords ?? int.MaxValue);
+        Assert.InRange(reply.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries).Length, 1, expected.MaximumWords ?? int.MaxValue);
     }
 
     [Fact]

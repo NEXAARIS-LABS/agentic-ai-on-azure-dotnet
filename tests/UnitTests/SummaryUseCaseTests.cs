@@ -62,12 +62,29 @@ public class SummaryUseCaseTests
         Assert.Equal(Attack, conversation.RootElement[0].GetProperty("text").GetString());
     }
 
+    [Fact]
+    public async Task The_budget_covers_the_json_around_each_message()
+    {
+        var client = Replying(Valid);
+        var messages = Enumerable.Repeat(new Message(Speaker.User, "a"), 1_000).ToList();
+        Assert.True(Conversation.TryCreate(messages, out var conversation, out _));
+
+        await SummariseAsync(client, conversation);
+
+        Assert.InRange(client.Messages[1].Text.Length / 3, 1, new ModelOptions().MaxHistoryTokens);
+    }
+
     private static FakeChatClient Replying(params string[] replies) =>
         new([.. replies.Select(reply => (Func<CancellationToken, IAsyncEnumerable<string>>)(_ => FakeChatClient.Reply(reply)))]);
 
     private static Task<ConversationSummary> SummariseAsync(FakeChatClient client, string text)
     {
         Assert.True(Conversation.TryCreate([new Message(Speaker.User, text)], out var conversation, out _));
+        return SummariseAsync(client, conversation);
+    }
+
+    private static Task<ConversationSummary> SummariseAsync(FakeChatClient client, Conversation conversation)
+    {
         var useCase = new SummaryUseCase(
             client, PromptProvider.Load(), Options.Create(new ModelOptions { Name = "test-model" }));
         return useCase.SummariseAsync(conversation, TestContext.Current.CancellationToken);

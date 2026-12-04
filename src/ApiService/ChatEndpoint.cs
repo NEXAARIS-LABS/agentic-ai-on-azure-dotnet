@@ -23,7 +23,7 @@ internal static class ChatEndpoint
 
     private static async Task<Results<Ok<ConversationSummary>, ProblemHttpResult>> SummariseAsync(
         ChatRequest request, SummaryUseCase summary, CancellationToken cancellationToken) =>
-        Conversation.TryCreate(request.Messages, out var conversation, out var error)
+        Conversation.TryCreate(request.Messages, out var conversation, out var error, awaitingReply: false)
             ? TypedResults.Ok(await summary.SummariseAsync(conversation, cancellationToken))
             : TypedResults.Problem(error, statusCode: StatusCodes.Status400BadRequest);
 }

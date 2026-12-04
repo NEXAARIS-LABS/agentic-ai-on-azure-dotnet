@@ -22,8 +22,9 @@ public sealed class ChatUseCase(
         List<ChatMessage> messages =
         [
             new(ChatRole.System, prompt.Text),
-            .. TokenBudget.Trim(conversation.Messages, model.MaxHistoryTokens).Select(message => new ChatMessage(
-                message.Speaker is Speaker.User ? ChatRole.User : ChatRole.Assistant, message.Text)),
+            .. TokenBudget.Trim(conversation.Messages, model.MaxHistoryTokens, message => message.Text)
+                .Select(message => new ChatMessage(
+                    message.Speaker is Speaker.User ? ChatRole.User : ChatRole.Assistant, message.Text)),
         ];
 
         await foreach (var update in client.GetStreamingResponseAsync(
