@@ -1,5 +1,7 @@
 using System.Net;
 using System.Net.Http.Json;
+using System.Net.ServerSentEvents;
+using System.Text.Json;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
@@ -21,6 +23,25 @@ public class ChatTests(ApiFactory factory) : IClassFixture<ApiFactory>
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         Assert.Equal("text/event-stream", response.Content.Headers.ContentType?.MediaType);
         Assert.Contains("data: ", await response.Content.ReadAsStringAsync(Cancellation), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Sends_the_sources_then_the_text_then_the_citations()
+    {
+        await using var model = await FakeModel.StartAsync(
+            "You get 25 days.", """{"quotes":["You get 25 days of annual leave a year"]}""");
+        using var configured = factory.WithWebHostBuilder(host => host.UseSetting("ModelProvider:Endpoint", model.Endpoint));
+        using var client = configured.CreateClient();
+
+        using var response = await PostAsync(client, "user");
+        await using var stream = await response.Content.ReadAsStreamAsync(Cancellation);
+        var events = await SseParser.Create(stream).EnumerateAsync(Cancellation).ToListAsync(Cancellation);
+
+        Assert.Equal(["sources", "message", "checking", "citations"], events.Select(item => item.EventType));
+        Assert.Equal("You get 25 days.", events[1].Data);
+        var statement = Assert.Single(JsonSerializer.Deserialize<JsonElement[]>(events[3].Data)!);
+        Assert.Equal("QuoteVerified", statement.GetProperty("support").GetString());
+        Assert.Equal(1, statement.GetProperty("source").GetInt32());
     }
 
     [Theory]

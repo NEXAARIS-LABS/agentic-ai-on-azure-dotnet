@@ -40,6 +40,7 @@ Each row is a statement from the LinkedIn post. **Proven** means the linked code
 | Search combines meaning and keywords | 2 | Proven: locally | [Postgres search](../src/Infrastructure/Knowledge/PostgresKnowledgeSearch.cs), [fusion test](../tests/UnitTests/ReciprocalRankFusionTests.cs) |
 | Only changed documents are indexed again, and deleted ones are removed | 2 | Proven | [Test](../tests/UnitTests/IndexingUseCaseTests.cs) |
 | Tables are kept whole | 2 | Proven | [Test](../tests/UnitTests/StructuredChunkingTests.cs) |
-| Answers come from the documents and cite them | 2 | Proven: locally, with a small model that often cites the wrong passage | [Evaluation](evaluation.md) |
+| Answers come from the documents | 2 | Proven: locally | [Evaluation](evaluation.md) |
+| Citations are quote-verified: code finds each quote in a source, and marks statements without one | 2 | Proven: locally. A matching quote doesn't prove the statement. | [Quote verifier](../src/Application/Citations/QuoteVerifier.cs), [test](../tests/UnitTests/QuoteVerifierTests.cs) |
 | Retrieved text is sent as data, not as instructions | 2 | Proven | [Test](../tests/UnitTests/ChatUseCaseTests.cs) |
 | Prompts are tested against a real model | 1 | Proven: locally, skipped in CI | [Golden set](../tests/IntegrationTests/golden-set.json), [test](../tests/IntegrationTests/GoldenSetTests.cs) |

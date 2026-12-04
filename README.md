@@ -20,9 +20,28 @@ The console prints a link to the Aspire dashboard. Open the `web` resource from 
 
 The documents are indexed when the app starts. To index them again after a change, restart the `indexer` resource from the dashboard. The chat only answers from the documents, so it doesn't work as a general assistant.
 
-The first run downloads Ollama, a small language model and an embedding model, several gigabytes in total, so it takes a few minutes. No GPU is needed.
+The first run downloads Ollama, a small language model and an embedding model, several gigabytes in total, so it takes a few minutes. No GPU is needed, but answers are faster and better with one.
 
 **Cost:** it runs on your own machine at no cost. Nothing is created in Azure.
+
+### Use a graphics card, or your own Ollama
+
+By default, Ollama runs in a container on the processor, with a small model. The small model trades quality for portability. If you have an NVIDIA card with 24 GB of memory, use a larger one:
+
+```shell
+dotnet user-secrets --project src/AppHost set "Ollama:Mode" "Gpu"
+dotnet user-secrets --project src/AppHost set "Ollama:Profile" "local-gpu"
+```
+
+| Setting | Values |
+|---|---|
+| `Ollama:Mode` | `Cpu` (default), `Gpu` for a container that uses an NVIDIA card, or `Existing` for an Ollama that is already running |
+| `Ollama:Endpoint` | The address for `Existing`. The default is `http://localhost:11434`. |
+| `Ollama:Profile` | `small` (default, `llama3.2:3b`) or `local-gpu` (`gemma4:26b`, an 18 GB download) |
+
+- Docker must be able to use the card. `docker run --rm --gpus all ollama/ollama --version` fails if it can't. On Linux, install the [NVIDIA Container Toolkit](https://docs.nvidia.com/datacenter/cloud-native/container-toolkit/latest/install-guide.html).
+- `Existing` doesn't download anything. First run `ollama pull` for the chat model and for `nomic-embed-text`.
+- The [evaluation](docs/evaluation.md) compares the profiles, and [this decision](docs/adr/0012-local-model-profiles.md) explains the choice of model.
 
 ### Use Microsoft Foundry instead
 

@@ -1,0 +1,23 @@
+{
+  "name": "v0.3.1 small",
+  "measures": {
+    "The search found a passage with the answer": "20 of 20",
+    "The answer was correct": "20 of 20",
+    "The answer was correct and cited a passage that contains it": "20 of 20",
+    "As above, and the passage is in the right document": "20 of 20",
+    "Correct answers with a statement that has no citation": "0 of 20",
+    "Questions without an answer that were refused": "5 of 5",
+    "Time for the whole answer": "7.7 seconds (median), 14.4 (longest)",
+    "Time until the citations appear": "15.7 seconds (median), 37.8 (longest)"
+  },
+  "settings": {
+    "Date of the run": "4 December 2026",
+    "Chat model": "llama3.2:3b",
+    "Embedding model": "nomic-embed-text",
+    "Runs on": "Processor only, 24 logical processors",
+    "Search": "Meaning and keyword, best 5 chunks",
+    "Chunk length": "1200 characters, 100 overlap",
+    "Context limit": "About 2000 tokens"
+  },
+  "mistakes": []
+}

@@ -7,6 +7,8 @@ internal static class KnowledgeTelemetry
 {
     public const string ChunkCount = "chunk.count";
     public const string DocumentName = "document.name";
+    public const string StatementCount = "statement.count";
+    public const string VerifiedCount = "statement.verified_count";
 
     private static readonly ActivitySource Source = new("AgenticAi.Knowledge");
 

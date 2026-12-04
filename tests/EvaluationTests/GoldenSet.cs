@@ -1,4 +1,3 @@
-using System.Globalization;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 
@@ -14,9 +13,16 @@ internal sealed record GoldenQuestion(string Question, string? Source, string[]?
 
 internal sealed record Passage(int Number, string Source, string Text);
 
+internal sealed record Statement(string Text, string Support, int? Source);
+
 /// <summary>How the app did on one question.</summary>
 internal sealed partial record Result(
-    GoldenQuestion Question, string Reply, IReadOnlyList<Passage> Passages, TimeSpan Time)
+    GoldenQuestion Question,
+    string Reply,
+    IReadOnlyList<Passage> Passages,
+    IReadOnlyList<Statement> Statements,
+    TimeSpan AnswerTime,
+    TimeSpan CitationTime)
 {
     private const string Refusal = "not found in the documents";
 
@@ -26,30 +32,27 @@ internal sealed partial record Result(
     public bool IsRetrieved => Passages.Any(passage => passage.Source == Question.Source && HasAnswer(passage.Text));
 
     /// <summary>The reply is right, or is a refusal when the documents don't have the answer.</summary>
-    public bool IsCorrect => IsAnswerable ? HasAnswer(Reply) && !IsRefusal : IsRefusal && Cited.Count == 0;
+    public bool IsCorrect => IsAnswerable ? HasAnswer(Reply) && !IsRefusal : IsRefusal && !Cited.Any();
 
     /// <summary>A passage that the reply cites holds the answer.</summary>
     public bool IsGrounded => Passages.Any(passage => Cited.Contains(passage.Number) && HasAnswer(passage.Text));
 
-    public int Statements => Sentences.Length;
+    /// <summary>A passage that the reply cites holds the answer, and is in the right document.</summary>
+    public bool IsFromRightDocument => Passages.Any(passage =>
+        Cited.Contains(passage.Number) && passage.Source == Question.Source && HasAnswer(passage.Text));
 
-    public int CitedStatements => Sentences.Count(sentence => CitationNumber().IsMatch(sentence));
+    public bool HasUnsupportedStatement => Statements.Any(statement => statement.Support is "Missing" or "NotChecked");
 
     private bool IsRefusal => Reply.Contains(Refusal, StringComparison.OrdinalIgnoreCase);
 
-    private HashSet<int> Cited =>
-        [.. CitationNumber().Matches(Reply).Select(match => int.Parse(match.Value, CultureInfo.InvariantCulture))];
-
-    private string[] Sentences => SentenceBreak().Split(Reply.Trim());
+    private IEnumerable<int> Cited => Statements.Where(statement => statement.Source is not null).Select(statement => statement.Source!.Value);
 
     private bool HasAnswer(string text) =>
-        Question.Answer?.Any(answer => text.Contains(answer, StringComparison.OrdinalIgnoreCase)) is true;
+        Question.Answer?.Any(answer => Plain(text).Contains(answer, StringComparison.OrdinalIgnoreCase)) is true;
 
-    // A number in square brackets, also when there are several: [1, 2].
-    [GeneratedRegex(@"(?<=\[[\d, ]*)\d+(?=[\d, ]*\])")]
-    private static partial Regex CitationNumber();
+    // Some models write typographic spaces and apostrophes, which don't make an answer wrong.
+    private static string Plain(string text) => Space().Replace(text, " ").Replace('’', '\'');
 
-    // A citation can come after the full stop.
-    [GeneratedRegex(@"(?<=[.!?](?:\s*\[[\d, ]+\])*)\s+(?=[A-Z])")]
-    private static partial Regex SentenceBreak();
+    [GeneratedRegex(@"\s+")]
+    private static partial Regex Space();
 }

@@ -1,7 +1,6 @@
 using System.Runtime.CompilerServices;
 using System.Text.Encodings.Web;
 using System.Text.Json;
-using System.Text.RegularExpressions;
 using AgenticAi.Application.Knowledge;
 using AgenticAi.Application.Prompts;
 using AgenticAi.Domain;
@@ -10,17 +9,24 @@ using Microsoft.Extensions.Options;
 
 namespace AgenticAi.Application;
 
-/// <summary>A passage the reply can cite. The reply refers to it by number, such as [1].</summary>
+/// <summary>A passage that the reply can cite.</summary>
 public sealed record Citation(int Number, string Source, string? Section, int? Page, string Text);
 
-public sealed record ChatReply(IReadOnlyList<Citation> Sources, IAsyncEnumerable<string> Text);
+public sealed record ChatReply(IReadOnlyList<Citation> Sources, IAsyncEnumerable<string> Text)
+{
+    /// <summary>What was sent to the model, so that the conversation can go on.</summary>
+    internal IReadOnlyList<ChatMessage> Messages { get; init; } = [];
+}
 
 /// <summary>Answers questions from the documents.</summary>
-public sealed partial class ChatUseCase(
+public sealed class ChatUseCase(
     IChatClient client, IPromptProvider prompts, IKnowledgeSearch search, IOptions<ModelOptions> options)
 {
+    /// <summary>Part of the sentence that prompts/chat.md asks for when the documents have no answer.</summary>
+    internal const string Refusal = "not found in the documents";
+
     // Quotes are still escaped, so a passage can't break out of its JSON string.
-    private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web)
+    internal static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web)
     {
         Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
     };
@@ -30,7 +36,9 @@ public sealed partial class ChatUseCase(
     {
         var question = conversation.Messages[^1].Text;
         var sources = await FindSourcesAsync(question, cancellationToken);
-        return new ChatReply(sources, GenerateAsync(conversation, question, sources, cancellationToken));
+        var prompt = prompts.Render(PromptDefinition.Chat, new Dictionary<string, string>());
+        var messages = CreateMessages(prompt, conversation, question, sources);
+        return new ChatReply(sources, GenerateAsync(prompt, messages, sources.Count, cancellationToken)) { Messages = messages };
     }
 
     private async Task<IReadOnlyList<Citation>> FindSourcesAsync(string question, CancellationToken cancellationToken)
@@ -47,26 +55,15 @@ public sealed partial class ChatUseCase(
         ];
     }
 
-    private async IAsyncEnumerable<string> GenerateAsync(
-        Conversation conversation,
-        string question,
-        IReadOnlyList<Citation> sources,
-        [EnumeratorCancellation] CancellationToken cancellationToken)
+    private List<ChatMessage> CreateMessages(
+        Prompt prompt, Conversation conversation, string question, IReadOnlyList<Citation> sources)
     {
-        using var step = KnowledgeTelemetry.Start("generate");
-        step?.SetTag(KnowledgeTelemetry.ChunkCount, sources.Count);
-
-        var model = options.Value;
-        var prompt = prompts.Render(PromptDefinition.Chat, new Dictionary<string, string>());
-        var history = TokenBudget.Trim(conversation.Messages, model.MaxHistoryTokens, message => message.Text);
-        List<ChatMessage> messages =
+        var history = TokenBudget.Trim(conversation.Messages, options.Value.MaxHistoryTokens, message => message.Text);
+        return
         [
             new(ChatRole.System, prompt.Text),
-            .. history.SkipLast(1).Select(message => message.Speaker is Speaker.User
-                ? new ChatMessage(ChatRole.User, message.Text)
-
-                // Numbers in an earlier reply refer to that reply's sources.
-                : new ChatMessage(ChatRole.Assistant, CitationNumber().Replace(message.Text, ""))),
+            .. history.SkipLast(1).Select(message => new ChatMessage(
+                message.Speaker is Speaker.User ? ChatRole.User : ChatRole.Assistant, message.Text)),
             new(ChatRole.User, JsonSerializer.Serialize(
                 new
                 {
@@ -75,9 +72,19 @@ public sealed partial class ChatUseCase(
                 },
                 Json)),
         ];
+    }
+
+    private async IAsyncEnumerable<string> GenerateAsync(
+        Prompt prompt,
+        IReadOnlyList<ChatMessage> messages,
+        int sourceCount,
+        [EnumeratorCancellation] CancellationToken cancellationToken)
+    {
+        using var step = KnowledgeTelemetry.Start("generate");
+        step?.SetTag(KnowledgeTelemetry.ChunkCount, sourceCount);
 
         await foreach (var update in client.GetStreamingResponseAsync(
-            messages, prompt.CreateOptions(model), cancellationToken))
+            messages, prompt.CreateOptions(options.Value), cancellationToken))
         {
             if (update.Text.Length > 0)
             {
@@ -85,8 +92,4 @@ public sealed partial class ChatUseCase(
             }
         }
     }
-
-    // Matches [1] and [1, 2].
-    [GeneratedRegex(@"\s*\[\d+(?:,\s*\d+)*\]")]
-    private static partial Regex CitationNumber();
 }

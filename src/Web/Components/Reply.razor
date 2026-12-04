@@ -1,31 +1,37 @@
-@using System.Globalization
-@using System.Text.RegularExpressions
-
-@* Shows a reply, with a button for each citation. Selecting one shows the passage it came from. *@
-@foreach (var part in CitationGroup.Split(Text))
+@* Shows a reply. Each statement has a button for its source, or says that none was found. *@
+@if (Statements.Count == 0)
 {
-    var citations = CitationGroup.IsMatch(part) ? FindSources(part) : [];
-    if (citations.Count == 0)
-    {
-        @part
-    }
+    @Text
+}
 
-    foreach (var citation in citations)
+@foreach (var statement in Statements)
+{
+    @statement.Text
+    @if (FindSource(statement) is { } source)
     {
-        <button type="button" class="citation" aria-expanded="@(_selected == citation ? "true" : "false")" aria-label="@($"Source {citation.Number}: {citation.Source}")" @onclick="() => Select(citation)">@citation.Number</button>
+        <button type="button" class="citation" aria-expanded="@(_selected == statement ? "true" : "false")" aria-label="@($"Source {source.Number}: {source.Source}")" @onclick="() => Select(statement)">@source.Number</button>
+    }
+    else if (statement.Support == "Missing")
+    {
+        <span class="unsupported">No supporting quote found</span>
     }
 }
-@if (_selected is not null)
+@if (Statements.Any(statement => statement.Support == "NotChecked"))
 {
-    <span class="source"><strong>@_selected.Source</strong><em>@_selected.Section@(_selected.Page is { } page ? $", page {page}" : "")</em>@_selected.Text</span>
+    <span class="unsupported">The sources could not be checked</span>
+}
+@if (_selected is not null && FindSource(_selected) is { } selected)
+{
+    <span class="source">
+        <strong>@selected.Source</strong>
+        <em>@selected.Section@(selected.Page is { } page ? $", page {page}" : "")</em>
+        <span>Quote-verified: <mark>@_selected.Quote</mark></span>
+        <span class="passage">@selected.Text</span>
+    </span>
 }
 
 @code {
-    // Matches [1] and [1, 2].
-    private static readonly Regex CitationGroup = new(@"(\[\d{1,3}(?:,\s*\d{1,3})*\])");
-    private static readonly Regex Number = new(@"\d+");
-
-    private Citation? _selected;
+    private Statement? _selected;
 
     [Parameter, EditorRequired]
     public string Text { get; set; } = "";
@@ -33,12 +39,12 @@
     [Parameter, EditorRequired]
     public IReadOnlyList<Citation> Sources { get; set; } = [];
 
-    private void Select(Citation citation) => _selected = _selected == citation ? null : citation;
+    /// <summary>Empty until the sources have been checked.</summary>
+    [Parameter, EditorRequired]
+    public IReadOnlyList<Statement> Statements { get; set; } = [];
 
-    private List<Citation> FindSources(string group) =>
-        [
-            .. Number.Matches(group)
-                .Select(match => int.Parse(match.Value, CultureInfo.InvariantCulture))
-                .SelectMany(number => Sources.Where(source => source.Number == number)),
-        ];
+    private void Select(Statement statement) => _selected = _selected == statement ? null : statement;
+
+    private Citation? FindSource(Statement statement) =>
+        Sources.FirstOrDefault(source => source.Number == statement.Source);
 }

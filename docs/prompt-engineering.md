@@ -31,17 +31,11 @@ This lowers the risk of prompt injection but does not remove it. With `llama3.2:
 
 ## Grounded answers
 
-The chat answers only from the documents. The app finds the best passages and sends them with the question. Each one has a number, which the model puts in square brackets after the statement it supports. If the documents have no answer, the model says so.
+The chat answers only from the documents. The app finds the best passages and sends them with the question. If the documents have no answer, the model says so.
 
-The small default model is the weak point. I compared three models on 25 questions that are not in the golden set, with the passages shuffled so that guessing doesn't help:
+A second call then asks the model for one quote for each statement, and [code](../src/Application/Citations/QuoteVerifier.cs) finds the passage that holds the quote. The model doesn't choose the source, because small models often choose the wrong one. [This decision](adr/0011-quote-verified-citations.md) has the details.
 
-| Model | Cited exactly the right passage | Notes |
-|---|---|---|
-| `llama3.2:3b` | 17 of 20 | Chosen |
-| `gemma3:4b` | 9 of 20 | |
-| `qwen3:4b` | 19 of 20, with an earlier version of the prompt | Wrote out its reasoning in nearly every reply, even with that turned off |
-
-On the golden set, the chosen model still cites the wrong passage too often. See the [evaluation](evaluation.md) for the last result. A larger model in Foundry may do better, but that hasn't been tested.
+The [evaluation](evaluation.md) shows how well this works, and [this decision](adr/0012-local-model-profiles.md) compares the local models.
 
 ## Token budget
 
@@ -72,10 +66,11 @@ docker exec ollama ollama pull llama3.2:3b
 dotnet test --project tests/IntegrationTests
 ```
 
-**The evaluation** starts the whole app and asks 25 questions about the sample documents. It takes about five minutes and writes [evaluation.md](evaluation.md). To run it:
+**The evaluation** starts the whole app and asks 25 questions about the sample documents. It takes three to eight minutes and adds a column to [evaluation.md](evaluation.md). Give it the name of the release, and choose a profile in the same way as for the app:
 
 ```shell
-RUN_EVALUATION=true dotnet test --project tests/EvaluationTests
+RUN_EVALUATION=v0.3.1 dotnet test --project tests/EvaluationTests
+Ollama__Mode=Gpu Ollama__Profile=local-gpu RUN_EVALUATION=v0.3.1 dotnet test --project tests/EvaluationTests
 ```
 
 Replies vary, so run it a few times before you trust a change. A failure usually means the prompt needs work, not the test.

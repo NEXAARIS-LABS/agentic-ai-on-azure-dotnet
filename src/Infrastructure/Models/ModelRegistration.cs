@@ -1,5 +1,6 @@
 using System.ClientModel.Primitives;
 using AgenticAi.Application;
+using AgenticAi.Application.Citations;
 using AgenticAi.Application.Knowledge;
 using AgenticAi.Application.Prompts;
 using AgenticAi.Infrastructure.Knowledge;
@@ -9,6 +10,7 @@ using Microsoft.Extensions.AI;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
 using OllamaSharp;
+using OllamaSharp.Models;
 using OpenAI;
 
 namespace AgenticAi.Infrastructure.Models;
@@ -33,7 +35,7 @@ public static class ModelRegistration
                 retryDelay: TimeSpan.FromSeconds(1)));
 
         services.AddSingleton<IPromptProvider>(PromptProvider.Load());
-        return services.AddSingleton<ChatUseCase>().AddSingleton<SummaryUseCase>();
+        return services.AddSingleton<ChatUseCase>().AddSingleton<CitationUseCase>().AddSingleton<SummaryUseCase>();
     }
 
     /// <summary>Registers the configured embedding model.</summary>
@@ -82,8 +84,14 @@ public static class ModelRegistration
     }
 
     // ResilientChatClient handles timeouts, so the HTTP client must not have its own.
-    private static OllamaApiClient CreateOllamaClient(ModelProviderOptions provider, string model) =>
-        new(new HttpClient { BaseAddress = provider.Endpoint, Timeout = Timeout.InfiniteTimeSpan }, model);
+    private static IChatClient CreateOllamaClient(ModelProviderOptions provider, string model) =>
+        new ChatClientBuilder(
+            new OllamaApiClient(new HttpClient { BaseAddress = provider.Endpoint, Timeout = Timeout.InfiniteTimeSpan }, model))
+            .ConfigureOptions(options => options
+                .AddOllamaOption(OllamaOption.NumCtx, provider.ContextLength)
+                // Reasoning delays the first word, and the local models do as well without it. See ADR 12.
+                .AddOllamaOption(OllamaOption.Think, false))
+            .Build();
 
     private static IChatClient CreateFoundryClient(ModelProviderOptions provider, string deployment)
     {

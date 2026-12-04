@@ -1,7 +1,9 @@
 using System.Net.ServerSentEvents;
 using System.Runtime.CompilerServices;
+using System.Text;
 using System.Text.Json;
 using AgenticAi.Application;
+using AgenticAi.Application.Citations;
 using AgenticAi.Domain;
 using Microsoft.AspNetCore.Http.HttpResults;
 
@@ -17,21 +19,27 @@ internal static class ChatEndpoint
         routes.MapPost("/chat/summary", SummariseAsync);
     }
 
-    /// <summary>Streams the reply as server-sent events: one "sources" event, then the text.</summary>
+    /// <summary>Streams the reply as server-sent events: "sources", the text, "checking", then "citations".</summary>
     private static async Task<Results<ServerSentEventsResult<string>, ProblemHttpResult>> ReplyAsync(
-        ChatRequest request, ChatUseCase chat, CancellationToken cancellationToken) =>
+        ChatRequest request, ChatUseCase chat, CitationUseCase citations, CancellationToken cancellationToken) =>
         Conversation.TryCreate(request.Messages, out var conversation, out var error)
-            ? TypedResults.ServerSentEvents(ToEvents(await chat.ReplyAsync(conversation, cancellationToken), cancellationToken))
+            ? TypedResults.ServerSentEvents(ToEvents(citations, await chat.ReplyAsync(conversation, cancellationToken), cancellationToken))
             : TypedResults.Problem(error, statusCode: StatusCodes.Status400BadRequest);
 
     private static async IAsyncEnumerable<SseItem<string>> ToEvents(
-        ChatReply reply, [EnumeratorCancellation] CancellationToken cancellationToken)
+        CitationUseCase citations, ChatReply reply, [EnumeratorCancellation] CancellationToken cancellationToken)
     {
+        var answer = new StringBuilder();
         yield return new SseItem<string>(JsonSerializer.Serialize(reply.Sources, JsonSerializerOptions.Web), "sources");
         await foreach (var text in reply.Text.WithCancellation(cancellationToken))
         {
+            answer.Append(text);
             yield return new SseItem<string>(text);
         }
+
+        yield return new SseItem<string>("", "checking");
+        var statements = await citations.CheckAsync(reply, answer.ToString(), cancellationToken);
+        yield return new SseItem<string>(JsonSerializer.Serialize(statements, JsonSerializerOptions.Web), "citations");
     }
 
     private static async Task<Results<Ok<ConversationSummary>, ProblemHttpResult>> SummariseAsync(
