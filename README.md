@@ -8,7 +8,7 @@ A working .NET reference implementation of an agentic AI system on Azure, built 
 
 ## Run it locally
 
-You need the [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0).
+You need the [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0) and [Docker](https://docs.docker.com/get-started/get-docker/), which runs the model.
 
 ```shell
 git clone https://github.com/NEXAARIS-LABS/agentic-ai-on-azure-dotnet.git
@@ -16,14 +16,28 @@ cd agentic-ai-on-azure-dotnet
 dotnet run --project src/AppHost
 ```
 
-The console prints a link to the Aspire dashboard, which lists the running services and their logs, traces and metrics. Open the `web` resource from there.
+The console prints a link to the Aspire dashboard. Open the `web` resource from there and start chatting. The dashboard also shows the trace of each reply and the tokens it used.
+
+The first run downloads Ollama and a small language model, several gigabytes in total, so it takes a few minutes. No GPU is needed.
 
 **Cost:** it runs on your own machine at no cost. Nothing is created in Azure.
+
+### Use Microsoft Foundry instead
+
+If you already have a model deployed in Foundry, sign in with `az login` and point the app to it. Your account needs permission to call the model. No keys are used, and Foundry charges for the tokens.
+
+```shell
+dotnet user-secrets --project src/AppHost set "ModelProvider:Provider" "Foundry"
+dotnet user-secrets --project src/AppHost set "ModelProvider:Endpoint" "https://<resource>.openai.azure.com/openai/v1/"
+dotnet user-secrets --project src/AppHost set "Model:Name" "<deployment>"
+```
+
+This follows Microsoft's documentation but has not been tested against a live deployment yet.
 
 ## Roadmap
 
 - [x] **0 Foundations:** solution structure, architecture tests, Terraform and policy scaffold, CI
-- [ ] **1 Models:** streaming chat with Ollama locally or Microsoft Foundry in Azure
+- [x] **1 Models:** streaming chat with Ollama locally or Microsoft Foundry in Azure
 - [ ] **2 Grounding:** document indexing and retrieval
 - [ ] **3 Tools:** Azure SQL through Data API builder and an MCP server
 - [ ] **4 Agents:** orchestrator, retriever, data and verifier agents, with memory and checkpoints
@@ -37,7 +51,7 @@ The diagram shows Azure DevOps and azd. This repo uses GitHub Actions and Terraf
 | Folder | Contents |
 |---|---|
 | `src` | The application, in Clean Architecture layers, and the Aspire host that runs it |
-| `tests` | Architecture and integration tests |
+| `tests` | Unit, architecture and integration tests |
 | `infra` | Terraform and Azure Policy. CI validates both, and nothing has been deployed. |
 | `docs` | [Claims](docs/claims.md), [patterns](docs/patterns.md), [decisions](docs/adr) and [Cloud Adoption Framework alignment](docs/caf-alignment.md) |
 

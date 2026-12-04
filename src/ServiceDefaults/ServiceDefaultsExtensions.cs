@@ -16,6 +16,9 @@ public static class ServiceDefaultsExtensions
     private const string ReadinessPath = "/health";
     private const string LivenessPath = "/alive";
 
+    // Every activity source and meter in this solution has a name that starts like this.
+    private const string OwnTelemetry = "AgenticAi.*";
+
     public static TBuilder AddServiceDefaults<TBuilder>(this TBuilder builder)
         where TBuilder : IHostApplicationBuilder
     {
@@ -29,9 +32,10 @@ public static class ServiceDefaultsExtensions
             .WithMetrics(metrics => metrics
                 .AddAspNetCoreInstrumentation()
                 .AddHttpClientInstrumentation()
-                .AddRuntimeInstrumentation())
+                .AddRuntimeInstrumentation()
+                .AddMeter(OwnTelemetry))
             .WithTracing(tracing => tracing
-                .AddSource(builder.Environment.ApplicationName)
+                .AddSource(OwnTelemetry)
                 .AddAspNetCoreInstrumentation(options => options.Filter = context =>
                     !context.Request.Path.StartsWithSegments(ReadinessPath)
                     && !context.Request.Path.StartsWithSegments(LivenessPath))

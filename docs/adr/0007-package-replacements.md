@@ -18,4 +18,4 @@ Use these packages instead:
 
 ## Consequences
 
-Stage 0 uses only `xunit.v3`. The model packages arrive with stage 1. Packages that need .NET 11 stay on their latest 10.0 release.
+Signing in to Foundry with Entra ID uses a constructor that the `OpenAI` package still marks as experimental, so a later version may change it. Packages that need .NET 11 stay on their latest 10.0 release.
