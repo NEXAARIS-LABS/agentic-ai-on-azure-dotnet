@@ -27,16 +27,13 @@ internal static class WordReader
             {
                 case Table table:
                     blocks.Add(new DocumentBlock(BlockKind.Table, MarkdownTable.Write(
-                        table.Elements<TableRow>().Select(row => row.Elements<TableCell>().Select(cell =>
-                            string.Join(' ', cell.Elements<Paragraph>().Select(paragraph => paragraph.InnerText)))))));
+                        table.Elements<TableRow>().Select(row => row.Elements<TableCell>().SelectMany(ReadCell)))));
                     break;
 
                 case Paragraph paragraph when !string.IsNullOrWhiteSpace(paragraph.InnerText):
                     var style = styles.GetValueOrDefault(paragraph.ParagraphProperties?.ParagraphStyleId?.Val?.Value ?? "", "");
-                    var isHeading = style.StartsWith(HeadingPrefix, StringComparison.OrdinalIgnoreCase);
-                    blocks.Add(isHeading
-                        ? new DocumentBlock(BlockKind.Heading, paragraph.InnerText,
-                            Level: int.Parse(style[HeadingPrefix.Length..], CultureInfo.InvariantCulture))
+                    blocks.Add(HeadingLevel(style) is { } level
+                        ? new DocumentBlock(BlockKind.Heading, paragraph.InnerText, Level: level)
                         : new DocumentBlock(BlockKind.Text, paragraph.InnerText));
                     break;
             }
@@ -44,4 +41,16 @@ internal static class WordReader
 
         return blocks;
     }
+
+    private static int? HeadingLevel(string style) =>
+        style.StartsWith(HeadingPrefix, StringComparison.OrdinalIgnoreCase)
+        && int.TryParse(style[HeadingPrefix.Length..], NumberStyles.None, CultureInfo.InvariantCulture, out var level)
+            ? level
+            : null;
+
+    // A merged cell is repeated in each column it covers, so that the rest of the row stays under its headers.
+    private static IEnumerable<string> ReadCell(TableCell cell) =>
+        Enumerable.Repeat(
+            string.Join(' ', cell.Elements<Paragraph>().Select(paragraph => paragraph.InnerText)),
+            cell.TableCellProperties?.GridSpan?.Val?.Value ?? 1);
 }

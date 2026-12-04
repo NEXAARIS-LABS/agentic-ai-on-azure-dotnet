@@ -12,7 +12,7 @@ internal sealed class PostgresKnowledgeSearch(
     Embedder embedder,
     IOptions<KnowledgeStoreOptions> options) : IKnowledgeSearch
 {
-    private const int Candidates = 20;
+    private const int MinimumCandidates = 20;
 
     // Matches any word of the question. Headings count for more than text. The index comes from ChunkRecord.
     private const string KeywordSearch = """
@@ -27,13 +27,15 @@ internal sealed class PostgresKnowledgeSearch(
 
     private readonly NpgsqlDataSource _database = (NpgsqlDataSource)collection.GetService(typeof(NpgsqlDataSource))!;
 
+    private readonly int _candidates = Math.Max(MinimumCandidates, options.Value.Top);
+
     private readonly string _keywordSearch =
         KeywordSearch.Replace("{0}", options.Value.Index.Replace("\"", "\"\"", StringComparison.Ordinal), StringComparison.Ordinal);
 
     public async Task<IReadOnlyList<FoundChunk>> SearchAsync(string question, CancellationToken cancellationToken)
     {
         var embedding = await embedder.EmbedQuestionAsync(question, cancellationToken);
-        var byMeaning = await collection.SearchAsync(embedding, Candidates, cancellationToken: cancellationToken)
+        var byMeaning = await collection.SearchAsync(embedding, _candidates, cancellationToken: cancellationToken)
             .Select(result => result.Record.Id)
             .ToListAsync(cancellationToken);
         var byKeyword = await SearchKeywordsAsync(question, cancellationToken);
@@ -48,7 +50,7 @@ internal sealed class PostgresKnowledgeSearch(
     {
         await using var command = _database.CreateCommand(_keywordSearch);
         command.Parameters.Add(new() { Value = question });
-        command.Parameters.Add(new() { Value = Candidates });
+        command.Parameters.Add(new() { Value = _candidates });
 
         var ids = new List<Guid>();
         await using var reader = await command.ExecuteReaderAsync(cancellationToken);

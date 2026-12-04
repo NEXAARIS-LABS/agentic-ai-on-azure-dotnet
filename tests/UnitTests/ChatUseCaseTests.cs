@@ -86,7 +86,7 @@ public class ChatUseCaseTests
             new(Speaker.User, new string('a', 300)),
             new(Speaker.Assistant, "Old reply"),
             new(Speaker.User, "Hi"),
-            new(Speaker.Assistant, "It costs £18 [2]. Bring a helmet [1]."));
+            new(Speaker.Assistant, "It costs £18 [2]. Bring a helmet [1, 2]."));
 
         Assert.Equal(["Hi", "It costs £18. Bring a helmet."], client.Messages.Skip(1).SkipLast(1).Select(message => message.Text));
     }

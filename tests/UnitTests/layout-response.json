@@ -6,7 +6,7 @@
     "apiVersion": "2024-11-30",
     "modelId": "prebuilt-layout",
     "stringIndexType": "textElements",
-    "content": "Ostlemere\nBike guide\nChoose a bike.\nPrices\nBike Price Heron £18\nPrices include VAT.\n1",
+    "content": "Ostlemere\nBike guide\nChoose a bike.\nPrices\nBike Price Heron £18 All bikes £5\nPrices include VAT.\n1",
     "pages": [],
     "styles": [],
     "paragraphs": [
@@ -209,6 +209,54 @@
         "spans": [
           {
             "offset": 64,
+            "length": 9
+          }
+        ],
+        "boundingRegions": [
+          {
+            "pageNumber": 1,
+            "polygon": [
+              1,
+              1,
+              2,
+              1,
+              2,
+              2,
+              1,
+              2
+            ]
+          }
+        ],
+        "content": "All bikes"
+      },
+      {
+        "spans": [
+          {
+            "offset": 74,
+            "length": 2
+          }
+        ],
+        "boundingRegions": [
+          {
+            "pageNumber": 1,
+            "polygon": [
+              1,
+              1,
+              2,
+              1,
+              2,
+              2,
+              1,
+              2
+            ]
+          }
+        ],
+        "content": "£5"
+      },
+      {
+        "spans": [
+          {
+            "offset": 77,
             "length": 19
           }
         ],
@@ -232,7 +280,7 @@
       {
         "spans": [
           {
-            "offset": 84,
+            "offset": 97,
             "length": 1
           }
         ],
@@ -257,8 +305,8 @@
     ],
     "tables": [
       {
-        "rowCount": 2,
-        "columnCount": 2,
+        "rowCount": 3,
+        "columnCount": 3,
         "cells": [
           {
             "kind": "columnHeader",
@@ -285,12 +333,13 @@
                 "offset": 43,
                 "length": 4
               }
-            ]
+            ],
+            "columnSpan": 2
           },
           {
             "kind": "columnHeader",
             "rowIndex": 0,
-            "columnIndex": 1,
+            "columnIndex": 2,
             "content": "Price",
             "boundingRegions": [
               {
@@ -338,11 +387,12 @@
                 "offset": 54,
                 "length": 5
               }
-            ]
+            ],
+            "columnSpan": 2
           },
           {
             "rowIndex": 1,
-            "columnIndex": 1,
+            "columnIndex": 2,
             "content": "£18",
             "boundingRegions": [
               {
@@ -365,6 +415,59 @@
                 "length": 3
               }
             ]
+          },
+          {
+            "rowIndex": 2,
+            "columnIndex": 0,
+            "content": "All bikes",
+            "boundingRegions": [
+              {
+                "pageNumber": 1,
+                "polygon": [
+                  1,
+                  1,
+                  2,
+                  1,
+                  2,
+                  2,
+                  1,
+                  2
+                ]
+              }
+            ],
+            "spans": [
+              {
+                "offset": 64,
+                "length": 9
+              }
+            ],
+            "columnSpan": 2
+          },
+          {
+            "rowIndex": 2,
+            "columnIndex": 2,
+            "content": "£5",
+            "boundingRegions": [
+              {
+                "pageNumber": 1,
+                "polygon": [
+                  1,
+                  1,
+                  2,
+                  1,
+                  2,
+                  2,
+                  1,
+                  2
+                ]
+              }
+            ],
+            "spans": [
+              {
+                "offset": 74,
+                "length": 2
+              }
+            ]
           }
         ],
         "boundingRegions": [
@@ -385,7 +488,7 @@
         "spans": [
           {
             "offset": 43,
-            "length": 20
+            "length": 33
           }
         ]
       }

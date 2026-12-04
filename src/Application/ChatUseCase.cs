@@ -86,6 +86,7 @@ public sealed partial class ChatUseCase(
         }
     }
 
-    [GeneratedRegex(@"\s*\[\d+\]")]
+    // Matches [1] and [1, 2].
+    [GeneratedRegex(@"\s*\[\d+(?:,\s*\d+)*\]")]
     private static partial Regex CitationNumber();
 }

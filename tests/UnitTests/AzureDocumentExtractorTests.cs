@@ -28,7 +28,7 @@ public class AzureDocumentExtractorTests
                 new DocumentBlock(BlockKind.Heading, "Bike guide", 1, 1),
                 new DocumentBlock(BlockKind.Text, "Choose a bike.", 1),
                 new DocumentBlock(BlockKind.Heading, "Prices", 1, 2),
-                new DocumentBlock(BlockKind.Table, "| Bike | Price |\n|---|---|\n| Heron | £18 |", 1),
+                new DocumentBlock(BlockKind.Table, "| Bike | Bike | Price |\n|---|---|---|\n| Heron | Heron | £18 |\n| All bikes | All bikes | £5 |", 1),
                 new DocumentBlock(BlockKind.Text, "Prices include VAT.", 2),
             ],
             blocks);

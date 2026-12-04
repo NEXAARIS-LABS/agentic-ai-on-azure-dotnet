@@ -49,11 +49,25 @@ internal sealed class AzureDocumentExtractor(DocumentIntelligenceClient client) 
     private static DocumentBlock ToBlock(DocumentTable table) =>
         new(
             BlockKind.Table,
-            MarkdownTable.Write(table.Cells
-                .GroupBy(cell => cell.RowIndex)
-                .OrderBy(row => row.Key)
-                .Select(row => row.OrderBy(cell => cell.ColumnIndex).Select(cell => cell.Content))),
+            MarkdownTable.Write(ReadRows(table)),
             Page(table.BoundingRegions));
+
+    // A merged cell is repeated in each place it covers, so that every value stays under its header.
+    private static string[][] ReadRows(DocumentTable table)
+    {
+        var rows = Enumerable.Range(0, table.RowCount)
+            .Select(_ => Enumerable.Repeat("", table.ColumnCount).ToArray())
+            .ToArray();
+        foreach (var cell in table.Cells)
+        {
+            for (var row = cell.RowIndex; row < cell.RowIndex + (cell.RowSpan ?? 1); row++)
+            {
+                Array.Fill(rows[row], cell.Content, cell.ColumnIndex, cell.ColumnSpan ?? 1);
+            }
+        }
+
+        return rows;
+    }
 
     private static int? Page(IReadOnlyList<BoundingRegion> regions) => regions.Count > 0 ? regions[0].PageNumber : null;
 

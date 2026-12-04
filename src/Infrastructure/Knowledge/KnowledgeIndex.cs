@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Linq.Expressions;
 using System.Security.Cryptography;
 using System.Text;
 using AgenticAi.Application.Knowledge;
@@ -9,13 +10,13 @@ namespace AgenticAi.Infrastructure.Knowledge;
 /// <summary>Fills any store that Microsoft.Extensions.VectorData supports.</summary>
 internal class KnowledgeIndex(VectorStoreCollection<Guid, ChunkRecord> collection) : IKnowledgeIndex
 {
-    private const int MaximumRecords = 10_000;
+    private const int PageSize = 1_000;
 
     public async Task<IReadOnlyDictionary<string, string>> GetDocumentsAsync(CancellationToken cancellationToken)
     {
         await CreateAsync(cancellationToken);
-        return await collection.GetAsync(record => record.Number == 0, MaximumRecords, cancellationToken: cancellationToken)
-            .ToDictionaryAsync(record => record.Source, record => record.DocumentHash, cancellationToken: cancellationToken);
+        var first = await GetAllAsync(record => record.Number == 0, cancellationToken);
+        return first.ToDictionary(record => record.Source, record => record.DocumentHash);
     }
 
     public async Task SaveAsync(
@@ -47,9 +48,7 @@ internal class KnowledgeIndex(VectorStoreCollection<Guid, ChunkRecord> collectio
 
     public async Task DeleteAsync(string source, CancellationToken cancellationToken)
     {
-        var records = await collection
-            .GetAsync(record => record.Source == source, MaximumRecords, cancellationToken: cancellationToken)
-            .ToListAsync(cancellationToken);
+        var records = await GetAllAsync(record => record.Source == source, cancellationToken);
 
         // The first chunk goes last, so that an interrupted deletion is picked up again.
         await collection.DeleteAsync(records.Where(record => record.Number > 0).Select(record => record.Id), cancellationToken);
@@ -58,6 +57,26 @@ internal class KnowledgeIndex(VectorStoreCollection<Guid, ChunkRecord> collectio
 
     protected virtual Task CreateAsync(CancellationToken cancellationToken) =>
         collection.EnsureCollectionExistsAsync(cancellationToken);
+
+    private async Task<List<ChunkRecord>> GetAllAsync(
+        Expression<Func<ChunkRecord, bool>> filter, CancellationToken cancellationToken)
+    {
+        var records = new List<ChunkRecord>();
+        int before;
+        do
+        {
+            before = records.Count;
+            var page = new FilteredRecordRetrievalOptions<ChunkRecord>
+            {
+                Skip = before,
+                OrderBy = order => order.Ascending(record => record.Source).Ascending(record => record.Number),
+            };
+            records.AddRange(await collection.GetAsync(filter, PageSize, page, cancellationToken).ToListAsync(cancellationToken));
+        }
+        while (records.Count == before + PageSize);
+
+        return records;
+    }
 
     private static byte[] Hash(string text) => SHA256.HashData(Encoding.UTF8.GetBytes(text));
 }
