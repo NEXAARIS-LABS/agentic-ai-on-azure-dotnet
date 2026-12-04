@@ -7,8 +7,8 @@
     "As above, and the passage is in the right document": "20 of 20",
     "Correct answers with a statement that has no citation": "1 of 20",
     "Questions without an answer that were refused": "5 of 5",
-    "Time for the whole answer": "0.9 seconds (median), 117.3 (longest)",
-    "Time until the citations appear": "1.6 seconds (median), 118.1 (longest)"
+    "Time for the whole answer": "0.9 seconds (median), 110 (longest)",
+    "Time until the citations appear": "1.5 seconds (median), 111.1 (longest)"
   },
   "settings": {
     "Date of the run": "4 December 2026",

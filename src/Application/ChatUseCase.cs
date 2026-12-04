@@ -23,7 +23,7 @@ public sealed class ChatUseCase(
     IChatClient client, IPromptProvider prompts, IKnowledgeSearch search, IOptions<ModelOptions> options)
 {
     /// <summary>Part of the sentence that prompts/chat.md asks for when the documents have no answer.</summary>
-    internal const string Refusal = "not found in the documents";
+    internal const string Refusal = "This was not found in the documents";
 
     // Quotes are still escaped, so a passage can't break out of its JSON string.
     internal static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web)

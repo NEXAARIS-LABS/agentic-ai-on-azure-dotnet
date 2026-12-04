@@ -105,7 +105,7 @@ public class EvaluationTests
             ["Runs on"] = ollama.Mode switch
             {
                 OllamaMode.Gpu => Gpu(),
-                OllamaMode.Existing => $"An existing Ollama, {Gpu()}",
+                OllamaMode.Existing => "An existing Ollama, hardware unknown",
                 _ => $"Processor only, {Environment.ProcessorCount} logical processors",
             },
             ["Search"] = $"Meaning and keyword, best {settings["KnowledgeStore:Top"]} chunks",

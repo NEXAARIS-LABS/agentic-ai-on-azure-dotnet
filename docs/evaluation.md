@@ -14,8 +14,8 @@ The [golden set](../tests/EvaluationTests/golden-set.json) has 20 questions that
 | As above, and the passage is in the right document | 13 of 20 | 20 of 20 | 20 of 20 |
 | Correct answers with a statement that has no citation | 1 of 19 | 1 of 20 | 0 of 20 |
 | Questions without an answer that were refused | 5 of 5 | 5 of 5 | 5 of 5 |
-| Time for the whole answer | 8 seconds (median), 26 (longest) | 0.9 seconds (median), 117.3 (longest) | 7.7 seconds (median), 14.4 (longest) |
-| Time until the citations appear | 8 seconds (median), 26 (longest) | 1.6 seconds (median), 118.1 (longest) | 15.7 seconds (median), 37.8 (longest) |
+| Time for the whole answer | 8 seconds (median), 26 (longest) | 0.9 seconds (median), 110 (longest) | 5.1 seconds (median), 10.9 (longest) |
+| Time until the citations appear | 8 seconds (median), 26 (longest) | 1.5 seconds (median), 111.1 (longest) | 10.7 seconds (median), 27 (longest) |
 
 These are simple text checks. They show whether the expected words appear, not how good the writing is.
 

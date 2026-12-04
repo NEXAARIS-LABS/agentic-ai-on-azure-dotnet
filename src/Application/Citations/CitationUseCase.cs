@@ -66,11 +66,13 @@ public sealed partial class CitationUseCase(
 
     private static Statement Verify(string claim, string quote, IReadOnlyList<Citation> sources) =>
         QuoteVerifier.FindSource(claim, quote, sources) is { } source
-            ? new Statement(claim, Support.QuoteVerified, source.Number, quote)
+            ? new Statement(claim, Support.QuoteVerified, source.Number, QuoteVerifier.CopyFrom(source.Text, quote))
             : new Statement(claim, Support.Missing);
 
+    // Only the whole refusal is exempt, because a sentence can also hold a fact.
     private static bool IsClaim(string text) =>
-        !string.IsNullOrWhiteSpace(text) && !text.Contains(ChatUseCase.Refusal, StringComparison.OrdinalIgnoreCase);
+        !string.IsNullOrWhiteSpace(text)
+        && !text.Trim().TrimEnd('.').Equals(ChatUseCase.Refusal, StringComparison.OrdinalIgnoreCase);
 
     // Asks for exactly one quote for each statement. Otherwise small models leave some out.
     private static JsonElement CreateSchema(int count) => JsonSerializer.Deserialize<JsonElement>($$"""

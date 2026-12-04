@@ -36,6 +36,23 @@ public class QuoteVerifierTests
         Assert.Null(QuoteVerifier.FindSource(statement, quote, Sources));
     }
 
+    [Fact]
+    public void Rejects_a_figure_whose_decimal_point_was_changed_in_the_quote()
+    {
+        Citation[] sources = [new(1, "prices.md", null, null, "The late fee is £1.50 a day.")];
+
+        Assert.Null(QuoteVerifier.FindSource("The late fee is £150 a day.", "The late fee is £1,50 a day.", sources));
+        Assert.NotNull(QuoteVerifier.FindSource("The late fee is £1.50 a day.", "The late fee is £1.50 a day.", sources));
+    }
+
+    [Theory]
+    [InlineData("| kestrel | £16 | £150 |]},", "Kestrel | £16 | £150")]
+    [InlineData("| Bike | 2 hours | Week |\n|---|---|---|\n| Kestrel | £16 | £150 |", "Bike | 2 hours | Week\nKestrel | £16 | £150")]
+    public void Shows_the_text_of_the_source_instead_of_the_models_copy(string quote, string shown)
+    {
+        Assert.Equal(shown, QuoteVerifier.CopyFrom(Sources[1].Text, quote));
+    }
+
     [Theory]
     [InlineData("It closes at 9.30 am. Bring a helmet!  Is that all?", 3)]
     [InlineData("Prices:\n- Heron: £8\n- Kestrel: £16", 3)]
