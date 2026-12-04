@@ -9,6 +9,8 @@ public partial class DocumentationTests
     [InlineData("claims.md")]
     [InlineData("patterns.md")]
     [InlineData("prompt-engineering.md")]
+    [InlineData("evaluation.md")]
+    [InlineData("caf-alignment.md")]
     public void Evidence_links_resolve(string document)
     {
         var folder = Path.Combine(Repository.Root, "docs");

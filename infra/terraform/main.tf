@@ -1,9 +1,12 @@
+data "azurerm_client_config" "current" {}
+
 module "naming" {
   source = "./modules/naming"
 
   workload    = "agenticai"
   environment = var.profile
   region      = var.location
+  unique_seed = data.azurerm_client_config.current.subscription_id
 }
 
 module "tags" {
@@ -22,4 +25,37 @@ resource "azurerm_resource_group" "main" {
   name     = module.naming.resource_group
   location = var.location
   tags     = module.tags.tags
+}
+
+module "storage" {
+  source = "./modules/storage"
+
+  name                  = module.naming.storage_account
+  resource_group_name   = azurerm_resource_group.main.name
+  location              = azurerm_resource_group.main.location
+  tags                  = module.tags.tags
+  replication           = var.storage_replication
+  public_network_access = var.public_network_access
+}
+
+module "search" {
+  source = "./modules/search"
+
+  name                  = module.naming.search_service
+  resource_group_name   = azurerm_resource_group.main.name
+  location              = azurerm_resource_group.main.location
+  tags                  = module.tags.tags
+  sku                   = var.search_sku
+  public_network_access = var.public_network_access
+}
+
+module "document_intelligence" {
+  source = "./modules/document-intelligence"
+
+  name                  = module.naming.document_intelligence
+  resource_group_name   = azurerm_resource_group.main.name
+  location              = azurerm_resource_group.main.location
+  tags                  = module.tags.tags
+  sku                   = var.document_intelligence_sku
+  public_network_access = var.public_network_access
 }

@@ -14,6 +14,7 @@ Use these packages instead:
 |---|---|---|
 | `xunit` | `xunit.v3` | `xunit` is deprecated. |
 | `Azure.AI.OpenAI` | `OpenAI` | [Microsoft's migration guide](https://github.com/Azure/azure-sdk-for-net/blob/main/sdk/openai/Azure.AI.OpenAI/migration-guidance.md) recommends the `OpenAI` package. |
+| `Microsoft.SemanticKernel.Connectors.PgVector` and `.AzureAISearch` | `CommunityToolkit.VectorData.PgVector` and `.AzureAISearch` | The Semantic Kernel connectors are deprecated. |
 | `Microsoft.Extensions.AI.Ollama` | `OllamaSharp` | The Microsoft package has no stable release. |
 
 ## Consequences

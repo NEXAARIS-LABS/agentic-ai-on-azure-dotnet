@@ -26,6 +26,13 @@ internal static class TokenBudget
         return [.. messages.Skip(start)];
     }
 
+    /// <summary>Keeps items from the start of a ranked list for as long as they fit. The first is always kept.</summary>
+    public static IReadOnlyList<T> TakeWhileFits<T>(IReadOnlyList<T> ranked, int maximumTokens, Func<T, string> write)
+    {
+        var tokens = 0;
+        return [.. ranked.TakeWhile((item, index) => (tokens += EstimateTokens(write(item))) <= maximumTokens || index == 0)];
+    }
+
     // Each model counts tokens differently. This estimate is on the high side for English,
     // and adds 5 for the markers that models put around each message.
     private static int EstimateTokens(string text) => (Encoding.UTF8.GetByteCount(text) / 3) + 5;

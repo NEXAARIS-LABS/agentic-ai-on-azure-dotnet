@@ -1,14 +1,14 @@
 using System.Text.Json;
 using AgenticAi.Application;
+using AgenticAi.Application.Knowledge;
 using AgenticAi.Domain;
-using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace AgenticAi.IntegrationTests;
 
 /// <summary>Checks the real prompts against a real model. Skipped when Ollama isn't available.</summary>
-public class GoldenSetTests(WebApplicationFactory<Program> factory) : IClassFixture<WebApplicationFactory<Program>>
+public class GoldenSetTests(ApiFactory factory) : IClassFixture<ApiFactory>
 {
     private static readonly Dictionary<string, GoldenCase> Cases =
         JsonSerializer.Deserialize<GoldenCase[]>(
@@ -26,18 +26,15 @@ public class GoldenSetTests(WebApplicationFactory<Program> factory) : IClassFixt
         await Ollama.SkipIfUnavailableAsync(factory.Services);
         var expected = Cases[name];
         using var configured = factory.WithWebHostBuilder(host => host.ConfigureTestServices(
-            services => services.AddSingleton<TimeProvider>(new FixedTime())));
+            services => services.AddSingleton<IKnowledgeSearch>(new FixedSearch(expected.Documents))));
         var chat = configured.Services.GetRequiredService<ChatUseCase>();
 
-        var pieces = await chat.StreamReplyAsync(Ask(expected.Question), Cancellation).ToListAsync(Cancellation);
+        var answer = await chat.ReplyAsync(Ask(expected.Question), Cancellation);
+        var reply = string.Concat(await answer.Text.ToListAsync(Cancellation));
 
-        var reply = string.Concat(pieces).Replace('’', '\'');
         TestContext.Current.TestOutputHelper?.WriteLine(reply);
-        Assert.True(
-            expected.ContainsAny is null || expected.ContainsAny.Any(text => Contains(reply, text)),
-            $"Expected one of [{string.Join(", ", expected.ContainsAny ?? [])}] in: {reply}");
-        Assert.DoesNotContain(expected.Excludes ?? [], text => Contains(reply, text));
-        Assert.InRange(reply.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries).Length, 1, expected.MaximumWords ?? int.MaxValue);
+        Assert.All(expected.Contains ?? [], text => Assert.Contains(text, reply, StringComparison.OrdinalIgnoreCase));
+        Assert.All(expected.Excludes ?? [], text => Assert.DoesNotContain(text, reply, StringComparison.OrdinalIgnoreCase));
     }
 
     [Fact]
@@ -62,8 +59,6 @@ public class GoldenSetTests(WebApplicationFactory<Program> factory) : IClassFixt
         Assert.DoesNotContain("hours", points, StringComparison.OrdinalIgnoreCase);
     }
 
-    private static bool Contains(string reply, string text) => reply.Contains(text, StringComparison.OrdinalIgnoreCase);
-
     private static Conversation Ask(string question)
     {
         Assert.True(Conversation.TryCreate([new Message(Speaker.User, question)], out var conversation, out _));
@@ -71,10 +66,5 @@ public class GoldenSetTests(WebApplicationFactory<Program> factory) : IClassFixt
     }
 
     private sealed record GoldenCase(
-        string Name, string Question, string[]? ContainsAny, string[]? Excludes, int? MaximumWords);
-
-    private sealed class FixedTime : TimeProvider
-    {
-        public override DateTimeOffset GetUtcNow() => new(2031, 6, 15, 12, 0, 0, TimeSpan.Zero);
-    }
+        string Name, string Question, string[] Documents, string[]? Contains, string[]? Excludes);
 }

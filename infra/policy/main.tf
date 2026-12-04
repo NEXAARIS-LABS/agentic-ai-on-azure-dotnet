@@ -49,6 +49,10 @@ locals {
       id         = "4fa4b6c0-31ca-4c0d-b10d-24b96f62a751"
       parameters = { effect = { value = "Deny" } }
     }
+    deny-storage-shared-keys = {
+      id         = "8c6a50c6-9ffd-4ae7-986f-5fa6111f9a54"
+      parameters = { effect = { value = "Deny" } }
+    }
     audit-diagnostic-settings = {
       id = "7f89b1eb-583c-429a-8828-af049802c1d9"
       parameters = {
@@ -63,7 +67,7 @@ locals {
 resource "azurerm_policy_set_definition" "baseline" {
   name         = "agenticai-baseline"
   display_name = "Agentic AI baseline"
-  description  = "Mandatory tags, UK regions, no public blob access, and an audit for missing diagnostic settings."
+  description  = "Mandatory tags, UK regions, no public blob access, no storage keys, and an audit for missing diagnostic settings."
   policy_type  = "Custom"
 
   # for_each over maps of different shapes needs JSON-encoded parameters.

@@ -3,11 +3,10 @@ using System.Diagnostics;
 using System.Net.Http.Json;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
-using Microsoft.AspNetCore.Mvc.Testing;
 
 namespace AgenticAi.IntegrationTests;
 
-public class PromptTelemetryTests(WebApplicationFactory<Program> factory) : IClassFixture<WebApplicationFactory<Program>>
+public class PromptTelemetryTests(ApiFactory factory) : IClassFixture<ApiFactory>
 {
     private const string Model = "telemetry-test";
     private const string Question = "my-private-question";

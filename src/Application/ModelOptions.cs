@@ -17,4 +17,8 @@ public sealed class ModelOptions
     /// <summary>Roughly how much of a conversation to send. Older messages are left out.</summary>
     [Range(1, 1_000_000)]
     public int MaxHistoryTokens { get; set; } = 2_500;
+
+    /// <summary>Roughly how much text from the documents to send. The lowest-ranked chunks are left out.</summary>
+    [Range(1, 1_000_000)]
+    public int MaxContextTokens { get; set; } = 2_000;
 }

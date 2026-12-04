@@ -13,5 +13,8 @@ terraform {
 }
 
 provider "azurerm" {
+  # The storage account has no keys, so Terraform signs in with Entra ID too.
+  storage_use_azuread = true
+
   features {}
 }

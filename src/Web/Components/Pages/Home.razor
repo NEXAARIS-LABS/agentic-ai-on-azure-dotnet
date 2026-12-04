@@ -3,20 +3,22 @@
 @implements IDisposable
 @inject ChatApi Api
 @inject ILogger<Home> Logger
+@using System.Text.Json
 
 <PageTitle>Agentic AI on Azure</PageTitle>
 
 <main>
     <h1>Agentic AI on Azure</h1>
+    <p>Ask about Ostlemere Cycle Hire, a fictional company. Answers come only from its sample documents.</p>
 
     <div class="messages" aria-live="polite" aria-busy="@IsReplying">
         @foreach (var message in _messages)
         {
-            <p class="@message.Speaker"><strong>@(message.Speaker == "user" ? "You" : "Assistant")</strong>@message.Text</p>
+            <p class="@message.Speaker"><strong>@(message.Speaker == "user" ? "You" : "Assistant")</strong><Reply Text="@message.Text" Sources="message.Sources" /></p>
         }
         @if (IsReplying)
         {
-            <p class="assistant"><strong>Assistant</strong>@(_reply.Length == 0 ? "Thinking…" : _reply)</p>
+            <p class="assistant"><strong>Assistant</strong><Reply Text="@(_reply.Length == 0 ? "Searching the documents…" : _reply)" Sources="_sources" /></p>
         }
     </div>
 
@@ -49,6 +51,7 @@
     private CancellationTokenSource? _stop;
     private string _question = "";
     private string _reply = "";
+    private IReadOnlyList<Citation> _sources = [];
     private string? _error;
 
     private bool IsReplying => _stop is not null;
@@ -60,18 +63,27 @@
             return;
         }
 
-        _messages.Add(new("user", _question));
+        _messages.Add(new("user", _question, []));
         _question = "";
         _reply = "";
+        _sources = [];
         _error = null;
 
         using var stop = new CancellationTokenSource();
         _stop = stop;
         try
         {
-            await foreach (var text in Api.StreamReplyAsync(_messages, stop.Token))
+            await foreach (var item in Api.StreamReplyAsync(_messages, stop.Token))
             {
-                _reply += text;
+                if (item.EventType == "sources")
+                {
+                    _sources = JsonSerializer.Deserialize<List<Citation>>(item.Data, JsonSerializerOptions.Web)!;
+                }
+                else
+                {
+                    _reply += item.Data;
+                }
+
                 StateHasChanged();
             }
         }
@@ -88,7 +100,7 @@
         _stop = null;
         if (!string.IsNullOrWhiteSpace(_reply))
         {
-            _messages.Add(new("assistant", _reply));
+            _messages.Add(new("assistant", _reply, _sources));
         }
     }
 
