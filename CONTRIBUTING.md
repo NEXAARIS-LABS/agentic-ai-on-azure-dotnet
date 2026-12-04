@@ -11,6 +11,7 @@ dotnet test --solution AgenticAi.slnx
 ```
 
 - Dependencies point inwards. The architecture tests fail if they don't.
+- To add or change a prompt, follow [docs/prompt-engineering.md](docs/prompt-engineering.md).
 - Keep secrets out of the repo. Use [user secrets](https://learn.microsoft.com/aspnet/core/security/app-secrets) or environment variables.
 - If you add a pattern or make a design decision, update `docs/patterns.md` or add an ADR to `docs/adr`.
 - Write documentation in British English.

@@ -12,4 +12,8 @@ Only patterns that exist in the code are listed here.
 | Decorator | Timeouts and retries work the same way for every provider. | [Resilient client](../src/Infrastructure/Models/ResilientChatClient.cs) |
 | Retry with backoff | A brief model failure doesn't reach the user. | [Resilient client](../src/Infrastructure/Models/ResilientChatClient.cs) |
 | Options | Settings are typed, and invalid ones stop the app at start-up. | [Model options](../src/Application/ModelOptions.cs) |
+| Prompts as versioned files | A prompt can be reviewed, traced and changed without touching the code. | [Prompts](../prompts), [provider](../src/Infrastructure/Prompts/PromptProvider.cs) |
+| Structured output with validation | The rest of the app gets a typed record, not free text. | [Summary use case](../src/Application/SummaryUseCase.cs) |
+| Sliding window | Long conversations stay within the model's limit. | [Token budget](../src/Application/TokenBudget.cs) |
+| Golden set | A prompt change that breaks known behaviour is noticed. | [Golden set](../tests/IntegrationTests/golden-set.json) |
 | Policy as code | Azure rules are reviewed and versioned like any other code. | [Policy](../infra/policy/main.tf) |

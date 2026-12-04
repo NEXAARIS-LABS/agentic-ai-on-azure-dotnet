@@ -5,6 +5,10 @@
   </ItemGroup>
 
   <ItemGroup>
+    <None Update="golden-set.json" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+  <ItemGroup>
     <ProjectReference Include="../../src/ApiService/ApiService.csproj" />
   </ItemGroup>
 

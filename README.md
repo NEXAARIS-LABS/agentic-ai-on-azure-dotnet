@@ -32,12 +32,14 @@ dotnet user-secrets --project src/AppHost set "ModelProvider:Endpoint" "https://
 dotnet user-secrets --project src/AppHost set "Model:Name" "<deployment>"
 ```
 
+Temperature and top_p are not sent to Foundry, because some models reject them. To send them, set `Model:AcceptsSampling` to `true` in the same way.
+
 This follows Microsoft's documentation but has not been tested against a live deployment yet.
 
 ## Roadmap
 
 - [x] **0 Foundations:** solution structure, architecture tests, Terraform and policy scaffold, CI
-- [x] **1 Models:** streaming chat with Ollama locally or Microsoft Foundry in Azure
+- [x] **1 Models:** streaming chat with Ollama locally or Microsoft Foundry in Azure, and tested prompts
 - [ ] **2 Grounding:** document indexing and retrieval
 - [ ] **3 Tools:** Azure SQL through Data API builder and an MCP server
 - [ ] **4 Agents:** orchestrator, retriever, data and verifier agents, with memory and checkpoints
@@ -51,6 +53,7 @@ The diagram shows Azure DevOps and azd. This repo uses GitHub Actions and Terraf
 | Folder | Contents |
 |---|---|
 | `src` | The application, in Clean Architecture layers, and the Aspire host that runs it |
+| `prompts` | The prompts, one file each. See [prompt engineering](docs/prompt-engineering.md). |
 | `tests` | Unit, architecture and integration tests |
 | `infra` | Terraform and Azure Policy. CI validates both, and nothing has been deployed. |
 | `docs` | [Claims](docs/claims.md), [patterns](docs/patterns.md), [decisions](docs/adr) and [Cloud Adoption Framework alignment](docs/caf-alignment.md) |

@@ -21,10 +21,20 @@ Each row is a statement from the LinkedIn post. **Proven** means the linked code
 | Key Vault | 5 | Planned | |
 | Policy as code | 0 | Proven: validated in CI, not deployed | [Policy](../infra/policy/main.tf) |
 | Tracing | 1 | Proven: locally | [Telemetry set-up](../src/ServiceDefaults/ServiceDefaultsExtensions.cs) |
-| Token budgets | 6 | Planned | |
+| Token budgets | 6 | Planned: at the gateway. Chat history already has one. | |
 | Built with .NET 10 | 1 | Proven | [Build settings](../Directory.Build.props) |
 | Built with ASP.NET Core | 1 | Proven | [Chat endpoint](../src/ApiService/ChatEndpoint.cs), [test](../tests/IntegrationTests/ChatTests.cs) |
 | Built with Blazor | 1 | Proven | [Chat page](../src/Web/Components/Pages/Home.razor) |
 | Built with Microsoft Agent Framework | 4 | Planned | |
 | Built with Microsoft.Extensions.AI | 1 | Proven | [Chat use case](../src/Application/ChatUseCase.cs), [test](../tests/UnitTests/ChatUseCaseTests.cs) |
 | Built with the MCP C# SDK | 3 | Planned | |
+
+## Beyond the post
+
+| Claim | Stage | Status | Evidence |
+|---|---|---|---|
+| Prompts are versioned files, checked at start-up | 1 | Proven | [Prompts](../prompts), [test](../tests/UnitTests/PromptProviderTests.cs) |
+| A model reply becomes a typed C# record, with a retry if it is invalid | 1 | Proven | [Summary use case](../src/Application/SummaryUseCase.cs), [test](../tests/UnitTests/SummaryUseCaseTests.cs) |
+| Conversation history is trimmed to a token budget | 1 | Proven | [Token budget](../src/Application/TokenBudget.cs), [test](../tests/UnitTests/TokenBudgetTests.cs) |
+| Traces show the prompt id and version, never the conversation | 1 | Proven | [Test](../tests/IntegrationTests/PromptTelemetryTests.cs) |
+| Prompts are tested against a real model | 1 | Proven: locally, skipped in CI | [Golden set](../tests/IntegrationTests/golden-set.json), [test](../tests/IntegrationTests/GoldenSetTests.cs) |

@@ -1,11 +1,14 @@
+using System.Globalization;
 using System.Runtime.CompilerServices;
+using AgenticAi.Application.Prompts;
 using AgenticAi.Domain;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.Options;
 
 namespace AgenticAi.Application;
 
-public sealed class ChatUseCase(IChatClient client, IOptions<ModelOptions> options)
+public sealed class ChatUseCase(
+    IChatClient client, IPromptProvider prompts, IOptions<ModelOptions> options, TimeProvider time)
 {
     /// <summary>Streams the reply to a conversation, a piece of text at a time.</summary>
     public async IAsyncEnumerable<string> StreamReplyAsync(
@@ -13,22 +16,19 @@ public sealed class ChatUseCase(IChatClient client, IOptions<ModelOptions> optio
         [EnumeratorCancellation] CancellationToken cancellationToken = default)
     {
         var model = options.Value;
-        var chatOptions = new ChatOptions
-        {
-            ModelId = model.Name,
-            Temperature = model.Temperature,
-            TopP = model.TopP,
-            MaxOutputTokens = model.MaxOutputTokens,
-        };
+        var today = time.GetLocalNow().ToString("d MMMM yyyy", CultureInfo.InvariantCulture);
+        var prompt = prompts.Render(PromptDefinition.Chat, new Dictionary<string, string> { ["today"] = today });
 
         List<ChatMessage> messages =
         [
-            new(ChatRole.System, SystemPrompt.Chat),
-            .. conversation.Messages.Select(message => new ChatMessage(
-                message.Speaker is Speaker.User ? ChatRole.User : ChatRole.Assistant, message.Text)),
+            new(ChatRole.System, prompt.Text),
+            .. TokenBudget.Trim(conversation.Messages, model.MaxHistoryTokens, message => message.Text)
+                .Select(message => new ChatMessage(
+                    message.Speaker is Speaker.User ? ChatRole.User : ChatRole.Assistant, message.Text)),
         ];
 
-        await foreach (var update in client.GetStreamingResponseAsync(messages, chatOptions, cancellationToken))
+        await foreach (var update in client.GetStreamingResponseAsync(
+            messages, prompt.CreateOptions(model), cancellationToken))
         {
             if (update.Text.Length > 0)
             {

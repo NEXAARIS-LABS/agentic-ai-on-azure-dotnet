@@ -7,7 +7,9 @@ if (builder.Configuration["ModelProvider:Provider"] == "Foundry")
 {
     api.WithEnvironment("ModelProvider__Provider", "Foundry")
         .WithEnvironment("ModelProvider__Endpoint", builder.Configuration["ModelProvider:Endpoint"])
-        .WithEnvironment("Model__Name", builder.Configuration["Model:Name"]);
+        .WithEnvironment("Model__Name", builder.Configuration["Model:Name"])
+        // Off unless asked for, because some reasoning models reject temperature and top_p.
+        .WithEnvironment("Model__AcceptsSampling", builder.Configuration["Model:AcceptsSampling"] ?? "false");
 }
 else
 {
