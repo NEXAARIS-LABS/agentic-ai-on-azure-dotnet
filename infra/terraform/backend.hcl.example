@@ -1,0 +1,8 @@
+# Copy to backend.hcl, fill in your own state storage account, then run:
+#   terraform init -backend-config=backend.hcl
+# Use a different key for each profile so that their state stays separate.
+resource_group_name  = "rg-tfstate-prod"
+storage_account_name = "<globally unique name>"
+container_name       = "tfstate"
+key                  = "agenticai-demo.tfstate"
+use_azuread_auth     = true
