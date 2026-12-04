@@ -49,3 +49,7 @@ button {
   padding: 0.5rem 0.75rem;
   font: inherit;
 }
+
+.new-chat {
+  margin-top: 1rem;
+}

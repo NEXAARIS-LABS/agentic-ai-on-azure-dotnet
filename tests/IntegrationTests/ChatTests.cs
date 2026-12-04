@@ -51,10 +51,12 @@ public class ChatTests(WebApplicationFactory<Program> factory) : IClassFixture<W
         Assert.Equal(expected, metadata?.ProviderName);
     }
 
-    [Fact]
-    public void Invalid_settings_stop_the_app_at_start_up()
+    [Theory]
+    [InlineData("Model:Temperature", "9")]
+    [InlineData("ModelProvider:Endpoint", "/openai/v1/")]
+    public void Invalid_settings_stop_the_app_at_start_up(string setting, string value)
     {
-        using var invalid = factory.WithWebHostBuilder(host => host.UseSetting("Model:Temperature", "9"));
+        using var invalid = factory.WithWebHostBuilder(host => host.UseSetting(setting, value));
 
         Assert.Throws<OptionsValidationException>(invalid.CreateClient);
     }

@@ -28,7 +28,7 @@ public sealed class Conversation
         error = messages switch
         {
             [] => "The conversation is empty.",
-            _ when messages.Any(message => string.IsNullOrWhiteSpace(message.Text)) => "A message has no text.",
+            _ when messages.Any(message => string.IsNullOrWhiteSpace(message?.Text)) => "A message has no text.",
             [.., { Speaker: not Speaker.User }] => "The last message must come from the user.",
             _ when messages.Sum(message => (long)message.Text.Length) > MaximumLength =>
                 $"The conversation is longer than {MaximumLength} characters.",

@@ -11,6 +11,7 @@ public class ConversationTests
         Array.Empty<Message>(),
         new[] { Question, Answer },
         new[] { new Message(Speaker.User, " ") },
+        new Message[] { null! },
         new[] { new Message(Speaker.User, new string('a', Conversation.MaximumLength + 1)) });
 
     [Fact]

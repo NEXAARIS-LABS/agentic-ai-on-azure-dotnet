@@ -37,6 +37,11 @@
             <button type="submit" disabled="@string.IsNullOrWhiteSpace(_question)">Send</button>
         }
     </form>
+
+    @if (_messages.Count > 0 && !IsReplying)
+    {
+        <button type="button" class="new-chat" @onclick="StartAgain">New chat</button>
+    }
 </main>
 
 @code {
@@ -77,7 +82,7 @@
         catch (Exception exception) when (exception is HttpRequestException or IOException)
         {
             Logger.LogError(exception, "The chat request failed.");
-            _error = "The reply could not be completed. Please try again.";
+            _error = "The reply could not be completed. Please try again, or start a new chat.";
         }
 
         _stop = null;
@@ -85,6 +90,12 @@
         {
             _messages.Add(new("assistant", _reply));
         }
+    }
+
+    private void StartAgain()
+    {
+        _messages.Clear();
+        _error = null;
     }
 
     private void Stop() => _stop?.Cancel();

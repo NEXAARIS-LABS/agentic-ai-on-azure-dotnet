@@ -17,7 +17,12 @@ public static class ModelRegistration
         services.AddOptions<ModelOptions>()
             .BindConfiguration(ModelOptions.Section).ValidateDataAnnotations().ValidateOnStart();
         services.AddOptions<ModelProviderOptions>()
-            .BindConfiguration(ModelProviderOptions.Section).ValidateDataAnnotations().ValidateOnStart();
+            .BindConfiguration(ModelProviderOptions.Section)
+            .ValidateDataAnnotations()
+            .Validate(
+                options => options.Endpoint is { IsAbsoluteUri: true, Scheme: "http" or "https" },
+                "ModelProvider:Endpoint must be a full http or https address.")
+            .ValidateOnStart();
 
         // Telemetry is outermost, so retries count as one model call.
         services.AddChatClient(CreateClient)
