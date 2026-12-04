@@ -19,7 +19,11 @@ public sealed class ModelProviderOptions
     [Required]
     public Uri? Endpoint { get; set; }
 
-    /// <summary>How long to wait for the next piece of a reply. The first one can be slow on a CPU.</summary>
+    /// <summary>How many tokens an Ollama model can read and write. Ollama silently cuts off anything longer.</summary>
+    [Range(1_024, 1_000_000)]
+    public int ContextLength { get; set; } = 8_192;
+
+    /// <summary>How long to wait for the next piece of a reply. The first one waits for the model to load, which can take minutes.</summary>
     [Range(typeof(TimeSpan), "00:00:01", "01:00:00")]
-    public TimeSpan ResponseTimeout { get; set; } = TimeSpan.FromMinutes(2);
+    public TimeSpan ResponseTimeout { get; set; } = TimeSpan.FromMinutes(5);
 }

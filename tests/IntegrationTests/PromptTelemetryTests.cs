@@ -1,8 +1,6 @@
 using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Net.Http.Json;
-using Microsoft.AspNetCore.Builder;
-using Microsoft.AspNetCore.Http;
 
 namespace AgenticAi.IntegrationTests;
 
@@ -15,14 +13,9 @@ public class PromptTelemetryTests(ApiFactory factory) : IClassFixture<ApiFactory
     private static CancellationToken Cancellation => TestContext.Current.CancellationToken;
 
     [Fact]
-    public async Task A_model_call_records_its_prompt_but_not_the_conversation()
+    public async Task Model_calls_record_their_prompt_but_not_the_conversation()
     {
-        // Stands in for Ollama, so this test also runs in CI.
-        await using var model = WebApplication.CreateSlimBuilder().Build();
-        model.Urls.Add("http://127.0.0.1:0");
-        model.MapPost("/api/chat", () => Results.Text(
-            $$"""{"model":"test","message":{"role":"assistant","content":"{{Reply}}"},"done":true}""" + "\n"));
-        await model.StartAsync(Cancellation);
+        await using var model = await FakeModel.StartAsync(Reply, $$"""{"quotes":["{{Reply}}"]}""");
 
         var calls = new ConcurrentQueue<Activity>();
         using var listener = new ActivityListener
@@ -34,19 +27,19 @@ public class PromptTelemetryTests(ApiFactory factory) : IClassFixture<ApiFactory
         ActivitySource.AddActivityListener(listener);
 
         using var configured = factory.WithWebHostBuilder(host => host
-            .UseSetting("ModelProvider:Endpoint", model.Urls.Single())
+            .UseSetting("ModelProvider:Endpoint", model.Endpoint)
             .UseSetting("Model:Name", Model));
         using var client = configured.CreateClient();
         using var response = await client.PostAsJsonAsync(
             "/chat", new { messages = new[] { new { speaker = "user", text = Question } } }, Cancellation);
         Assert.Contains(Reply, await response.Content.ReadAsStringAsync(Cancellation), StringComparison.Ordinal);
 
-        var call = Assert.Single(calls, activity => Model.Equals(activity.GetTagItem("gen_ai.request.model")));
-        Assert.Equal("chat", call.GetTagItem("gen_ai.prompt.name"));
-        Assert.NotNull(call.GetTagItem("gen_ai.prompt.version"));
+        var recorded = calls.Where(activity => Model.Equals(activity.GetTagItem("gen_ai.request.model"))).ToList();
+        Assert.Equal(["chat", "quotes"], recorded.Select(call => call.GetTagItem("gen_ai.prompt.name")));
+        Assert.All(recorded, call => Assert.NotNull(call.GetTagItem("gen_ai.prompt.version")));
 
-        var recorded = string.Join('\n', call.TagObjects.Concat(call.Events.SelectMany(item => item.Tags)));
-        Assert.DoesNotContain(Question, recorded, StringComparison.Ordinal);
-        Assert.DoesNotContain(Reply, recorded, StringComparison.Ordinal);
+        var text = string.Join('\n', recorded.SelectMany(call => call.TagObjects.Concat(call.Events.SelectMany(item => item.Tags))));
+        Assert.DoesNotContain(Question, text, StringComparison.Ordinal);
+        Assert.DoesNotContain(Reply, text, StringComparison.Ordinal);
     }
 }

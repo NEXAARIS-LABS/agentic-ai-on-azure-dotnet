@@ -49,7 +49,7 @@ public class ChatUseCaseTests
     [Fact]
     public async Task Sends_the_passages_as_data_and_returns_them_as_numbered_sources()
     {
-        var client = new FakeChatClient(_ => FakeChatClient.Reply("25 days [1]."));
+        var client = new FakeChatClient(_ => FakeChatClient.Reply("25 days."));
 
         var (sources, _) = await ReplyAsync(client, new ModelOptions { Name = "test-model" });
 
@@ -76,7 +76,7 @@ public class ChatUseCaseTests
     }
 
     [Fact]
-    public async Task Leaves_out_old_citations_and_history_that_exceeds_the_budget()
+    public async Task Leaves_out_history_that_exceeds_the_budget()
     {
         var client = new FakeChatClient(_ => FakeChatClient.Reply("Hello"));
 
@@ -86,9 +86,9 @@ public class ChatUseCaseTests
             new(Speaker.User, new string('a', 300)),
             new(Speaker.Assistant, "Old reply"),
             new(Speaker.User, "Hi"),
-            new(Speaker.Assistant, "It costs £18 [2]. Bring a helmet [1, 2]."));
+            new(Speaker.Assistant, "It costs £18."));
 
-        Assert.Equal(["Hi", "It costs £18. Bring a helmet."], client.Messages.Skip(1).SkipLast(1).Select(message => message.Text));
+        Assert.Equal(["Hi", "It costs £18."], client.Messages.Skip(1).SkipLast(1).Select(message => message.Text));
     }
 
     private static async Task<(IReadOnlyList<Citation> Sources, List<string> Text)> ReplyAsync(

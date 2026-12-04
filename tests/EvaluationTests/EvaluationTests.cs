@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Globalization;
 using System.Net.Http.Json;
 using System.Net.ServerSentEvents;
 using System.Runtime.CompilerServices;
@@ -20,9 +21,10 @@ public class EvaluationTests
     [Fact]
     public async Task Answer_the_golden_set()
     {
+        var release = Environment.GetEnvironmentVariable("RUN_EVALUATION") ?? "";
         Assert.SkipUnless(
-            Environment.GetEnvironmentVariable("RUN_EVALUATION") == "true",
-            "Set RUN_EVALUATION to true to run the evaluation. It needs Docker and takes several minutes.");
+            release.Length > 0,
+            "Set RUN_EVALUATION to a release name to run the evaluation. It needs Docker and takes several minutes.");
 
         var host = await DistributedApplicationTestingBuilder.CreateAsync(typeof(SampleDocuments), Cancellation);
         await using var app = await host.BuildAsync(Cancellation);
@@ -38,37 +40,56 @@ public class EvaluationTests
             results.Add(await AskAsync(api, question));
         }
 
-        var report = EvaluationReport.Write(results, ReadSettings());
-        await File.WriteAllTextAsync(Path.Combine(ProjectFolder(), "../../docs/evaluation.md"), report, Cancellation);
+        var settings = OllamaSettings.Read(host.Configuration);
+        var folder = Path.Combine(ProjectFolder(), "results");
+        EvaluationReport.Save($"{release} {settings.Profile}", results, DescribeSettings(settings), folder);
+        await File.WriteAllTextAsync(
+            Path.Combine(ProjectFolder(), "../../docs/evaluation.md"),
+            EvaluationReport.Write(GoldenQuestion.Load(ProjectFolder()), folder),
+            Cancellation);
         Assert.All(results, result => Assert.NotEmpty(result.Reply));
     }
 
     private static async Task<Result> AskAsync(HttpClient api, GoldenQuestion question)
     {
         var clock = Stopwatch.StartNew();
-        using var response = await api.PostAsJsonAsync(
-            "/chat", new { messages = new[] { new { speaker = "user", text = question.Question } } }, Cancellation);
+        using var request = new HttpRequestMessage(HttpMethod.Post, "/chat")
+        {
+            Content = JsonContent.Create(new { messages = new[] { new { speaker = "user", text = question.Question } } }),
+        };
+
+        // Reads the reply as it arrives, so that the times are the ones a user would see.
+        using var response = await api.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, Cancellation);
         response.EnsureSuccessStatusCode();
 
         IReadOnlyList<Passage> passages = [];
+        IReadOnlyList<Statement> statements = [];
+        var answered = TimeSpan.Zero;
         var reply = "";
         await using var stream = await response.Content.ReadAsStreamAsync(Cancellation);
         await foreach (var item in SseParser.Create(stream).EnumerateAsync(Cancellation))
         {
-            if (item.EventType == "sources")
+            switch (item.EventType)
             {
-                passages = JsonSerializer.Deserialize<Passage[]>(item.Data, JsonSerializerOptions.Web)!;
-            }
-            else
-            {
-                reply += item.Data;
+                case "sources":
+                    passages = JsonSerializer.Deserialize<Passage[]>(item.Data, JsonSerializerOptions.Web)!;
+                    break;
+                case "checking":
+                    answered = clock.Elapsed;
+                    break;
+                case "citations":
+                    statements = JsonSerializer.Deserialize<Statement[]>(item.Data, JsonSerializerOptions.Web)!;
+                    break;
+                default:
+                    reply += item.Data;
+                    break;
             }
         }
 
-        return new Result(question, reply, passages, clock.Elapsed);
+        return new Result(question, reply, passages, statements, answered, clock.Elapsed);
     }
 
-    private static Dictionary<string, string> ReadSettings()
+    private static Dictionary<string, string> DescribeSettings(OllamaSettings ollama)
     {
         var source = Path.Combine(ProjectFolder(), "../../src");
         var settings = new ConfigurationBuilder()
@@ -78,12 +99,28 @@ public class EvaluationTests
 
         return new()
         {
-            ["Chat model"] = LocalModels.Chat,
-            ["Embedding model"] = LocalModels.Embedding,
+            ["Date of the run"] = DateTime.Now.ToString("d MMMM yyyy", CultureInfo.InvariantCulture),
+            ["Chat model"] = ollama.Models.Chat,
+            ["Embedding model"] = ollama.Models.Embedding,
+            ["Runs on"] = ollama.Mode switch
+            {
+                OllamaMode.Gpu => Gpu(),
+                OllamaMode.Existing => "An existing Ollama, hardware unknown",
+                _ => $"Processor only, {Environment.ProcessorCount} logical processors",
+            },
             ["Search"] = $"Meaning and keyword, best {settings["KnowledgeStore:Top"]} chunks",
             ["Chunk length"] = $"{settings["Indexing:ChunkLength"]} characters, {settings["Indexing:OverlapLength"]} overlap",
             ["Context limit"] = $"About {settings["Model:MaxContextTokens"]} tokens",
         };
+    }
+
+    private static string Gpu()
+    {
+        using var process = Process.Start(new ProcessStartInfo("nvidia-smi", "--query-gpu=name,memory.total --format=csv,noheader")
+        {
+            RedirectStandardOutput = true,
+        })!;
+        return process.StandardOutput.ReadToEnd().Trim();
     }
 
     private static string ProjectFolder([CallerFilePath] string path = "") => Path.GetDirectoryName(path)!;

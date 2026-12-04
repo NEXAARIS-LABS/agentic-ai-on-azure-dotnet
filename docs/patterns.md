@@ -16,6 +16,8 @@ Only patterns that exist in the code are listed here.
 | Structured output with validation | The rest of the app gets a typed record, not free text. | [Summary use case](../src/Application/SummaryUseCase.cs) |
 | Retrieval-augmented generation | The model answers from the documents, not from its training. | [Chat use case](../src/Application/ChatUseCase.cs) |
 | Reciprocal rank fusion | A passage that both searches like comes first. | [Fusion](../src/Application/Knowledge/ReciprocalRankFusion.cs) |
+| Checked by code, not by the model | The model gives a quote, and code decides which source it came from. | [Quote verifier](../src/Application/Citations/QuoteVerifier.cs) |
+| Model profiles | One setting changes the models, so the app suits both a laptop and a graphics card. | [AppHost settings](../src/AppHost/appsettings.json) |
 | Strategy | How documents are split can change without touching the rest of the pipeline. | [Chunking](../src/Application/Knowledge/StructuredChunking.cs) |
 | Idempotent pipeline | It can run again at any time, and only does the work that is needed. | [Indexing use case](../src/Application/Knowledge/IndexingUseCase.cs) |
 | Data in the user message | Retrieved text can't break out of its place and become an instruction. | [Chat use case](../src/Application/ChatUseCase.cs) |

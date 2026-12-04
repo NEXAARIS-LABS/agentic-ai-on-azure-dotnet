@@ -3,14 +3,18 @@ using System.Runtime.CompilerServices;
 
 namespace AgenticAi.Web;
 
-/// <summary>A passage from a document that a reply can cite by number.</summary>
+/// <summary>A passage from a document that a reply can cite.</summary>
 public sealed record Citation(int Number, string Source, string? Section, int? Page, string Text);
 
-internal sealed record ChatMessage(string Speaker, string Text, IReadOnlyList<Citation> Sources);
+/// <summary>Part of a reply, and whether a quote from a source supports it. Support is a name, such as "QuoteVerified".</summary>
+public sealed record Statement(string Text, string Support, int? Source, string? Quote);
+
+internal sealed record ChatMessage(
+    string Speaker, string Text, IReadOnlyList<Citation> Sources, IReadOnlyList<Statement> Statements);
 
 internal sealed class ChatApi(HttpClient http)
 {
-    /// <summary>Streams the reply: one "sources" event, then the text.</summary>
+    /// <summary>Streams the reply as events: "sources", the text, "checking", then "citations".</summary>
     public async IAsyncEnumerable<SseItem<string>> StreamReplyAsync(
         IEnumerable<ChatMessage> messages,
         [EnumeratorCancellation] CancellationToken cancellationToken)

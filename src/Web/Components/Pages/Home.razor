@@ -14,11 +14,15 @@
     <div class="messages" aria-live="polite" aria-busy="@IsReplying">
         @foreach (var message in _messages)
         {
-            <p class="@message.Speaker"><strong>@(message.Speaker == "user" ? "You" : "Assistant")</strong><Reply Text="@message.Text" Sources="message.Sources" /></p>
+            <p class="@message.Speaker"><strong>@(message.Speaker == "user" ? "You" : "Assistant")</strong><Reply Text="@message.Text" Sources="message.Sources" Statements="message.Statements" /></p>
         }
         @if (IsReplying)
         {
-            <p class="assistant"><strong>Assistant</strong><Reply Text="@(_reply.Length == 0 ? "Searching the documents…" : _reply)" Sources="_sources" /></p>
+            <p class="assistant"><strong>Assistant</strong><Reply Text="@(_reply.Length == 0 ? "Searching the documents…" : _reply)" Sources="_sources" Statements="[]" /></p>
+            @if (_isChecking)
+            {
+                <p class="status">Checking sources…</p>
+            }
         }
     </div>
 
@@ -52,6 +56,8 @@
     private string _question = "";
     private string _reply = "";
     private IReadOnlyList<Citation> _sources = [];
+    private IReadOnlyList<Statement> _statements = [];
+    private bool _isChecking;
     private string? _error;
 
     private bool IsReplying => _stop is not null;
@@ -63,10 +69,12 @@
             return;
         }
 
-        _messages.Add(new("user", _question, []));
+        _messages.Add(new("user", _question, [], []));
         _question = "";
         _reply = "";
         _sources = [];
+        _statements = [];
+        _isChecking = false;
         _error = null;
 
         using var stop = new CancellationTokenSource();
@@ -75,13 +83,20 @@
         {
             await foreach (var item in Api.StreamReplyAsync(_messages, stop.Token))
             {
-                if (item.EventType == "sources")
+                switch (item.EventType)
                 {
-                    _sources = JsonSerializer.Deserialize<List<Citation>>(item.Data, JsonSerializerOptions.Web)!;
-                }
-                else
-                {
-                    _reply += item.Data;
+                    case "sources":
+                        _sources = JsonSerializer.Deserialize<List<Citation>>(item.Data, JsonSerializerOptions.Web)!;
+                        break;
+                    case "checking":
+                        _isChecking = true;
+                        break;
+                    case "citations":
+                        _statements = JsonSerializer.Deserialize<List<Statement>>(item.Data, JsonSerializerOptions.Web)!;
+                        break;
+                    default:
+                        _reply += item.Data;
+                        break;
                 }
 
                 StateHasChanged();
@@ -100,7 +115,7 @@
         _stop = null;
         if (!string.IsNullOrWhiteSpace(_reply))
         {
-            _messages.Add(new("assistant", _reply, _sources));
+            _messages.Add(new("assistant", _reply, _sources, _statements));
         }
     }
 

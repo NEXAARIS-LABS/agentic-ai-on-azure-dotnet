@@ -36,18 +36,33 @@ if (builder.Configuration["ModelProvider:Provider"] == "Foundry")
 }
 else
 {
-    // Ollama silently cuts off text that doesn't fit its context, and the default is small.
-    var ollama = builder.AddOllama("ollama").WithDataVolume().WithEnvironment("OLLAMA_CONTEXT_LENGTH", "8192");
-    var chatModel = ollama.AddModel("model", LocalModels.Chat);
-    var embeddingModel = ollama.AddModel("embedding", LocalModels.Embedding);
-
-    api.WithEnvironment("Model__Name", LocalModels.Chat).WaitFor(chatModel);
+    var settings = OllamaSettings.Read(builder.Configuration);
+    api.WithEnvironment("Model__Name", settings.Models.Chat);
     foreach (var service in new[] { api, indexer })
     {
         service.WithEnvironment("ModelProvider__Provider", "Ollama")
-            .WithEnvironment("ModelProvider__Endpoint", ollama.GetEndpoint("http"))
-            .WithEnvironment("Embedding__Model", LocalModels.Embedding)
-            .WaitFor(embeddingModel);
+            .WithEnvironment("Embedding__Model", settings.Models.Embedding);
+    }
+
+    if (settings.Mode is OllamaMode.Existing)
+    {
+        api.WithEnvironment("ModelProvider__Endpoint", settings.Endpoint);
+        indexer.WithEnvironment("ModelProvider__Endpoint", settings.Endpoint);
+    }
+    else
+    {
+        var ollama = builder.AddOllama("ollama").WithDataVolume();
+        if (settings.Mode is OllamaMode.Gpu)
+        {
+            ollama.WithGPUSupport();
+        }
+
+        var embeddingModel = ollama.AddModel("embedding", settings.Models.Embedding);
+        api.WaitFor(ollama.AddModel("model", settings.Models.Chat));
+        foreach (var service in new[] { api, indexer })
+        {
+            service.WithEnvironment("ModelProvider__Endpoint", ollama.GetEndpoint("http")).WaitFor(embeddingModel);
+        }
     }
 }
 
