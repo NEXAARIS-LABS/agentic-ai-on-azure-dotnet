@@ -12,3 +12,44 @@ main {
   margin: 0 auto;
   padding: 1.5rem;
 }
+
+.messages p {
+  margin: 0 0 1rem;
+  padding: 0.75rem 1rem;
+  background: #fff;
+  border: 1px solid #d8dfe8;
+  border-radius: 0.5rem;
+  white-space: pre-wrap;
+}
+
+.messages .user {
+  background: #e8f1fb;
+}
+
+.messages strong {
+  display: block;
+}
+
+.error {
+  color: #a4262c;
+}
+
+form {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 0.5rem;
+}
+
+form label {
+  grid-column: 1 / -1;
+}
+
+input,
+button {
+  padding: 0.5rem 0.75rem;
+  font: inherit;
+}
+
+.new-chat {
+  margin-top: 1rem;
+}
