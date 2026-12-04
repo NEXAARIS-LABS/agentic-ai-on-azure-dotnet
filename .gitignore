@@ -1,0 +1,23 @@
+# .NET
+bin/
+obj/
+TestResults/
+*.user
+.vs/
+.idea/
+
+# Settings that may hold secrets
+.env
+*.local.json
+secrets.json
+
+# Terraform
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfplan
+backend.hcl
+*.auto.tfvars
+
+# Tools
+.claude/
