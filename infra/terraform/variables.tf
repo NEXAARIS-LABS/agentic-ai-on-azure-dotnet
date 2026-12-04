@@ -33,3 +33,23 @@ variable "ops_team" {
   description = "Value of the opsteam tag."
   type        = string
 }
+
+variable "search_sku" {
+  description = "Azure AI Search tier: free or basic."
+  type        = string
+}
+
+variable "document_intelligence_sku" {
+  description = "Azure Document Intelligence tier: F0 (free) or S0."
+  type        = string
+}
+
+variable "storage_replication" {
+  description = "How the documents are copied, such as LRS or GRS."
+  type        = string
+}
+
+variable "public_network_access" {
+  description = "Whether the services can be reached from the internet. They always need an Entra ID role."
+  type        = bool
+}

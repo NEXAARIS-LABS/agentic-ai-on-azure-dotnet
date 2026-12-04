@@ -13,6 +13,7 @@ public class DependencyRuleTests
     [InlineData("Application", "Domain")]
     [InlineData("Infrastructure", "Application Domain")]
     [InlineData("ApiService", "Infrastructure Application Domain ServiceDefaults")]
+    [InlineData("Indexer", "Infrastructure Application Domain ServiceDefaults")]
     [InlineData("Web", "ServiceDefaults")]
     [InlineData("ServiceDefaults", "")]
     public void Project_references_point_inwards(string project, string allowed)

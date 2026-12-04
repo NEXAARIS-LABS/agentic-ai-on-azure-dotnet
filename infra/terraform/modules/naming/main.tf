@@ -24,11 +24,42 @@ variable "instance" {
   default     = 1
 }
 
+variable "unique_seed" {
+  description = "Any value that differs between deployments, such as the subscription id. Some names must be unique across Azure."
+  type        = string
+}
+
 locals {
   suffix = join("-", [var.workload, var.environment, var.region, format("%03d", var.instance)])
+  unique = substr(sha256("${var.unique_seed}-${local.suffix}"), 0, 4)
 }
 
 output "resource_group" {
   description = "Resource group name."
   value       = "rg-${local.suffix}"
+}
+
+output "managed_identity" {
+  description = "Start of a managed identity name. Add what it is for."
+  value       = "id-${local.suffix}"
+}
+
+output "search_service" {
+  description = "Azure AI Search name."
+  value       = "srch-${local.suffix}-${local.unique}"
+}
+
+output "document_intelligence" {
+  description = "Azure Document Intelligence name."
+  value       = "di-${local.suffix}-${local.unique}"
+}
+
+output "storage_account" {
+  description = "Storage account name. It allows 24 letters and digits, so the region and instance are left out."
+  value       = "st${var.workload}${var.environment}${local.unique}"
+
+  precondition {
+    condition     = can(regex("^[a-z0-9]{3,24}$", "st${var.workload}${var.environment}${local.unique}"))
+    error_message = "The storage account name must be 3 to 24 lower-case letters and digits. Use a shorter workload name."
+  }
 }

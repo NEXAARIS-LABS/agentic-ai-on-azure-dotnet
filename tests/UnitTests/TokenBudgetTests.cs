@@ -31,4 +31,15 @@ public class TokenBudgetTests
     {
         Assert.Equal([Conversation[3]], TokenBudget.Trim(Conversation[..4], 1, message => message.Text));
     }
+
+    [Theory]
+    [InlineData(300, 3)]
+    [InlineData(299, 2)]
+    [InlineData(1, 1)] // The best passage is always sent.
+    public void Drops_the_lowest_ranked_passages_first(int maximumTokens, int kept)
+    {
+        var ranked = Conversation.Take(3).Select(message => message.Text).ToList();
+
+        Assert.Equal(ranked.Take(kept), TokenBudget.TakeWhileFits(ranked, maximumTokens, text => text));
+    }
 }

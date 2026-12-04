@@ -1,3 +1,6 @@
+using System.Net.ServerSentEvents;
+using System.Runtime.CompilerServices;
+using System.Text.Json;
 using AgenticAi.Application;
 using AgenticAi.Domain;
 using Microsoft.AspNetCore.Http.HttpResults;
@@ -10,16 +13,26 @@ internal static class ChatEndpoint
 {
     public static void MapChat(this IEndpointRouteBuilder routes)
     {
-        routes.MapPost("/chat", Reply);
+        routes.MapPost("/chat", ReplyAsync);
         routes.MapPost("/chat/summary", SummariseAsync);
     }
 
-    /// <summary>Streams the reply as server-sent events.</summary>
-    private static Results<ServerSentEventsResult<string>, ProblemHttpResult> Reply(
+    /// <summary>Streams the reply as server-sent events: one "sources" event, then the text.</summary>
+    private static async Task<Results<ServerSentEventsResult<string>, ProblemHttpResult>> ReplyAsync(
         ChatRequest request, ChatUseCase chat, CancellationToken cancellationToken) =>
         Conversation.TryCreate(request.Messages, out var conversation, out var error)
-            ? TypedResults.ServerSentEvents(chat.StreamReplyAsync(conversation, cancellationToken))
+            ? TypedResults.ServerSentEvents(ToEvents(await chat.ReplyAsync(conversation, cancellationToken), cancellationToken))
             : TypedResults.Problem(error, statusCode: StatusCodes.Status400BadRequest);
+
+    private static async IAsyncEnumerable<SseItem<string>> ToEvents(
+        ChatReply reply, [EnumeratorCancellation] CancellationToken cancellationToken)
+    {
+        yield return new SseItem<string>(JsonSerializer.Serialize(reply.Sources, JsonSerializerOptions.Web), "sources");
+        await foreach (var text in reply.Text.WithCancellation(cancellationToken))
+        {
+            yield return new SseItem<string>(text);
+        }
+    }
 
     private static async Task<Results<Ok<ConversationSummary>, ProblemHttpResult>> SummariseAsync(
         ChatRequest request, SummaryUseCase summary, CancellationToken cancellationToken) =>

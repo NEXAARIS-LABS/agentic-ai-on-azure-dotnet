@@ -53,3 +53,33 @@ button {
 .new-chat {
   margin-top: 1rem;
 }
+
+.citation {
+  margin: 0 0.15rem;
+  padding: 0 0.4rem;
+  color: #0b5cad;
+  background: #e8f1fb;
+  border: 1px solid #9cc3e8;
+  border-radius: 0.5rem;
+  font-size: 0.8rem;
+  cursor: pointer;
+}
+
+.citation[aria-expanded="true"] {
+  color: #fff;
+  background: #0b5cad;
+}
+
+.source {
+  display: block;
+  margin-top: 0.75rem;
+  padding: 0.75rem;
+  background: #f6f8fb;
+  border-left: 3px solid #0b5cad;
+  font-size: 0.9rem;
+}
+
+.source em {
+  display: block;
+  margin-bottom: 0.5rem;
+}

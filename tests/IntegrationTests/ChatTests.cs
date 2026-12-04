@@ -1,13 +1,12 @@
 using System.Net;
 using System.Net.Http.Json;
-using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
 
 namespace AgenticAi.IntegrationTests;
 
-public class ChatTests(WebApplicationFactory<Program> factory) : IClassFixture<WebApplicationFactory<Program>>
+public class ChatTests(ApiFactory factory) : IClassFixture<ApiFactory>
 {
     private static CancellationToken Cancellation => TestContext.Current.CancellationToken;
 

@@ -9,8 +9,8 @@ Each row is a statement from the LinkedIn post. **Proven** means the linked code
 | Entra ID signs them in | 5 | Planned | |
 | API Management is the AI gateway for auth, quotas and token limits | 6 | Planned | |
 | An orchestrator agent, built on Microsoft Agent Framework, works out a plan and hands the job to three specialists | 4 | Planned | |
-| The retriever searches Foundry IQ | 2, 4 | Planned | |
-| A .NET pipeline chunks the documents and stores their embeddings | 2 | Planned | |
+| The retriever searches Foundry IQ | 2, 4 | Planned: the search adapter is built, but not tested against Azure | [Azure AI Search adapter](../src/Infrastructure/Knowledge/AzureSearchKnowledgeSearch.cs) |
+| A .NET pipeline chunks the documents and stores their embeddings | 2 | Proven: locally | [Indexing use case](../src/Application/Knowledge/IndexingUseCase.cs), [test](../tests/UnitTests/IndexingUseCaseTests.cs) |
 | The data agent gets to Azure SQL through MCP tools and Data API builder, never directly | 3, 4 | Planned | |
 | The verifier checks that the answer is backed by its sources | 4 | Planned | |
 | Conversation memory and checkpoints sit in Cosmos DB | 4 | Planned | |
@@ -37,4 +37,9 @@ Each row is a statement from the LinkedIn post. **Proven** means the linked code
 | A model reply becomes a typed C# record, with a retry if it is invalid | 1 | Proven | [Summary use case](../src/Application/SummaryUseCase.cs), [test](../tests/UnitTests/SummaryUseCaseTests.cs) |
 | Conversation history is trimmed to a token budget | 1 | Proven | [Token budget](../src/Application/TokenBudget.cs), [test](../tests/UnitTests/TokenBudgetTests.cs) |
 | Traces show the prompt id and version, never the conversation | 1 | Proven | [Test](../tests/IntegrationTests/PromptTelemetryTests.cs) |
+| Search combines meaning and keywords | 2 | Proven: locally | [Postgres search](../src/Infrastructure/Knowledge/PostgresKnowledgeSearch.cs), [fusion test](../tests/UnitTests/ReciprocalRankFusionTests.cs) |
+| Only changed documents are indexed again, and deleted ones are removed | 2 | Proven | [Test](../tests/UnitTests/IndexingUseCaseTests.cs) |
+| Tables are kept whole | 2 | Proven | [Test](../tests/UnitTests/StructuredChunkingTests.cs) |
+| Answers come from the documents and cite them | 2 | Proven: locally, with a small model that often cites the wrong passage | [Evaluation](evaluation.md) |
+| Retrieved text is sent as data, not as instructions | 2 | Proven | [Test](../tests/UnitTests/ChatUseCaseTests.cs) |
 | Prompts are tested against a real model | 1 | Proven: locally, skipped in CI | [Golden set](../tests/IntegrationTests/golden-set.json), [test](../tests/IntegrationTests/GoldenSetTests.cs) |

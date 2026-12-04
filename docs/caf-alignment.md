@@ -4,7 +4,7 @@ This page shows how the Terraform follows Microsoft's [Cloud Adoption Framework]
 
 ## Naming
 
-Names follow the framework's [recommended components](https://learn.microsoft.com/azure/cloud-adoption-framework/ready/azure-best-practices/resource-naming): type, workload, environment, region and instance. For example, `rg-agenticai-demo-uksouth-001`. The deployment profile takes the place of the environment. The [naming module](../infra/terraform/modules/naming/main.tf) builds the names.
+Names follow the framework's [recommended components](https://learn.microsoft.com/azure/cloud-adoption-framework/ready/azure-best-practices/resource-naming): type, workload, environment, region and instance. For example, `rg-agenticai-demo-uksouth-001`. The deployment profile takes the place of the environment. Names that must be unique across Azure end with a short code, and storage accounts leave out the region because they allow only 24 characters. The [naming module](../infra/terraform/modules/naming/main.tf) builds the names.
 
 ## Tags
 
@@ -23,8 +23,12 @@ The [list of tag names](../infra/terraform/modules/tags/mandatory-tags.json) is 
 ## Resource organisation
 
 - Each profile has its own resource group and its own Terraform state.
-- **demo** is for free and consumption tiers. **secure** is for private endpoints and a virtual network. Until later stages add resources, the two differ only in names and tags.
+- **demo** is for free and consumption tiers. **secure** is for private endpoints and a virtual network. The demo profile uses the free tiers of AI Search and Document Intelligence. The secure profile uses paid tiers and turns off public access, so it needs the private endpoints that stage 6 adds.
 - Policy applies to the whole subscription, so it is a separate Terraform configuration with its own state.
+
+## Access
+
+Each app has its own managed identity, with [only the roles it needs](../infra/terraform/access.tf). The API can only read the search index. The indexer can read the documents, fill the index and extract text. Keys are turned off on every service.
 
 ## Policy
 
@@ -35,4 +39,5 @@ The [policy initiative](../infra/policy/main.tf) uses Azure's built-in definitio
 | Resources and resource groups have every mandatory tag | Deny |
 | Resources and resource groups are in UK South or UK West | Deny |
 | Storage accounts do not allow public blob access | Deny |
+| Storage accounts do not allow shared key access | Deny |
 | Selected resource types have diagnostic settings | Audit |

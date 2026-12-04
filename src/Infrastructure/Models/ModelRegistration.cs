@@ -1,11 +1,12 @@
 using System.ClientModel.Primitives;
 using AgenticAi.Application;
+using AgenticAi.Application.Knowledge;
 using AgenticAi.Application.Prompts;
+using AgenticAi.Infrastructure.Knowledge;
 using AgenticAi.Infrastructure.Prompts;
 using Azure.Identity;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Options;
 using OllamaSharp;
 using OpenAI;
@@ -19,13 +20,7 @@ public static class ModelRegistration
     {
         services.AddOptions<ModelOptions>()
             .BindConfiguration(ModelOptions.Section).ValidateDataAnnotations().ValidateOnStart();
-        services.AddOptions<ModelProviderOptions>()
-            .BindConfiguration(ModelProviderOptions.Section)
-            .ValidateDataAnnotations()
-            .Validate(
-                options => options.Endpoint is { IsAbsoluteUri: true, Scheme: "http" or "https" },
-                "ModelProvider:Endpoint must be a full http or https address.")
-            .ValidateOnStart();
+        services.AddProvider();
 
         // Telemetry is outermost, so retries count as one model call.
         services.AddChatClient(CreateClient)
@@ -38,8 +33,40 @@ public static class ModelRegistration
                 retryDelay: TimeSpan.FromSeconds(1)));
 
         services.AddSingleton<IPromptProvider>(PromptProvider.Load());
-        services.TryAddSingleton(TimeProvider.System);
         return services.AddSingleton<ChatUseCase>().AddSingleton<SummaryUseCase>();
+    }
+
+    /// <summary>Registers the configured embedding model.</summary>
+    internal static IServiceCollection AddEmbeddings(this IServiceCollection services)
+    {
+        services.AddProvider();
+        services.AddOptions<EmbeddingOptions>()
+            .BindConfiguration(EmbeddingOptions.Section).ValidateDataAnnotations().ValidateOnStart();
+        services.AddEmbeddingGenerator(CreateEmbeddingGenerator)
+            .UseOpenTelemetry(sourceName: "AgenticAi.Models", configure: telemetry => telemetry.EnableSensitiveData = false);
+
+        return services.AddSingleton<Embedder>();
+    }
+
+    private static void AddProvider(this IServiceCollection services) =>
+        services.AddOptions<ModelProviderOptions>()
+            .BindConfiguration(ModelProviderOptions.Section)
+            .ValidateDataAnnotations()
+            .Validate(
+                options => options.Endpoint is { IsAbsoluteUri: true, Scheme: "http" or "https" },
+                "ModelProvider:Endpoint must be a full http or https address.")
+            .ValidateOnStart();
+
+    private static IEmbeddingGenerator<string, Embedding<float>> CreateEmbeddingGenerator(IServiceProvider services)
+    {
+        var provider = services.GetRequiredService<IOptions<ModelProviderOptions>>().Value;
+        var model = services.GetRequiredService<IOptions<EmbeddingOptions>>().Value.Model;
+
+        return provider.Provider switch
+        {
+            ModelProvider.Foundry => CreateFoundryEmbeddingGenerator(provider, model),
+            _ => new OllamaApiClient(provider.Endpoint!, model),
+        };
     }
 
     private static IChatClient CreateClient(IServiceProvider services)
@@ -69,8 +96,19 @@ public static class ModelRegistration
 
         // Microsoft's documented way to sign in with Entra ID. The constructor is still marked experimental.
 #pragma warning disable OPENAI001
-        var authentication = new BearerTokenPolicy(new DefaultAzureCredential(), "https://ai.azure.com/.default");
-        return new OpenAI.Chat.ChatClient(deployment, authentication, options).AsIChatClient();
+        return new OpenAI.Chat.ChatClient(deployment, SignIn(), options).AsIChatClient();
 #pragma warning restore OPENAI001
     }
+
+    private static IEmbeddingGenerator<string, Embedding<float>> CreateFoundryEmbeddingGenerator(
+        ModelProviderOptions provider, string deployment)
+    {
+#pragma warning disable OPENAI001
+        return new OpenAI.Embeddings.EmbeddingClient(
+            deployment, SignIn(), new OpenAIClientOptions { Endpoint = provider.Endpoint })
+            .AsIEmbeddingGenerator(ChunkRecord.Dimensions);
+#pragma warning restore OPENAI001
+    }
+
+    private static BearerTokenPolicy SignIn() => new(new DefaultAzureCredential(), "https://ai.azure.com/.default");
 }
