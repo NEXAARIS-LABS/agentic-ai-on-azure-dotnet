@@ -82,6 +82,12 @@ internal static class DataTools
             {
                 throw new McpException(exception.Message);
             }
+            catch (Exception exception) when (exception is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
+            {
+                // A failure behind the tool, such as Data API builder being down, isn't the model's mistake. A protocol
+                // error lets the client tell it apart from invalid input, which comes back as a tool error.
+                throw new McpProtocolException("The data is unavailable.", exception, McpErrorCode.InternalError);
+            }
         }
     }
 }

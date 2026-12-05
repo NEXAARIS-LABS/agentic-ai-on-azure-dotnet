@@ -31,9 +31,6 @@ internal static class BusinessData
             .WithImageTag(DataApiBuilderVersion)
             .WithEnvironment("DAB_CONNECTION_STRING", ReferenceExpression.Create(
                 $"Server={endpoint.Property(EndpointProperty.Host)},{endpoint.Property(EndpointProperty.Port)};Database=business;User ID=data_api_reader;Password={readerPassword};TrustServerCertificate=true"))
-            // Data API builder 2.1.7 won't start if a variable that its configuration reads is missing. Aspire sets
-            // this one only when it has an OTLP key, which it doesn't on a CI runner, so default it to no headers.
-            .WithEnvironment(context => context.EnvironmentVariables.TryAdd("OTEL_EXPORTER_OTLP_HEADERS", ""))
             .WaitForCompletion(migrator);
 
         return builder.AddDotnetProject("mcp", "../McpServer/McpServer.csproj")

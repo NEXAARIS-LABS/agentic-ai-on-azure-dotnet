@@ -13,7 +13,8 @@ internal sealed class ModelMemory(HttpClient ollama, bool readGraphicsCard)
 {
     private const double Gibibyte = 1024d * 1024 * 1024;
 
-    private readonly Dictionary<string, (long Size, long OnGraphicsCard)> largest = [];
+    // The smallest share of each model seen on the graphics card, so that a spill in any sample shows.
+    private readonly Dictionary<string, double> lowestShareOnCard = [];
     private long cardInUse;
     private long cardTotal;
 
@@ -25,10 +26,8 @@ internal sealed class ModelMemory(HttpClient ollama, bool readGraphicsCard)
         {
             var name = model.GetProperty("name").GetString()!;
             var size = model.GetProperty("size").GetInt64();
-            if (!largest.TryGetValue(name, out var seen) || size > seen.Size)
-            {
-                largest[name] = (size, model.GetProperty("size_vram").GetInt64());
-            }
+            var share = size == 0 ? 1 : Math.Min(1, (double)model.GetProperty("size_vram").GetInt64() / size);
+            lowestShareOnCard[name] = Math.Min(share, lowestShareOnCard.GetValueOrDefault(name, 1));
         }
 
         if (readGraphicsCard)
@@ -43,12 +42,11 @@ internal sealed class ModelMemory(HttpClient ollama, bool readGraphicsCard)
     {
         // Only the split comes from Ollama. Version 0.34.4 reported gemma4:26b as 1.2 GB while the card showed about
         // 19 GB in use, so the size of each model isn't shown.
-        var models = largest.OrderBy(model => model.Key, StringComparer.Ordinal).Select(model =>
+        var models = lowestShareOnCard.OrderBy(model => model.Key, StringComparer.Ordinal).Select(model =>
         {
-            var (size, onCard) = model.Value;
-            var where = onCard >= size ? "all on the graphics card"
-                : onCard == 0 ? "all on the processor"
-                : string.Create(CultureInfo.InvariantCulture, $"{100d * onCard / size:0}% on the graphics card, the rest on the processor");
+            var where = model.Value >= 1 ? "all on the graphics card"
+                : model.Value <= 0 ? "all on the processor"
+                : string.Create(CultureInfo.InvariantCulture, $"at least {100 * model.Value:0}% on the graphics card, the rest on the processor");
             return $"{model.Key} {where}";
         });
 
@@ -72,8 +70,10 @@ internal sealed class ModelMemory(HttpClient ollama, bool readGraphicsCard)
         var output = await process.StandardOutput.ReadToEndAsync(cancellationToken);
         await process.WaitForExitAsync(cancellationToken);
 
-        // nvidia-smi gives mebibytes.
-        var values = output.Split(',', StringSplitOptions.TrimEntries).Select(value => long.Parse(value, CultureInfo.InvariantCulture) * 1024 * 1024).ToArray();
-        return (values[0], values[1]);
+        // nvidia-smi gives mebibytes, one line for each card. With several cards, the busiest one is reported.
+        return output.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .Select(line => line.Split(',', StringSplitOptions.TrimEntries).Select(value => long.Parse(value, CultureInfo.InvariantCulture) * 1024 * 1024).ToArray())
+            .Select(values => (Used: values[0], Total: values[1]))
+            .MaxBy(card => card.Used);
     }
 }

@@ -9,6 +9,7 @@ using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
+using ModelContextProtocol;
 using ModelContextProtocol.Client;
 using ModelContextProtocol.Protocol;
 
@@ -77,6 +78,20 @@ public class McpServerTests(McpServerFactory factory) : IClassFixture<McpServerF
 
         Assert.True(result.IsError);
         Assert.Contains(message, Assert.IsType<TextContentBlock>(Assert.Single(result.Content)).Text, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Reports_a_failure_behind_the_tools_as_a_protocol_error_rather_than_a_tool_error()
+    {
+        // Nothing listens on the discard port, so Data API builder looks down.
+        await using var unreachable = new McpServerFactory { DataApiBuilder = new Uri("http://127.0.0.1:9/") };
+        await using var client = await unreachable.ConnectAsync(Cancellation);
+
+        var error = await Assert.ThrowsAsync<McpProtocolException>(
+            async () => await client.CallToolAsync("ticket_summary", cancellationToken: Cancellation));
+
+        Assert.Equal(McpErrorCode.InternalError, error.ErrorCode);
+        Assert.Contains("The data is unavailable.", error.Message, StringComparison.Ordinal);
     }
 
     [Fact]

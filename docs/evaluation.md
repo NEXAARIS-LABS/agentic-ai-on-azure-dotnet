@@ -43,6 +43,8 @@ A question has the right tools if every expected tool was called and nothing els
 
 The [held-out set](../tests/EvaluationTests/held-out-set-tools.json) has 10 new questions: 2 about the data, 5 about the documents, 2 that need both, and 1 that neither can answer. Most are about the documents, because that is where the prompt changed, and all of those need a staff policy: leave, expenses, data protection or safety. They were written after version 6 of the prompt, before any run, and use facts and customers that no other question uses. It is a small set, so read the results as a check, not a precise score.
 
+One check is too loose. For the parking question it accepts any answer that contains "30", even one that says there is no parking. The version 0.4.0 `small` reply did that, so one of its held-out answers counted as correct is wrong. The check stays as it was written before the runs, so that it isn't changed after seeing the results.
+
 | Measure | v0.4.0 local-gpu | v0.4.0 small |
 |---|---|---|
 | The right tools were called | 8 of 10 | 8 of 10 |

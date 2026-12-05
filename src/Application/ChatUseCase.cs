@@ -119,7 +119,18 @@ public sealed class ChatUseCase(
     private async Task<JsonElement> SearchAsync(string query, ChatReply reply, CancellationToken cancellationToken)
     {
         using var step = KnowledgeTelemetry.Start("retrieve");
-        var found = await search.SearchAsync(query, cancellationToken);
+        IReadOnlyList<FoundChunk> found;
+        try
+        {
+            found = await search.SearchAsync(query, cancellationToken);
+        }
+        catch (Exception) when (!cancellationToken.IsCancellationRequested)
+        {
+            // The page and the evaluation still show that the model searched. The model is told the call failed.
+            reply.Record(new ToolCall(SearchTool, new Dictionary<string, object?> { ["query"] = query }, null, []));
+            throw;
+        }
+
         step?.SetTag(KnowledgeTelemetry.ChunkCount, found.Count);
 
         var kept = TokenBudget.TakeWhileFits(found, options.Value.MaxContextTokens, chunk => $"{chunk.Section}\n{chunk.Text}");

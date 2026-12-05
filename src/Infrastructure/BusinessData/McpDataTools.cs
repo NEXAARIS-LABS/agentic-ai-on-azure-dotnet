@@ -22,77 +22,81 @@ internal sealed partial class McpDataTools(
 
     private readonly SemaphoreSlim _lock = new(1, 1);
     private McpClient? _client;
-    private long _unavailableUntilTicks;
+    private DateTimeOffset _unavailableUntil = DateTimeOffset.MinValue;
 
+    /// <summary>
+    /// Connects if needed and lists the tools. One caller at a time, so that a failure can't close a connection that
+    /// another question has just opened, and a question that waited sees the window set by the one before.
+    /// </summary>
     public async Task<IReadOnlyList<AIFunction>?> GetToolsAsync(CancellationToken cancellationToken)
-    {
-        if (time.GetUtcNow().UtcTicks < Volatile.Read(ref _unavailableUntilTicks))
-        {
-            return null;
-        }
-
-        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-        timeout.CancelAfter(ConnectTimeout);
-        try
-        {
-            var client = await ConnectAsync(timeout.Token);
-            var tools = await client.ListToolsAsync(cancellationToken: timeout.Token);
-            return [.. tools.Select(tool => new DataTool(tool))];
-        }
-        catch (Exception exception) when (!cancellationToken.IsCancellationRequested)
-        {
-            // Documents still work without the data tools, so this isn't an error for the person asking.
-            LogUnavailable(exception);
-            Volatile.Write(ref _unavailableUntilTicks, (time.GetUtcNow() + RetryAfter).UtcTicks);
-            await DisconnectAsync();
-            return null;
-        }
-    }
-
-    public async ValueTask DisposeAsync()
-    {
-        await DisconnectAsync();
-        _lock.Dispose();
-    }
-
-    private async Task<McpClient> ConnectAsync(CancellationToken cancellationToken)
     {
         await _lock.WaitAsync(cancellationToken);
         try
         {
-            return _client ??= await McpClient.CreateAsync(
-                new HttpClientTransport(
-                    new HttpClientTransportOptions
-                    {
-                        Endpoint = new Uri("http://mcp/mcp"),
-                        TransportMode = HttpTransportMode.StreamableHttp,
-                    },
-                    httpClients.CreateClient(HttpClientName),
-                    loggerFactory,
-                    ownsHttpClient: true),
-                loggerFactory: loggerFactory,
-                cancellationToken: cancellationToken);
-        }
-        finally
-        {
-            _lock.Release();
-        }
-    }
-
-    private async Task DisconnectAsync()
-    {
-        await _lock.WaitAsync();
-        try
-        {
-            if (_client is not null)
+            if (time.GetUtcNow() < _unavailableUntil)
             {
-                await _client.DisposeAsync();
-                _client = null;
+                return null;
+            }
+
+            using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            timeout.CancelAfter(ConnectTimeout);
+            try
+            {
+                _client ??= await ConnectAsync(timeout.Token);
+                var tools = await _client.ListToolsAsync(cancellationToken: timeout.Token);
+                return [.. tools.Select(tool => new DataTool(tool))];
+            }
+            catch (Exception exception) when (!cancellationToken.IsCancellationRequested)
+            {
+                // Documents still work without the data tools, so this isn't an error for the person asking.
+                LogUnavailable(exception);
+                _unavailableUntil = time.GetUtcNow() + RetryAfter;
+                await DisconnectAsync();
+                return null;
             }
         }
         finally
         {
             _lock.Release();
+        }
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        await _lock.WaitAsync();
+        try
+        {
+            await DisconnectAsync();
+        }
+        finally
+        {
+            _lock.Release();
+        }
+
+        _lock.Dispose();
+    }
+
+    private async Task<McpClient> ConnectAsync(CancellationToken cancellationToken) =>
+        await McpClient.CreateAsync(
+            new HttpClientTransport(
+                new HttpClientTransportOptions
+                {
+                    Endpoint = new Uri("http://mcp/mcp"),
+                    TransportMode = HttpTransportMode.StreamableHttp,
+                },
+                httpClients.CreateClient(HttpClientName),
+                loggerFactory,
+                ownsHttpClient: true),
+            loggerFactory: loggerFactory,
+            cancellationToken: cancellationToken);
+
+    // Called with the lock held.
+    private async Task DisconnectAsync()
+    {
+        if (_client is not null)
+        {
+            await _client.DisposeAsync();
+            _client = null;
         }
     }
 

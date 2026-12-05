@@ -75,6 +75,19 @@ public class ChatUseCaseTests
     }
 
     [Fact]
+    public async Task Shows_a_search_that_failed()
+    {
+        var client = FakeChatClient.WithUpdates(_ => FakeChatClient.CallTool("search_documents", Search), _ => FakeChatClient.Answer("Sorry."));
+
+        var parts = await ReplyAsync(client, new ModelOptions { Name = "test-model" }, search: new FakeSearch(fails: true));
+
+        var call = Assert.Single(parts.OfType<ToolPart>()).Call;
+        Assert.Equal("search_documents", call.Name);
+        Assert.Null(call.RowCount);
+        Assert.Empty(call.Sources);
+    }
+
+    [Fact]
     public async Task Leaves_out_the_passages_that_exceed_the_budget()
     {
         var client = FakeChatClient.WithUpdates(_ => FakeChatClient.CallTool("search_documents", Search), _ => FakeChatClient.Answer("Hello"));
@@ -171,11 +184,11 @@ public class ChatUseCaseTests
 
     // The function invoker runs the tools, as it does in the app.
     private static async Task<List<ReplyPart>> ReplyAsync(
-        FakeChatClient client, ModelOptions options, FakeDataTools? dataTools = null, params Message[] history)
+        FakeChatClient client, ModelOptions options, FakeDataTools? dataTools = null, FakeSearch? search = null, params Message[] history)
     {
         using var invoker = new FunctionInvokingChatClient(client);
         var chat = new ChatUseCase(
-            invoker, PromptProvider.Load(), ToolDescriptionProvider.Load(), new FakeSearch(), dataTools ?? new FakeDataTools(), Options.Create(options));
+            invoker, PromptProvider.Load(), ToolDescriptionProvider.Load(), search ?? new FakeSearch(), dataTools ?? new FakeDataTools(), Options.Create(options));
         Assert.True(Conversation.TryCreate(
             [.. history, new(Speaker.User, "How much leave do I get?")], out var conversation, out _));
 
@@ -196,10 +209,10 @@ public class ChatUseCaseTests
     private static string ToolResult(FakeChatClient client) =>
         client.Messages.SelectMany(message => message.Contents).OfType<FunctionResultContent>().Single().Result?.ToString() ?? "";
 
-    private sealed class FakeSearch : IKnowledgeSearch
+    private sealed class FakeSearch(bool fails = false) : IKnowledgeSearch
     {
         public Task<IReadOnlyList<FoundChunk>> SearchAsync(string question, CancellationToken cancellationToken) =>
-            Task.FromResult<IReadOnlyList<FoundChunk>>(Passages);
+            fails ? throw new HttpRequestException("The search service is down.") : Task.FromResult<IReadOnlyList<FoundChunk>>(Passages);
     }
 
     /// <summary>One data tool, list_tickets, with a ticket that holds an injection attempt.</summary>

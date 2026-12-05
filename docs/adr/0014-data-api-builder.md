@@ -14,11 +14,11 @@ The MCP server needs to read the business data without holding a database connec
 - **Two logins, generated passwords.** The [migrator](../../src/DatabaseMigrator) creates them as the server administrator. `migrator` owns the database and applies the versioned scripts. `data_api_reader` is only in the `reporting_reader` role, which has `SELECT` on the `reporting` schema. Aspire generates both passwords each run, and nothing stores them. In Azure, Data API builder signs in as a managed identity instead, with [this script](../../infra/sql/managed-identity-user.sql).
 - **Anonymous is safe only because nothing outside the computer can reach it.** Data API builder listens on `localhost`, and only the MCP server calls it. Stage 5 adds sign-in.
 
-## Trace gap
+## Traces
 
-Data API builder 2.1.7 doesn't continue an incoming trace. The trace from the chat to the MCP server includes the HTTP call to Data API builder, but its SQL query is in a separate trace. The [fix](https://github.com/Azure/data-api-builder/pull/3823) is merged and is in the 2.2.0 release candidate. This repo moves to 2.2 when it is stable.
+Data API builder's own tracing is off. Version 2.1.7 records each request's query string on its spans ([`http.querystring`](https://github.com/Azure/data-api-builder/blob/v2.1.7/src/Core/Telemetry/TelemetryTracesHelper.cs#L45-L48)), and the query string holds the filter, such as a customer's name. Tool arguments must stay out of the traces, so the trace ends at the MCP server's HTTP call to Data API builder, whose query string .NET leaves out. The SQL query isn't traced.
 
-Data API builder 2.1.7 also refuses to start when a variable that its configuration reads with `@env()` is missing. Aspire sets `OTEL_EXPORTER_OTLP_HEADERS` only when it has an OTLP key, which it doesn't on a CI runner, so the AppHost sets it to an empty value when Aspire hasn't.
+Version 2.1.7 also doesn't continue an incoming trace. [The fix](https://github.com/Azure/data-api-builder/pull/3823) is merged and is in the 2.2.0 release candidate. Tracing can come back when a stable release has that fix and can leave out the query string.
 
 ## Consequences
 

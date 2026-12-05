@@ -1,5 +1,7 @@
 using System.Net;
 using System.Net.Http.Json;
+using System.Runtime.CompilerServices;
+using System.Text.Json;
 using Microsoft.Data.SqlClient;
 
 namespace AgenticAi.DataTests;
@@ -96,6 +98,18 @@ public class SecurityTests(DataApp data)
         Assert.False(graphql.IsSuccessStatusCode);
         Assert.False(mcp.IsSuccessStatusCode);
     }
+
+    // Version 2.1.7 puts the query string, which holds a customer's name, on its spans. See decision 14.
+    [Fact]
+    public async Task Data_api_builder_sends_no_traces()
+    {
+        using var config = JsonDocument.Parse(
+            await File.ReadAllTextAsync(Path.Combine(SourceFolder(), "../../src/AppHost/dab-config.json"), Cancellation));
+
+        Assert.False(config.RootElement.GetProperty("runtime").TryGetProperty("telemetry", out _));
+    }
+
+    private static string SourceFolder([CallerFilePath] string path = "") => Path.GetDirectoryName(path)!;
 
     private static async Task<List<string>> ReadAsync(SqlConnection connection, string sql)
     {
