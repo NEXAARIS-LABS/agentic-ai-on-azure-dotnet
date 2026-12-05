@@ -110,8 +110,15 @@ public class McpServerTests(McpServerFactory factory) : IClassFixture<McpServerF
         await client.CallToolAsync(
             "list_orders", new Dictionary<string, object?> { ["customer_name"] = "Maya Patel" }, cancellationToken: Cancellation);
 
-        // The client and the server each record the call. The server's span has the version of the description.
-        var tool = Assert.Single(spans, span => span.GetTagItem("agenticai.tool.version") is not null);
+        // The client and the server each record the call. The server's span has the version of the description. It
+        // stops after the response is written, so it can arrive after the client has the result.
+        var waited = Stopwatch.StartNew();
+        while (!spans.Any(IsServerSpan) && waited.Elapsed < TimeSpan.FromSeconds(5))
+        {
+            await Task.Delay(20, Cancellation);
+        }
+
+        var tool = Assert.Single(spans, IsServerSpan);
         Assert.Equal("list_orders", tool.GetTagItem("gen_ai.tool.name"));
         Assert.Equal("1", tool.GetTagItem("agenticai.tool.version"));
         var recorded = string.Join('\n', spans.SelectMany(span =>
@@ -120,6 +127,8 @@ public class McpServerTests(McpServerFactory factory) : IClassFixture<McpServerF
                 .Append(span.DisplayName)));
         Assert.DoesNotContain("Maya", recorded, StringComparison.Ordinal);
         Assert.DoesNotContain("Heron", recorded, StringComparison.Ordinal);
+
+        static bool IsServerSpan(Activity span) => span.GetTagItem("agenticai.tool.version") is not null;
     }
 }
 
