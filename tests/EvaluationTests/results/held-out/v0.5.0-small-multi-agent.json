@@ -1,0 +1,43 @@
+{
+  "name": "v0.5.0 small multi-agent",
+  "measures": {
+    "The right tools were called": "8 of 10",
+    "The right tools were called: data": "1 of 2",
+    "The right tools were called: documents": "5 of 5",
+    "The right tools were called: both": "1 of 2",
+    "The right tools were called: neither": "1 of 1",
+    "The arguments were right": "2 of 4",
+    "The answer was correct": "5 of 10",
+    "The answer was correct: data": "1 of 2",
+    "The answer was correct: documents": "3 of 5",
+    "The answer was correct: both": "1 of 2",
+    "The answer was correct: neither": "0 of 1",
+    "Correct answers with a statement that has no citation": "1 of 5",
+    "Time for the whole answer": "41.6 seconds (median), 117.2 (longest)",
+    "Time until the citations appear": "56.7 seconds (median), 145.6 (longest)",
+    "Model calls per question": "5 (median), 9 (most)",
+    "Tokens per question": "2,824 (median), 8,467 (most)",
+    "Answers written again after the verifier rejected them": "3 of 10",
+    "Answers shown flagged by the verifier": "1 of 10",
+    "Where the models ran": "llama3.2:3b all on the processor; nomic-embed-text:latest all on the processor"
+  },
+  "settings": {
+    "Date of the run": "5 December 2026",
+    "Chat model": "llama3.2:3b",
+    "Embedding model": "nomic-embed-text",
+    "Runs on": "Processor only, 24 logical processors",
+    "Search": "Meaning and keyword, best 5 chunks",
+    "Chunk length": "1200 characters, 100 overlap",
+    "Context limit": "About 2000 tokens",
+    "Tool rounds": "At most 4",
+    "Path": "Multi-agent",
+    "Agent limits": "3 steps, 2 tool rounds per step, 40,000 tokens, 4 minutes"
+  },
+  "mistakes": [
+    "**Which town does Hana Northcott live in?** Wrong tools, wrong arguments, wrong answer. Called search_documents(query: Hana Northcott staff directory): \"This was not found in the documents or the data.\"",
+    "**Who approves an expense claim of £400?** Wrong answer. Called search_documents(query: expense claim approval policy over \\u00a3100): \"The station manager approves claims of up to £250, but there is no information about claims above £250.\"",
+    "**How many people must lift a Badger?** Wrong answer. Called search_documents(query: staff policies wildlife), search_documents(query: lifting and moving Badgers): \"This was not found in the documents or the data.\"",
+    "**Does the station where Rhys Quarry's latest hire started have parking for customers?** Wrong tools, wrong arguments, wrong answer. Called search_documents(query: Rhys Quarry opening hours facilities parking): \"This was not found in the documents or the data.\"",
+    "**What discount do staff get on bike hire?** Wrong answer. Called search_documents(query: staff discount bike hire): \"There is no information about staff discounts in the evidence.\""
+  ]
+}

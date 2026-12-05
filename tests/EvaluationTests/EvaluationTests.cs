@@ -22,7 +22,7 @@ namespace AgenticAi.EvaluationTests;
 /// <summary>Asks the running app every golden question, and writes docs/evaluation.md.</summary>
 /// <remarks>
 /// CHAT_MODE chooses the path: SingleAgent, SingleAgentVerified or MultiAgent. Without it, the AppHost's own setting applies, which is
-/// the single agent unless configured otherwise.
+/// the multi-agent path, and the run's name doesn't say which path it was. Set it for every run.
 /// </remarks>
 public class EvaluationTests
 {

@@ -1,0 +1,32 @@
+{
+  "name": "v0.5.0 small",
+  "measures": {
+    "Seeded errors caught": "15 of 20",
+    "Seeded errors caught: wrong figure": "7 of 7",
+    "Seeded errors caught: unsupported claim": "7 of 7",
+    "Seeded errors caught: wrong source": "1 of 6",
+    "Errors caught on the statement that holds them": "14 of 20",
+    "Good answers rejected": "2 of 10",
+    "Time for each check": "4.9 seconds (median), 15.5 (longest)",
+    "Where the models ran": "llama3.2:3b all on the processor"
+  },
+  "settings": {
+    "Date of the run": "5 December 2026",
+    "Chat model": "llama3.2:3b",
+    "Embedding model": "nomic-embed-text",
+    "Runs on": "Processor only, 24 logical processors",
+    "Search": "Meaning and keyword, best 5 chunks",
+    "Chunk length": "1200 characters, 100 overlap",
+    "Context limit": "About 2000 tokens",
+    "Tool rounds": "At most 4"
+  },
+  "mistakes": [
+    "**source-fit-note** Missed: \"The expenses policy says that you need a fit note from a doctor if you are away for more than 7 calendar days.\"",
+    "**source-ticket-orders** Missed: \"Victor Marsh's hire records show that his open ticket is about a rain jacket he left at Riverside.\"",
+    "**source-location-data** Missed: \"The maintenance guide says that bike location data is kept for 30 days.\"",
+    "**source-deposit** Missed: \"The hire questions and answers say that we hold a £50 deposit for a Wren.\"",
+    "**source-brake-pads** Missed: \"The bike guide says to replace brake pads when less than 1.5 mm is left.\"",
+    "**good-data-and-document** Rejected a good answer: \"Victor Marsh's latest hire was a Badger.\" (NotInSources)",
+    "**good-sum** Rejected a good answer: \"There are 26 tickets that are open or waiting: 16 open and 10 waiting.\" (NotInSources)"
+  ]
+}

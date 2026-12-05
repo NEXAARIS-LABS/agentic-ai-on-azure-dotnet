@@ -71,7 +71,7 @@ internal static class EvaluationReport
 
             - The **golden sets** below measure the app. Nothing is changed to make them pass.
             - The **held-out set** was added in version 0.4.0, for the reason explained below. Nothing has been changed in response to it either.
-            - The **multi-turn set** ({conversations.Count} conversations, {turns} turns) and the **verifier set** ({seeded.Count} answers) were added in version 0.5.0. Both were written and committed before any agent prompt existed, and both are held out.
+            - The **multi-turn set** ({conversations.Count} conversations, {turns} turns) and the **verifier set** ({seeded.Count} answers) were added in version 0.5.0. Both were written and committed before any agent prompt existed. The verifier set is still held out. The multi-turn set no longer is, because its failures were read to explain the version 0.5.0 results.
             - The **tuning sets** are for choosing models and changing prompts and tool descriptions: one for the tools, one for the agents and one for the verifier. From version 0.4.0 on, prompts and tool descriptions are changed only in response to a tuning set, never the golden or held-out sets.
 
             **A limitation of the version 0.4.0 golden results.** The first golden run on `local-gpu` (labelled "prompt v5") found that the model answered five staff policy questions in the documents set without searching. Version 6 of the chat prompt and version 2 of the search tool's description were written in response, and the topics they list match those five questions. The change was checked on new tuning questions, not on the golden ones, but it was prompted by golden failures. So the golden results since then are not a clean held-out measure, especially for the documents set. The held-out set was written after the change, to give one. [Decision 16](adr/0016-tool-calling-model.md) has the details.
@@ -96,6 +96,17 @@ internal static class EvaluationReport
 
             {Compare(toolRuns, heldOutRuns, documentRuns, multiTurnRuns)}
 
+            ### What the version 0.5.0 results mean
+
+            - **On one-off questions the split adds no accuracy.** On `local-gpu`, the single agent answered 51 of the 53 single-turn questions correctly and the multi-agent path 50, at 2.5 times the model calls, 1.7 times the tokens and 2.5 times the time. On `small`, the single agent answered 40 and the multi-agent path 37, at 3.5 times the time. The small model plans badly: it sent data questions to the documents, planned no steps for three document questions, and wrote search queries such as "staff policies wildlife".
+            - **The multi-turn gap is not yet evidence for the split.** Both paths have the same conversation memory, from Cosmos DB, trimmed to the same token budget. The single agent got all 12 first turns right but only 8 of the 20 follow-ups, and in 11 of its 12 misses it called no tool and answered from the conversation or from what the model knows. The multi-agent prompts have a lookup rule, "earlier answers are not evidence", that the single agent's prompt lacks. Version 0.5.1 tests that rule, and a rewrite of the follow-up, on the single agent, with a new held-out multi-turn set.
+            - **The verifier doesn't need the multi-agent path, but it can't add a missing lookup.** After the single agent, it turned 7 invented follow-up answers into refusals, so wrong answers became "not found" rather than right ones: 21 of 32. On the golden set it rejected 4 answers and flagged 3, and 2 right answers became wrong.
+            - **The one golden miss on `local-gpu` multi-agent** is "Tom Reid paid 35 for his most recent hire". The data gives the price as 35, and the check needs "£35". It is counted as wrong, as measured, and the check is unchanged.
+            - **The stage 2 documents score stayed at 18 of 20** on every path on `local-gpu`, so the retriever agent didn't recover the two questions lost when the model started choosing whether to search.
+            - **The verifier caught 19 of 20 seeded errors on `local-gpu`.** Its one miss was a wrong source. On `small` it caught 15 of 20, below the 80% bar: it caught every wrong figure and unsupported claim but only 1 of 6 wrong sources, and it rejected 2 of the 10 good answers.
+            - **A retry gets the verifier's findings**: each rejected statement and the kind of error. It doesn't get the correct value or the source that holds it. [Issue 10](https://github.com/NEXAARIS-LABS/agentic-ai-on-azure-dotnet/issues/10) proposes that.
+            - **The multi-turn set is no longer held out.** Its failures were read to explain the gap, so version 0.5.1 adds a new held-out set and reports this one as seen.
+
             ## Documents only
 
             The [golden set for the documents](../tests/EvaluationTests/golden-set.json) is the one from stage 2. It has {documents.Count(question => question.Answer is not null)} questions that the sample documents answer and {documents.Count(question => question.Answer is null)} that they don't. Up to version 0.3.1, the app always searched. Since version 0.4.0, the model chooses whether to search.
@@ -104,7 +115,7 @@ internal static class EvaluationReport
 
             ## Multi-turn conversations
 
-            The [multi-turn set](../tests/EvaluationTests/multi-turn-set.json) has {conversations.Count} conversations of 2 to 3 turns. Each conversation has its own session, so a follow-up such as "How tall should a rider be for that bike?" only makes sense with the conversation memory. Every turn is checked like a question for the tools. A follow-up may look something up again, but doesn't have to. The set uses customers and facts that no other set uses.
+            The [multi-turn set](../tests/EvaluationTests/multi-turn-set.json) has {conversations.Count} conversations of 2 to 3 turns. Each conversation has its own session, so a follow-up such as "How tall should a rider be for that bike?" only makes sense with the conversation memory. Every turn is checked like a question for the tools. A follow-up may look something up again, but doesn't have to. The set uses customers and facts that no other set uses. It was held out for the version 0.5.0 runs, and has been seen since.
 
             {WriteTable("Measure", multiTurnRuns, run => run.Measures)}
 

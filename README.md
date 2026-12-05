@@ -22,16 +22,19 @@ The console prints a link to the Aspire dashboard. Open the `web` resource from 
 - "Which bikes has Maya Patel hired?" asks the data.
 - "Did Maya Patel pay the list price for her Kestrel week hire?" needs both.
 
-Each answer shows the tools the model called, with their arguments and the number of rows or passages, and a button to see the rows. Select a number in the answer to see where it came from. The dashboard also shows the trace of each reply and the tokens it used.
+By default, four agents answer each question. An orchestrator plans which specialists to ask, a retriever searches the documents, a data agent calls the data tools, and a verifier checks the answer against what they found. Each answer shows the steps taken and which agent did what, the tool calls with their arguments and the number of rows or passages, the verifier's verdict, and the model calls and tokens each agent used. Select a number in the answer to see where it came from. The dashboard shows one trace for each question, with every agent, step and tool call, and the tokens of each agent.
+
+The chat remembers the conversation for a day, so follow-up questions such as "How long does it take to charge?" work. If a reply stops part-way, a **Resume** button carries on from the agents' last completed step.
 
 The documents are indexed and the database is created and seeded when the app starts. To index the documents again after a change, restart the `indexer` resource from the dashboard. The chat only answers from the documents and the data, so it doesn't work as a general assistant.
 
-The first run downloads Ollama, a small language model, an embedding model, SQL Server and Data API builder, several gigabytes in total, so it takes a few minutes. No GPU is needed, but answers are faster and better with one.
+The first run downloads Ollama, a small language model, an embedding model, SQL Server, Data API builder and the Cosmos DB emulator, several gigabytes in total, so it takes a few minutes. No GPU is needed, but answers are faster and better with one. On the processor, an answer from the agents takes about 40 seconds.
 
 **Before you try it:**
 
 - **It is local only.** Nothing has authentication until stage 5, which adds it. Every service the app starts, including the MCP server, Data API builder and SQL Server, listens only on loopback, so other computers can't reach it. [A test](tests/DataTests/LocalOnlyTests.cs) checks this. An Ollama you run yourself (`Existing` mode, below) keeps its own settings. The data is synthetic.
-- Instructions hidden in documents or data are sent to the model as data, which lowers the risk of prompt injection but doesn't remove it. Full defences, such as Prompt Shields, arrive in stage 5.
+- Instructions hidden in documents or data are sent to the model as data, which lowers the risk of prompt injection but doesn't remove it. The agents' plan is made before anything is read, so an injection can't change which agents are asked. Full defences, such as Prompt Shields, arrive in stage 5.
+- A conversation is kept under a random session id. Without sign-in, anyone with that id could continue it.
 - SQL Server runs as the free Developer edition, and starting it accepts the licence on [its image page](https://mcr.microsoft.com/product/mssql/server/about). It needs about 2 GB of memory. It hasn't been tested on ARM computers.
 
 **Cost:** it runs on your own machine at no cost. Nothing is created in Azure.
@@ -55,6 +58,20 @@ dotnet user-secrets --project src/AppHost set "Ollama:Profile" "local-gpu"
 - `Existing` doesn't download anything. First run `ollama pull` for the chat model and for `nomic-embed-text`.
 - The [evaluation](docs/evaluation.md) compares the profiles, and [this decision](docs/adr/0012-local-model-profiles.md) explains the choice of model.
 
+### Choose the single agent or the agents
+
+```shell
+dotnet user-secrets --project src/AppHost set "Chat:Mode" "SingleAgent"
+```
+
+| `Chat:Mode` | What answers |
+|---|---|
+| `MultiAgent` (default) | The orchestrator, retriever, data agent and verifier |
+| `SingleAgent` | One agent with every tool, as in stage 3. Faster, and as accurate on one-off questions |
+| `SingleAgentVerified` | The single agent, then the verifier |
+
+The [evaluation](docs/evaluation.md) compares them, and [this decision](docs/adr/0020-default-chat-path.md) explains the default, which is provisional. `POST /chat` takes `{ "sessionId": "...", "message": "..." }`, and the first event of the reply gives the session id to send with the next message.
+
 ### Use Microsoft Foundry instead
 
 If you already have a model deployed in Foundry, sign in with `az login` and point the app to it. You also need an embedding model that can return 768 dimensions, such as `text-embedding-3-small`. Your account needs permission to call both. No keys are used, and Foundry charges for the tokens.
@@ -76,7 +93,7 @@ This follows Microsoft's documentation but has not been tested against a live de
 - [x] **1 Models:** streaming chat with Ollama locally or Microsoft Foundry in Azure, and tested prompts
 - [x] **2 Grounding:** answers from your documents, with citations. [Evaluation results](docs/evaluation.md)
 - [x] **3 Tools:** SQL through Data API builder and an MCP server, with the model choosing between documents and data. [Evaluation results](docs/evaluation.md)
-- [ ] **4 Agents:** orchestrator, retriever, data and verifier agents, with memory and checkpoints
+- [x] **4 Agents:** orchestrator, retriever, data and verifier agents, with memory and checkpoints in Cosmos DB. [Evaluation results](docs/evaluation.md)
 - [ ] **5 Trust:** Entra ID, managed identity, Key Vault, Content Safety and evaluations
 - [ ] **6 Production:** deployment with Terraform, API Management and OpenTelemetry
 

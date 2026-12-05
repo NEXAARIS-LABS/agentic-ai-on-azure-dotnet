@@ -28,7 +28,7 @@ var api = builder.AddDotnetProject("api", "../ApiService/ApiService.csproj")
     .WaitFor(memory)
     .WaitForCompletion(indexer);
 
-// SingleAgent (the stage 3 baseline) or MultiAgent. Without a setting, the API's own default applies.
+// SingleAgent (the stage 3 baseline), SingleAgentVerified or MultiAgent, the default in appsettings.json. See decision 20.
 if (builder.Configuration["Chat:Mode"] is { } mode)
 {
     api.WithEnvironment("Chat__Mode", mode);
