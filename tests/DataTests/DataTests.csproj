@@ -8,6 +8,11 @@
   </ItemGroup>
 
   <ItemGroup>
+    <!-- The fake model of the unit tests, for the run that resumes from a Cosmos DB checkpoint. -->
+    <Compile Include="../UnitTests/AgentModel.cs" Link="AgentModel.cs" />
+  </ItemGroup>
+
+  <ItemGroup>
     <ProjectReference Include="../../src/AppHost/AppHost.csproj" />
     <!-- An alias, because the AppHost also has a Program class. -->
     <ProjectReference Include="../../src/McpServer/McpServer.csproj" Aliases="McpServerApp" />

@@ -31,8 +31,7 @@ public class PromptTelemetryTests(ApiFactory factory) : IClassFixture<ApiFactory
             .UseSetting("ModelProvider:Endpoint", model.Endpoint)
             .UseSetting("Model:Name", Model));
         using var client = configured.CreateClient();
-        using var response = await client.PostAsJsonAsync(
-            "/chat", new { messages = new[] { new { speaker = "user", text = Question } } }, Cancellation);
+        using var response = await client.PostAsJsonAsync("/chat", new { message = Question }, Cancellation);
         Assert.Contains(Reply, await response.Content.ReadAsStringAsync(Cancellation), StringComparison.Ordinal);
 
         // One call asks for the search, the next answers, and the last checks the quotes.

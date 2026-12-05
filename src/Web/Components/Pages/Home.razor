@@ -3,6 +3,7 @@
 @implements IDisposable
 @inject ChatApi Api
 @inject ILogger<Home> Logger
+@using System.Net.ServerSentEvents
 @using System.Text.Json
 
 <PageTitle>Agentic AI on Azure</PageTitle>
@@ -14,19 +15,24 @@
     <div class="messages" aria-live="polite" aria-busy="@(IsReplying ? "true" : "false")">
         @foreach (var message in _messages)
         {
-            <div class="message @message.Speaker"><strong>@(message.Speaker == "user" ? "You" : "Assistant")</strong><ToolCalls Calls="message.Tools" IsDataUnavailable="message.IsDataUnavailable" /><Reply Text="@message.Text" Sources="message.Sources" Statements="message.Statements" /></div>
+            <div class="message @message.Speaker"><strong>@(message.Speaker == "user" ? "You" : "Assistant")</strong><Notices Items="message.Notices" /><Steps Items="message.Steps" Verdict="message.Verdict" Usage="message.Usage" /><ToolCalls Calls="message.Tools" /><Reply Text="@message.Text" Sources="message.Sources" Statements="message.Statements" /></div>
         }
-        @if (IsReplying)
+        @if (IsReplying || _interrupted)
         {
-            <div class="message assistant"><strong>Assistant</strong><ToolCalls Calls="_tools" IsDataUnavailable="_isDataUnavailable" /><Reply Text="@(_reply.Length == 0 ? "Looking for the answer…" : _reply)" Sources="_sources" Statements="[]" /></div>
-            @if (_isChecking)
+            <div class="message assistant"><strong>Assistant</strong><Notices Items="_notices" /><Steps Items="_steps" Verdict="_verdict" Usage="_usage" IsOpen="IsReplying" /><ToolCalls Calls="_tools" /><Reply Text="@(_reply.Length == 0 && IsReplying ? "Looking for the answer…" : _reply)" Sources="_sources" Statements="[]" /></div>
+            @if (_isChecking && IsReplying)
             {
                 <p class="status">Checking sources…</p>
             }
         }
     </div>
 
-    @if (_error is not null)
+    @if (_interrupted && _runId is not null && !IsReplying)
+    {
+        <p class="error" role="alert">The reply stopped before it finished. The agents can carry on from their last completed step.</p>
+        <button type="button" class="resume" @onclick="ResumeAsync">Resume</button>
+    }
+    else if (_error is not null)
     {
         <p class="error" role="alert">@_error</p>
     }
@@ -40,11 +46,11 @@
         }
         else
         {
-            <button type="submit" disabled="@string.IsNullOrWhiteSpace(_question)">Send</button>
+            <button type="submit" disabled="@(string.IsNullOrWhiteSpace(_question) || _interrupted)">Send</button>
         }
     </form>
 
-    @if (_messages.Count > 0 && !IsReplying)
+    @if ((_messages.Count > 0 || _interrupted) && !IsReplying)
     {
         <button type="button" class="new-chat" @onclick="StartAgain">New chat</button>
     }
@@ -54,54 +60,106 @@
     private readonly List<ChatMessage> _messages = [];
     private CancellationTokenSource? _stop;
     private string _question = "";
+    private string? _sessionId;
+    private string? _runId;
     private string _reply = "";
     private List<Citation> _sources = [];
     private List<ToolCall> _tools = [];
-    private bool _isDataUnavailable;
+    private List<string> _notices = [];
+    private List<AgentStep> _steps = [];
+    private List<AgentUsage> _usage = [];
+    private VerifierVerdict? _verdict;
     private IReadOnlyList<Statement> _statements = [];
     private bool _isChecking;
+    private bool _interrupted;
     private string? _error;
 
     private bool IsReplying => _stop is not null;
 
     private async Task SendAsync()
     {
-        if (IsReplying || string.IsNullOrWhiteSpace(_question))
+        if (IsReplying || _interrupted || string.IsNullOrWhiteSpace(_question))
         {
             return;
         }
 
-        _messages.Add(new("user", _question, [], [], [], false));
+        var question = _question;
+        _messages.Add(new("user", question, [], [], [], [], [], null, []));
         _question = "";
+        _runId = null;
         _reply = "";
         _sources = [];
         _tools = [];
-        _isDataUnavailable = false;
+        _notices = [];
+        _steps = [];
+        _usage = [];
+        _verdict = null;
         _statements = [];
-        _isChecking = false;
         _error = null;
+        await ReadAsync(stop => Api.StreamReplyAsync(_sessionId, question, stop));
+    }
 
+    // Carries on from the last checkpoint. The steps and sources so far stay. The answer is written again.
+    private async Task ResumeAsync()
+    {
+        if (IsReplying || _runId is null)
+        {
+            return;
+        }
+
+        _reply = "";
+        _verdict = null;
+        _usage = [];
+        _error = null;
+        await ReadAsync(stop => Api.ResumeAsync(_runId, stop));
+    }
+
+    private async Task ReadAsync(Func<CancellationToken, IAsyncEnumerable<SseItem<string>>> stream)
+    {
+        _interrupted = false;
+        _isChecking = false;
+        var finished = false;
         using var stop = new CancellationTokenSource();
         _stop = stop;
         try
         {
-            await foreach (var item in Api.StreamReplyAsync(_messages, stop.Token))
+            await foreach (var item in stream(stop.Token))
             {
                 switch (item.EventType)
                 {
+                    case "session":
+                        _sessionId = Read<JsonElement>(item).GetProperty("sessionId").GetString();
+                        break;
+                    case "run":
+                        _runId = Read<JsonElement>(item).GetProperty("runId").GetString();
+                        break;
+                    case "step":
+                        _steps = [.. _steps.Where(step => step.Status != "started"), Read<AgentStep>(item)];
+                        break;
                     case "tool":
-                        var call = JsonSerializer.Deserialize<ToolCall>(item.Data, JsonSerializerOptions.Web)!;
+                        var call = Read<ToolCall>(item);
                         _tools = [.. _tools, call];
                         _sources = [.. _sources, .. call.Sources];
                         break;
                     case "notice":
-                        _isDataUnavailable = true;
+                        _notices = [.. _notices, item.Data];
+                        break;
+                    case "retry":
+                        // The verifier rejected the answer. The second one replaces it.
+                        _reply = "";
+                        break;
+                    case "verdict":
+                        _verdict = Read<VerifierVerdict>(item);
+                        break;
+                    case "usage":
+                        _usage = Read<List<AgentUsage>>(item);
                         break;
                     case "checking":
                         _isChecking = true;
                         break;
                     case "citations":
-                        _statements = JsonSerializer.Deserialize<List<Statement>>(item.Data, JsonSerializerOptions.Web)!;
+                        _statements = Read<List<Statement>>(item);
+                        finished = true;
                         break;
                     default:
                         _reply += item.Data;
@@ -122,15 +180,29 @@
         }
 
         _stop = null;
-        if (!string.IsNullOrWhiteSpace(_reply))
+        if (finished)
         {
-            _messages.Add(new("assistant", _reply, _sources, _statements, _tools, _isDataUnavailable));
+            _messages.Add(new("assistant", _reply, _sources, _statements, _tools, _notices, _steps, _verdict, _usage));
+        }
+        else if (_runId is not null)
+        {
+            // A multi-agent run keeps its checkpoints, so it can resume.
+            _interrupted = true;
+        }
+        else if (!string.IsNullOrWhiteSpace(_reply))
+        {
+            _messages.Add(new("assistant", _reply, _sources, [], _tools, _notices, _steps, _verdict, _usage));
         }
     }
+
+    private static T Read<T>(SseItem<string> item) => JsonSerializer.Deserialize<T>(item.Data, JsonSerializerOptions.Web)!;
 
     private void StartAgain()
     {
         _messages.Clear();
+        _sessionId = null;
+        _runId = null;
+        _interrupted = false;
         _error = null;
     }
 

@@ -38,6 +38,7 @@
 
   <ItemGroup>
     <InternalsVisibleTo Include="AgenticAi.UnitTests" />
+    <InternalsVisibleTo Include="AgenticAi.DataTests" />
   </ItemGroup>
 
 </Project>

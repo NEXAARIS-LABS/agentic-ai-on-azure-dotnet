@@ -14,9 +14,9 @@ using Microsoft.Extensions.Options;
 
 namespace AgenticAi.ApiService;
 
-/// <param name="SessionId">The conversation to continue, as the "session" event gave it. Null to start a new one.</param>
 /// <param name="Message">The user's message.</param>
-internal sealed record ChatRequest(string? SessionId, string Message);
+/// <param name="SessionId">The conversation to continue, as the "session" event gave it. Null to start a new one.</param>
+internal sealed record ChatRequest(string Message, string? SessionId = null);
 
 /// <summary>A conversation to summarise. The summary doesn't use the conversation memory.</summary>
 internal sealed record SummaryRequest(IReadOnlyList<Message> Messages);
@@ -147,7 +147,7 @@ internal static partial class ChatEndpoint
 
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web)
     {
-        Converters = { new System.Text.Json.Serialization.JsonStringEnumConverter(JsonNamingPolicy.CamelCase) },
+        Converters = { new System.Text.Json.Serialization.JsonStringEnumConverter() },
     };
 
     private static async Task<Results<Ok<ConversationSummary>, ProblemHttpResult>> SummariseAsync(

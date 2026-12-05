@@ -1,0 +1,101 @@
+@* Shows what each agent did, the verifier's verdict, and the model calls and tokens the answer took. *@
+@if (Items.Count > 0)
+{
+    <details class="steps" open="@IsOpen">
+        <summary>@Summary()</summary>
+        <ol>
+            @foreach (var step in Items.Where(step => step.Status != "started"))
+            {
+                <li class="@($"step {Css(step.Status)}")"><strong>@Agent(step.Agent)</strong> @Describe(step)</li>
+            }
+        </ol>
+        @if (Usage.Count > 0)
+        {
+            <span class="usage">@string.Join("; ", Usage.Select(agent => $"{Agent(agent.Agent)}: {agent.Calls} model {(agent.Calls == 1 ? "call" : "calls")}, {agent.InputTokens + agent.OutputTokens:N0} tokens"))</span>
+        }
+    </details>
+}
+@if (Verdict is { } verdict)
+{
+    @if (!verdict.Checked)
+    {
+        <span class="verdict unchecked" role="status">The verifier couldn't check this answer.</span>
+    }
+    else if (verdict.Flagged)
+    {
+        <span class="verdict flagged" role="status">
+            The verifier found statements that the sources don't support, even after a second attempt. Check them before you rely on them:
+            @foreach (var flagged in verdict.Verdicts.Where(item => item.Kind != "Supported"))
+            {
+                <span class="flagged-statement">“@flagged.Text” (@Reason(flagged.Kind))</span>
+            }
+        </span>
+    }
+    else if (verdict.Verdicts.Count > 0)
+    {
+        <span class="verdict verified" role="status">The verifier checked every statement against the sources@(verdict.Attempts > 1 ? ", after a second attempt" : "").</span>
+    }
+}
+
+@code {
+    [Parameter, EditorRequired]
+    public IReadOnlyList<AgentStep> Items { get; set; } = [];
+
+    [Parameter]
+    public VerifierVerdict? Verdict { get; set; }
+
+    [Parameter]
+    public IReadOnlyList<AgentUsage> Usage { get; set; } = [];
+
+    /// <summary>Open while the agents work, so the person can follow them.</summary>
+    [Parameter]
+    public bool IsOpen { get; set; }
+
+    private string Summary()
+    {
+        var current = Items[^1];
+        return current.Status == "started" ? $"{Agent(current.Agent)}: {Action(current.Action)}…" : $"Steps taken ({Items.Count(step => step.Status != "started")})";
+    }
+
+    private static string Agent(string agent) => agent switch
+    {
+        "orchestrator" => "Orchestrator",
+        "retriever" => "Retriever",
+        "data" => "Data agent",
+        "verifier" => "Verifier",
+        _ => agent,
+    };
+
+    private static string Action(string action) => action switch
+    {
+        "plan" => "planning",
+        "search" => "searching the documents",
+        "look up" => "looking up the data",
+        "answer" => "writing the answer",
+        "verify" => "checking the answer",
+        _ => action,
+    };
+
+    private static string Describe(AgentStep step) => (step.Action, step.Status) switch
+    {
+        ("plan", _) => $"planned: {step.Detail}",
+        ("answer", _) => step.Detail is null ? "wrote the answer" : "wrote the answer again",
+        ("verify", "rejected") => $"rejected the answer: {step.Detail} weren't supported",
+        ("verify", "flagged") => $"flagged the answer: {step.Detail}",
+        ("verify", "failed") => "couldn't check the answer",
+        ("verify", _) => step.Detail ?? "checked the answer",
+        (_, "skipped") => $"skipped ({step.Detail})",
+        (_, "timed out") => "took too long and was stopped",
+        (_, "failed") => $"failed ({step.Detail})",
+        _ => step.Detail ?? "done",
+    };
+
+    private static string Css(string status) => status.Replace(' ', '-');
+
+    private static string Reason(string kind) => kind switch
+    {
+        "WrongFigure" => "a figure differs from the sources",
+        "WrongSource" => "it names the wrong source",
+        _ => "not in the sources",
+    };
+}
