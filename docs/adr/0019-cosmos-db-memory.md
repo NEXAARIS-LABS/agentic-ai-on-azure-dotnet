@@ -8,7 +8,7 @@ Follow-up questions need the earlier turns of a conversation, and an interrupted
 
 ## Decision
 
-**Cosmos DB for NoSQL.** Locally the Linux emulator runs under Aspire, pinned to `vnext-EN20261123`, which also runs natively on ARM. Its published key isn't a secret. In Azure, the API signs in with `DefaultAzureCredential`, key-based access is off, and the API's managed identity has the built-in Data Contributor role on the database only. The [Terraform module](../../infra/terraform/modules/cosmos/main.tf) uses the free tier in the demo profile, with 1000 RU/s shared by the containers and the account capped at that, so it costs nothing. A [policy](../../infra/policy/main.tf) denies Cosmos DB accounts with local authentication.
+**Cosmos DB for NoSQL.** Locally the Linux emulator runs under Aspire, pinned to `vnext-EN20261123`, which also runs natively on ARM. Its published key isn't a secret. It serves plain HTTP on loopback: with a developer certificate, Aspire switches it to HTTPS, and on a computer without a trusted one, such as the CI runner, the client and the emulator then disagree. The method that turns this off, `WithoutHttpsCertificate`, is still marked experimental. In Azure, the API signs in with `DefaultAzureCredential`, key-based access is off, and the API's managed identity has the built-in Data Contributor role on the database only. The [Terraform module](../../infra/terraform/modules/cosmos/main.tf) uses the free tier in the demo profile, with 1000 RU/s shared by the containers and the account capped at that, so it costs nothing. A [policy](../../infra/policy/main.tf) denies Cosmos DB accounts with local authentication.
 
 **Data model.**
 

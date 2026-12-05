@@ -51,6 +51,13 @@ public class CosmosMemoryTests(CosmosApp cosmos)
         Assert.Equal(86_400, item.GetProperty("ttl").GetInt32());
     }
 
+    [Fact]
+    public void Uses_plain_http_to_the_emulator_on_every_computer()
+    {
+        Assert.Equal("http", cosmos.Client.Endpoint.Scheme);
+        Assert.True(cosmos.Client.Endpoint.IsLoopback);
+    }
+
     [Theory]
     [InlineData("conversations", "/sessionId", 86_400)]
     [InlineData("checkpoints", "/runId", 3_600)]

@@ -13,7 +13,13 @@ internal static class Memory
     /// </summary>
     public static IResourceBuilder<AzureCosmosDBResource> AddMemory(this IDistributedApplicationBuilder builder)
     {
-        var cosmos = builder.AddAzureCosmosDB("cosmos").RunAsEmulator(emulator => emulator.WithImageTag(EmulatorTag));
+        // Plain HTTP on loopback, the same on every computer. With a developer certificate, Aspire switches the emulator
+        // to HTTPS, and on a computer without a trusted one, such as a CI runner, the client and the emulator disagree.
+        // The method is still marked experimental. It only changes the local emulator.
+#pragma warning disable ASPIRECERTIFICATES001
+        var cosmos = builder.AddAzureCosmosDB("cosmos")
+            .RunAsEmulator(emulator => emulator.WithImageTag(EmulatorTag).WithoutHttpsCertificate());
+#pragma warning restore ASPIRECERTIFICATES001
         var database = cosmos.AddCosmosDatabase("agents");
 
         // One partition per conversation, and one per run. Items expire on their own. See decision 19.
