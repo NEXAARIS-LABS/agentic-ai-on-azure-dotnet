@@ -7,6 +7,7 @@
 
   <ItemGroup Label="Aspire">
     <PackageVersion Include="Aspire.Hosting.AppHost" Version="17.0.1" />
+    <PackageVersion Include="Aspire.Hosting.Azure.CosmosDB" Version="17.0.1" />
     <PackageVersion Include="Aspire.Hosting.Dotnet" Version="17.0.1" />
     <PackageVersion Include="Aspire.Hosting.Azure.Storage" Version="17.0.1" />
     <PackageVersion Include="Aspire.Hosting.PostgreSQL" Version="17.0.1" />
@@ -51,6 +52,15 @@
     <PackageVersion Include="Microsoft.Data.SqlClient" Version="8.0.0" />
     <PackageVersion Include="ModelContextProtocol.Core" Version="2.4.1" />
     <PackageVersion Include="ModelContextProtocol.AspNetCore" Version="2.4.1" />
+  </ItemGroup>
+
+  <ItemGroup Label="Agents and memory">
+    <PackageVersion Include="Aspire.Microsoft.Azure.Cosmos" Version="17.0.1" />
+    <PackageVersion Include="Microsoft.Agents.AI" Version="1.28.0" />
+    <PackageVersion Include="Microsoft.Agents.AI.Workflows" Version="1.28.0" />
+    <PackageVersion Include="Microsoft.Azure.Cosmos" Version="3.64.0" />
+    <!-- The Cosmos DB client needs it referenced directly, although it is set to use System.Text.Json. -->
+    <PackageVersion Include="Newtonsoft.Json" Version="13.0.4" />
   </ItemGroup>
 
   <ItemGroup Label="Service defaults">

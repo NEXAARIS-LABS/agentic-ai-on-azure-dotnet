@@ -1,0 +1,61 @@
+using System.Text.Json;
+using AgenticAi.Application.Knowledge;
+using AgenticAi.Application.Prompts;
+using Microsoft.Extensions.AI;
+
+namespace AgenticAi.Application.Tools;
+
+/// <summary>
+/// The search_documents tool. Each passage it finds becomes a numbered source, and the call is recorded for the page.
+/// The single agent and the retriever agent both use it.
+/// </summary>
+internal static class DocumentSearchTool
+{
+    public const string Name = "search_documents";
+
+    /// <param name="agent">The agent that calls the tool, shown on the page. Null on the single-agent path.</param>
+    public static AIFunction Create(
+        IToolDescriptions descriptions, IKnowledgeSearch search, ModelOptions options, ChatReply reply, string? agent = null)
+    {
+        var description = descriptions.Find(Name);
+        return AIFunctionFactory.Create(
+            (string query, CancellationToken cancellationToken) => SearchAsync(search, options, reply, agent, query, cancellationToken),
+            new AIFunctionFactoryOptions
+            {
+                Name = description.Name,
+                Description = description.Description,
+                JsonSchemaCreateOptions = new AIJsonSchemaCreateOptions
+                {
+                    ParameterDescriptionProvider = parameter => description.Parameters.GetValueOrDefault(parameter.Name ?? ""),
+                },
+            });
+    }
+
+    private static async Task<JsonElement> SearchAsync(
+        IKnowledgeSearch search, ModelOptions options, ChatReply reply, string? agent, string query, CancellationToken cancellationToken)
+    {
+        using var step = KnowledgeTelemetry.Start("retrieve");
+        var arguments = new Dictionary<string, object?> { ["query"] = query };
+        IReadOnlyList<FoundChunk> found;
+        try
+        {
+            found = await search.SearchAsync(query, cancellationToken);
+        }
+        catch (Exception) when (!cancellationToken.IsCancellationRequested)
+        {
+            // The page and the evaluation still show that the model searched. The model is told the call failed.
+            reply.Record(new ToolCall(Name, arguments, null, [], agent));
+            throw;
+        }
+
+        step?.SetTag(KnowledgeTelemetry.ChunkCount, found.Count);
+
+        var kept = TokenBudget.TakeWhileFits(found, options.MaxContextTokens, chunk => $"{chunk.Section}\n{chunk.Text}");
+        var sources = kept.Select(chunk => reply.AddSource(chunk.Source, chunk.Section, chunk.Page, chunk.Text)).ToList();
+        reply.Record(new ToolCall(Name, arguments, sources.Count, sources, agent));
+
+        // An element rather than a string, so that the client encodes the result only once.
+        return JsonSerializer.SerializeToElement(
+            new { documents = sources.Select(source => new { source.Number, source.Section, source.Text }) }, ChatUseCase.Json);
+    }
+}

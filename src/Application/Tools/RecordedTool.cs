@@ -4,7 +4,8 @@ using Microsoft.Extensions.AI;
 namespace AgenticAi.Application.Tools;
 
 /// <summary>Runs a data tool, turns its rows into a numbered source, and records the call for the page.</summary>
-internal sealed class RecordedTool(AIFunction inner, ChatReply reply) : DelegatingAIFunction(inner)
+/// <param name="agent">The agent that calls the tool, shown on the page. Null on the single-agent path.</param>
+internal sealed class RecordedTool(AIFunction inner, ChatReply reply, string? agent = null) : DelegatingAIFunction(inner)
 {
     protected override async ValueTask<object?> InvokeCoreAsync(
         AIFunctionArguments arguments, CancellationToken cancellationToken)
@@ -16,7 +17,7 @@ internal sealed class RecordedTool(AIFunction inner, ChatReply reply) : Delegati
                 ?? throw new InvalidDataException($"The tool {Name} returned an unexpected result.");
             var text = ResultTable.Write(Name, result);
             var source = reply.AddSource(Name, Describe(shown), null, text);
-            reply.Record(new ToolCall(Name, shown, result.RowCount, [source]));
+            reply.Record(new ToolCall(Name, shown, result.RowCount, [source], agent));
 
             // The rows are data in a JSON string, so text in them can't become an instruction.
             // An element rather than a string, so that the client encodes the result only once.
@@ -24,12 +25,12 @@ internal sealed class RecordedTool(AIFunction inner, ChatReply reply) : Delegati
         }
         catch (DataToolException exception)
         {
-            reply.Record(new ToolCall(Name, shown, null, []));
+            reply.Record(new ToolCall(Name, shown, null, [], agent));
             return $"The tool rejected the request: {exception.Message}";
         }
         catch (Exception exception) when (exception is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
         {
-            reply.Record(new ToolCall(Name, shown, null, []));
+            reply.Record(new ToolCall(Name, shown, null, [], agent));
             reply.MarkDataUnavailable();
             return "The data is unavailable right now.";
         }

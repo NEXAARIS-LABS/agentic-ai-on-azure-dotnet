@@ -25,8 +25,6 @@ public sealed class ChatUseCase(
     /// <summary>The start of the sentence that prompts/chat.md asks for when the tools have no answer.</summary>
     internal const string Refusal = "This was not found in the documents or the data";
 
-    internal const string SearchTool = "search_documents";
-
     // Quotes are still escaped, so a passage can't break out of its JSON string.
     internal static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web)
     {
@@ -39,7 +37,11 @@ public sealed class ChatUseCase(
         var data = await dataTools.GetToolsAsync(cancellationToken);
         var reply = new ChatReply(isDataAvailable: data is not null);
         var prompt = prompts.Render(PromptDefinition.Chat, new Dictionary<string, string>());
-        AITool[] tools = [CreateSearchTool(reply), .. (data ?? []).Select(tool => new RecordedTool(tool, reply))];
+        AITool[] tools =
+        [
+            DocumentSearchTool.Create(toolDescriptions, search, options.Value, reply),
+            .. (data ?? []).Select(tool => new RecordedTool(tool, reply)),
+        ];
 
         var messages = CreateMessages(prompt, conversation);
         reply.Parts = GenerateAsync(prompt, messages, tools, reply, cancellationToken);
@@ -98,46 +100,5 @@ public sealed class ChatUseCase(
             .. updates.ToChatResponse().Messages.Where(message =>
                 message.Contents.Any(content => content is FunctionCallContent or FunctionResultContent)),
         ];
-    }
-
-    private AIFunction CreateSearchTool(ChatReply reply)
-    {
-        var description = toolDescriptions.Find(SearchTool);
-        return AIFunctionFactory.Create(
-            (string query, CancellationToken cancellationToken) => SearchAsync(query, reply, cancellationToken),
-            new AIFunctionFactoryOptions
-            {
-                Name = description.Name,
-                Description = description.Description,
-                JsonSchemaCreateOptions = new AIJsonSchemaCreateOptions
-                {
-                    ParameterDescriptionProvider = parameter => description.Parameters.GetValueOrDefault(parameter.Name ?? ""),
-                },
-            });
-    }
-
-    private async Task<JsonElement> SearchAsync(string query, ChatReply reply, CancellationToken cancellationToken)
-    {
-        using var step = KnowledgeTelemetry.Start("retrieve");
-        IReadOnlyList<FoundChunk> found;
-        try
-        {
-            found = await search.SearchAsync(query, cancellationToken);
-        }
-        catch (Exception) when (!cancellationToken.IsCancellationRequested)
-        {
-            // The page and the evaluation still show that the model searched. The model is told the call failed.
-            reply.Record(new ToolCall(SearchTool, new Dictionary<string, object?> { ["query"] = query }, null, []));
-            throw;
-        }
-
-        step?.SetTag(KnowledgeTelemetry.ChunkCount, found.Count);
-
-        var kept = TokenBudget.TakeWhileFits(found, options.Value.MaxContextTokens, chunk => $"{chunk.Section}\n{chunk.Text}");
-        var sources = kept.Select(chunk => reply.AddSource(chunk.Source, chunk.Section, chunk.Page, chunk.Text)).ToList();
-        reply.Record(new ToolCall(SearchTool, new Dictionary<string, object?> { ["query"] = query }, sources.Count, sources));
-
-        return JsonSerializer.SerializeToElement(
-            new { documents = sources.Select(source => new { source.Number, source.Section, source.Text }) }, Json);
     }
 }

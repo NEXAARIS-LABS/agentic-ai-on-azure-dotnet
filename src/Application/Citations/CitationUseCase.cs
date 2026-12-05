@@ -76,7 +76,7 @@ public sealed partial class CitationUseCase(
             : new Statement(claim, Support.Missing);
 
     // Only the whole refusal is exempt, because a sentence can also hold a fact.
-    private static bool IsClaim(string text) =>
+    internal static bool IsClaim(string text) =>
         !string.IsNullOrWhiteSpace(text)
         && !text.Trim().TrimEnd('.').Equals(ChatUseCase.Refusal, StringComparison.OrdinalIgnoreCase);
 

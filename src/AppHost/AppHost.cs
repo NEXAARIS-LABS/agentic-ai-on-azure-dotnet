@@ -17,11 +17,22 @@ var indexer = builder.AddDotnetProject("indexer", "../Indexer/Indexer.csproj")
 // The API doesn't wait for the data tools, so that document questions work even when they are down.
 var dataTools = builder.AddBusinessData();
 
+// Conversation memory and the agents' checkpoints.
+var memory = builder.AddMemory();
+
 var api = builder.AddDotnetProject("api", "../ApiService/ApiService.csproj")
     .WithHttpHealthCheck("/health")
     .WithReference(knowledge)
     .WithReference(dataTools)
+    .WithReference(memory)
+    .WaitFor(memory)
     .WaitForCompletion(indexer);
+
+// SingleAgent (the stage 3 baseline) or MultiAgent. Without a setting, the API's own default applies.
+if (builder.Configuration["Chat:Mode"] is { } mode)
+{
+    api.WithEnvironment("Chat__Mode", mode);
+}
 
 if (builder.Configuration["ModelProvider:Provider"] == "Foundry")
 {

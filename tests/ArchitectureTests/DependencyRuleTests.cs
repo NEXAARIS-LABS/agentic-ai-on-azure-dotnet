@@ -52,7 +52,8 @@ public class DependencyRuleTests
     // Package references are transitive, so also check what the compiled code really uses.
     [Theory]
     [InlineData("AgenticAi.Domain", "System.")]
-    [InlineData("AgenticAi.Application", "System. AgenticAi.Domain Microsoft.Extensions.")]
+    // Agent Framework orchestrates the agents, which is application logic. See decision 17.
+    [InlineData("AgenticAi.Application", "System. AgenticAi.Domain Microsoft.Extensions. Microsoft.Agents.AI")]
     public void Inner_layers_use_only_permitted_assemblies(string assembly, string permittedPrefixes)
     {
         var prefixes = permittedPrefixes.Split(' ');

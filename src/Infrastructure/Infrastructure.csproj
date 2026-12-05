@@ -3,6 +3,7 @@
   <ItemGroup>
     <EmbeddedResource Include="../../prompts/*.md" LogicalName="%(Filename)%(Extension)" />
     <EmbeddedResource Include="../../prompts/tools/*.md" LogicalName="tools/%(Filename)%(Extension)" />
+    <EmbeddedResource Include="../../prompts/agents/*.md" LogicalName="agents/%(Filename)%(Extension)" />
   </ItemGroup>
 
   <ItemGroup>
@@ -14,10 +15,12 @@
     <PackageReference Include="CommunityToolkit.VectorData.PgVector" />
     <PackageReference Include="DocumentFormat.OpenXml" />
     <PackageReference Include="Markdig" />
+    <PackageReference Include="Microsoft.Azure.Cosmos" />
     <PackageReference Include="Microsoft.Extensions.AI" />
     <PackageReference Include="Microsoft.Extensions.AI.OpenAI" />
     <PackageReference Include="Microsoft.Extensions.Http" />
     <PackageReference Include="ModelContextProtocol.Core" />
+    <PackageReference Include="Newtonsoft.Json" />
     <PackageReference Include="Microsoft.Extensions.Options.ConfigurationExtensions" />
     <PackageReference Include="Microsoft.Extensions.Options.DataAnnotations" />
     <PackageReference Include="Microsoft.Extensions.VectorData.Abstractions" />
