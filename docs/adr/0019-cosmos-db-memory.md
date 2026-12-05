@@ -31,3 +31,4 @@ A conversation is read from one partition, newest turns first, at most 20, and t
 - The [data tests](../../tests/DataTests/CosmosMemoryTests.cs) run both adapters against the emulator in CI, including the item expiry and a run that resumes from a Cosmos DB checkpoint.
 - The memory is not encrypted with a customer-managed key, and the account is reachable over the internet in the demo profile, with Entra ID still required. Private endpoints come in stage 6.
 - When the preview package becomes stable, it could replace the store.
+- A run can't be resumed while it is still executing: it holds a lease from the start of a reply or a resume until the reply ends. The lease is kept in the API's memory, so it only works with one instance. Running several instances needs a lease in Cosmos DB, which comes with the deployment in stage 6.
