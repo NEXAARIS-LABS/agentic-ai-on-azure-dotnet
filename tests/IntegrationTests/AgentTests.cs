@@ -52,6 +52,25 @@ public class AgentTests(ApiFactory factory) : IClassFixture<ApiFactory>
     }
 
     [Fact]
+    public async Task Checks_the_single_agents_answer_with_the_verifier_when_configured()
+    {
+        await using var model = await AgentFakeModel.StartAsync(DocumentsThenData);
+        using var client = factory.WithWebHostBuilder(host => host
+            .UseSetting("ModelProvider:Endpoint", model.Endpoint)
+            .UseSetting("Chat:Mode", "SingleAgentVerified")).CreateClient();
+
+        var events = await ReadEventsAsync(await PostAsync(client, "How much leave do I get?"));
+
+        Assert.DoesNotContain(events, item => item.EventType == "run");
+        Assert.DoesNotContain(model.Requests, request => request.Agent == "orchestrator");
+        Assert.Equal("search_documents", JsonSerializer.Deserialize<JsonElement>(Assert.Single(events, item => item.EventType == "tool").Data).GetProperty("name").GetString());
+        var verdict = JsonSerializer.Deserialize<JsonElement>(Assert.Single(events, item => item.EventType == "verdict").Data);
+        Assert.False(verdict.GetProperty("flagged").GetBoolean());
+        var usage = JsonSerializer.Deserialize<JsonElement>(Assert.Single(events, item => item.EventType == "usage").Data);
+        Assert.Equal(["chat", "verifier"], usage.EnumerateArray().Select(agent => agent.GetProperty("agent").GetString()));
+    }
+
+    [Fact]
     public async Task Plans_a_follow_up_with_the_earlier_turns()
     {
         await using var model = await AgentFakeModel.StartAsync(DocumentsThenData);

@@ -21,7 +21,7 @@ namespace AgenticAi.EvaluationTests;
 
 /// <summary>Asks the running app every golden question, and writes docs/evaluation.md.</summary>
 /// <remarks>
-/// CHAT_MODE chooses the path: SingleAgent or MultiAgent. Without it, the AppHost's own setting applies, which is
+/// CHAT_MODE chooses the path: SingleAgent, SingleAgentVerified or MultiAgent. Without it, the AppHost's own setting applies, which is
 /// the single agent unless configured otherwise.
 /// </remarks>
 public class EvaluationTests
@@ -190,8 +190,9 @@ public class EvaluationTests
     {
         "SingleAgent" => " single-agent",
         "MultiAgent" => " multi-agent",
+        "SingleAgentVerified" => " single-agent-verified",
         null => "",
-        var other => throw new InvalidOperationException($"CHAT_MODE must be SingleAgent or MultiAgent, not {other}."),
+        var other => throw new InvalidOperationException($"CHAT_MODE must be SingleAgent, SingleAgentVerified or MultiAgent, not {other}."),
     };
 
     private static async Task<RunningApp> StartAsync()
@@ -387,6 +388,10 @@ public class EvaluationTests
         else if (Mode is "SingleAgent")
         {
             described["Path"] = "Single agent";
+        }
+        else if (Mode is "SingleAgentVerified")
+        {
+            described["Path"] = "Single agent, then the verifier";
         }
 
         return described;

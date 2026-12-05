@@ -58,6 +58,8 @@ public static class ModelRegistration
         services.AddSingleton<IToolDescriptions>(ToolDescriptionProvider.Load());
         services.AddSingleton(provider => ActivatorUtilities.CreateInstance<ChatUseCase>(
             provider, provider.GetRequiredKeyedService<IChatClient>(AgentClientKey)));
+        services.AddSingleton(provider => ActivatorUtilities.CreateInstance<VerifiedChatUseCase>(
+            provider, provider.GetRequiredKeyedService<IChatClient>(AgentClientKey)));
         return services.AddSingleton<CitationUseCase>().AddSingleton<SummaryUseCase>();
     }
 

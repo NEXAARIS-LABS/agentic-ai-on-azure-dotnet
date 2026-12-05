@@ -29,12 +29,16 @@ internal sealed class AgentFakeModel : IAsyncDisposable
 
             var messages = request.GetProperty("messages").EnumerateArray().ToList();
             var afterTool = messages[^1].GetProperty("role").GetString() == "tool";
+
+            // The single agent's prompt starts like the answer prompt, but offers tools.
+            var offersTools = request.TryGetProperty("tools", out var tools) && tools.GetArrayLength() > 0;
             object message = agent switch
             {
                 "orchestrator" => Text(plan),
                 "retriever" when !afterTool => Call("search_documents", new() { ["query"] = "annual leave" }),
                 "data" when !afterTool => Call("list_tickets", new() { ["customer_name"] = "Anna Cole" }),
                 "retriever" or "data" => Text("done"),
+                "answer" when offersTools && !afterTool => Call("search_documents", new() { ["query"] = "annual leave" }),
                 "verifier" => Text(Verdicts(messages[^1].GetProperty("content").GetString()!)),
                 "quotes" => Text("""{"quotes":[]}"""),
                 _ => Text(answer),

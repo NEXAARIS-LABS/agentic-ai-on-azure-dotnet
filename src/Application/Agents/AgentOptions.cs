@@ -9,6 +9,9 @@ public enum ChatMode
 
     /// <summary>An orchestrator that plans, a retriever and a data agent that look things up, and a verifier.</summary>
     MultiAgent,
+
+    /// <summary>The single agent, followed by the verifier as a check step, with the same retry rule as the multi-agent path.</summary>
+    SingleAgentVerified,
 }
 
 /// <summary>Which path answers questions.</summary>

@@ -378,27 +378,41 @@ internal static class EvaluationReport
             ("Golden set: time for the whole answer", tools, "Time for the whole answer"),
         };
 
+        var paths = new (string Name, string Label)[]
+        {
+            ("single-agent", "Single agent"),
+            ("single-agent-verified", "Single agent, then the verifier"),
+            ("multi-agent", "Multi-agent"),
+        };
         var text = new StringBuilder();
         foreach (var prefix in pairs)
         {
             string Value(List<Run> runs, string path, string measure) =>
                 runs.FirstOrDefault(run => run.Name == $"{prefix} {path}")?.Measures.GetValueOrDefault(measure) ?? "Not measured";
 
-            var correct = new[] { tools, heldOut, documents, multiTurn };
-            var single = correct.Sum(runs => Count(Value(runs, "single-agent", "The answer was correct")));
-            var multi = correct.Sum(runs => Count(Value(runs, "multi-agent", "The answer was correct")));
-            var total = correct.Sum(runs => Total(Value(runs, "multi-agent", "The answer was correct")));
-            var verdict = multi > single ? $"{multi - single} more than the single agent's {single}"
-                : multi < single ? $"{single - multi} fewer than the single agent's {single}"
-                : "the same number as the single agent";
+            var shown = paths.Where(path => tools.Any(run => run.Name == $"{prefix} {path.Name}")).ToList();
+            var singleTurn = new[] { tools, heldOut, documents };
+            int Correct(IEnumerable<List<Run>> sets, string path) => sets.Sum(runs => Count(Value(runs, path, "The answer was correct")));
+            var singleTurnTotal = singleTurn.Sum(runs => Total(Value(runs, "single-agent", "The answer was correct")));
+            var multiTurnTotal = Total(Value(multiTurn, "single-agent", "The answer was correct"));
+
+            text.Append(CultureInfo.InvariantCulture, $"### {prefix}\n\n");
+            text.Append(CultureInfo.InvariantCulture, $"Correct answers on the three single-turn sets, out of {singleTurnTotal}: {string.Join(", ", shown.Select(path => $"{path.Label.ToLowerInvariant()} {Correct(singleTurn, path.Name)}"))}. On the multi-turn set, out of {multiTurnTotal}: {string.Join(", ", shown.Select(path => $"{path.Label.ToLowerInvariant()} {Correct([multiTurn], path.Name)}"))}.");
+            foreach (var path in shown.Skip(1))
+            {
+                double? Ratio(string measure) => Median(Value(tools, path.Name, measure)) / Median(Value(tools, "single-agent", measure));
+                if (Ratio("Model calls per question") is { } calls && Ratio("Tokens per question") is { } tokens && Ratio("Time for the whole answer") is { } time)
+                {
+                    text.Append(CultureInfo.InvariantCulture, $" {path.Label}, against the single agent on the golden set, by median: {calls:0.0} times the model calls, {tokens:0.0} times the tokens and {time:0.0} times the time for the whole answer.");
+                }
+            }
+
             text.Append(CultureInfo.InvariantCulture, $"""
-                ### {prefix}
 
-                Across the four sets, the multi-agent path answered {multi} of {total} questions correctly: {verdict}. {Cost(Value(tools, "single-agent", "Model calls per question"), Value(tools, "multi-agent", "Model calls per question"), "model calls")} {Cost(Value(tools, "single-agent", "Tokens per question"), Value(tools, "multi-agent", "Tokens per question"), "tokens")} {Cost(Value(tools, "single-agent", "Time for the whole answer"), Value(tools, "multi-agent", "Time for the whole answer"), "time for the whole answer")}
 
-                | Measure | Single agent | Multi-agent |
-                |---|---|---|
-                {string.Join('\n', rows.Select(row => $"| {row.Label} | {Value(row.Runs, "single-agent", row.Measure)} | {Value(row.Runs, "multi-agent", row.Measure)} |"))}
+                | Measure | {string.Join(" | ", shown.Select(path => path.Label))} |
+                |---|{string.Concat(Enumerable.Repeat("---|", shown.Count))}
+                {string.Join('\n', rows.Select(row => $"| {row.Label} | {string.Join(" | ", shown.Select(path => Value(row.Runs, path.Name, row.Measure)))} |"))}
 
 
                 """);
@@ -412,17 +426,16 @@ internal static class EvaluationReport
 
     private static int Total(string share) => share.Contains(" of ", StringComparison.Ordinal) ? int.Parse(share.Split(" of ")[1], CultureInfo.InvariantCulture) : 0;
 
-    // Compares the medians: "1.5 seconds (median), ..." or "1,234 (median), ...".
-    private static string Cost(string single, string multi, string what)
-    {
-        static double? Median(string value) => value.Contains(" (median)", StringComparison.Ordinal)
-            && double.TryParse(value.Split(" (median)")[0].Replace(" seconds", "", StringComparison.Ordinal).Replace(",", "", StringComparison.Ordinal), NumberStyles.Float, CultureInfo.InvariantCulture, out var number)
+    // The median from "1.5 seconds (median), ..." or "1,234 (median), ...".
+    private static double? Median(string value) =>
+        value.Contains(" (median)", StringComparison.Ordinal)
+        && double.TryParse(
+            value.Split(" (median)")[0].Replace(" seconds", "", StringComparison.Ordinal).Replace(",", "", StringComparison.Ordinal),
+            NumberStyles.Float,
+            CultureInfo.InvariantCulture,
+            out var number)
+        && number > 0
             ? number : null;
-
-        return Median(single) is { } before && Median(multi) is { } after && before > 0
-            ? string.Create(CultureInfo.InvariantCulture, $"On the golden set, its median {what} was {after / before:0.0} times the single agent's.")
-            : "";
-    }
 
     private static string Times<T>(IReadOnlyList<T> results, Func<T, TimeSpan> time)
     {

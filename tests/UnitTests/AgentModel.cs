@@ -9,6 +9,7 @@ namespace AgenticAi.UnitTests;
 /// <summary>
 /// Stands in for the model on the multi-agent path. It replies by prompt id: the orchestrator plans, the retriever and
 /// the data agent call their tool once and then say "done", the answer prompt answers, and the verifier gives verdicts.
+/// The single agent's chat prompt searches once, then answers.
 /// </summary>
 internal sealed class AgentModel : IChatClient
 {
@@ -67,7 +68,8 @@ internal sealed class AgentModel : IChatClient
         yield return prompt switch
         {
             "orchestrator" => Text(Plan),
-            "retriever" when !hasToolResult => Call("search_documents", new() { ["query"] = "refund" }),
+            "retriever" or "chat" when !hasToolResult => Call("search_documents", new() { ["query"] = "refund" }),
+            "chat" => Text(NextAnswer()),
             "data" when !hasToolResult => Call("list_tickets", []),
             "retriever" or "data" => Text("done"),
             "answer" => Text(NextAnswer()),

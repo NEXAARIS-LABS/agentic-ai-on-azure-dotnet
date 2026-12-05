@@ -1,0 +1,37 @@
+{
+  "name": "v0.5.0 local-gpu single-agent",
+  "measures": {
+    "The right tools were called": "22 of 23",
+    "The right tools were called: data": "8 of 8",
+    "The right tools were called: documents": "5 of 5",
+    "The right tools were called: both": "4 of 5",
+    "The right tools were called: neither": "5 of 5",
+    "The arguments were right": "10 of 10",
+    "The answer was correct": "23 of 23",
+    "The answer was correct: data": "8 of 8",
+    "The answer was correct: documents": "5 of 5",
+    "The answer was correct: both": "5 of 5",
+    "The answer was correct: neither": "5 of 5",
+    "Correct answers with a statement that has no citation": "3 of 18",
+    "Time for the whole answer": "1.5 seconds (median), 97.7 (longest)",
+    "Time until the citations appear": "2.9 seconds (median), 98.8 (longest)",
+    "Model calls per question": "2 (median), 4 (most)",
+    "Tokens per question": "1,616 (median), 3,916 (most)",
+    "Where the models ran": "gemma4:26b all on the graphics card; nomic-embed-text:latest all on the graphics card",
+    "Graphics card memory in use, largest seen": "19.7 of 23.9 GiB, including other programs"
+  },
+  "settings": {
+    "Date of the run": "5 December 2026",
+    "Chat model": "gemma4:26b",
+    "Embedding model": "nomic-embed-text",
+    "Runs on": "NVIDIA GeForce RTX 5090 Laptop GPU, 24463 MiB",
+    "Search": "Meaning and keyword, best 5 chunks",
+    "Chunk length": "1200 characters, 100 overlap",
+    "Context limit": "About 2000 tokens",
+    "Tool rounds": "At most 4",
+    "Path": "Single agent"
+  },
+  "mistakes": [
+    "**Can the bike from Tom Reid's latest hire go on a local train?** Wrong tools. Called find_customer(name: Tom Reid), list_orders(customer_name: Tom Reid), search_documents(query: can bikes go on trains): \"No, the Kestrel bike from Tom Reid's latest hire cannot go on a local train. Electric bikes are not allowed on local trains.\""
+  ]
+}

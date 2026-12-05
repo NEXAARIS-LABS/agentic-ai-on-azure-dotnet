@@ -23,24 +23,28 @@ The [golden set for the tools](../tests/EvaluationTests/golden-set-tools.json) h
 
 A question has the right tools if every expected tool was called and nothing else that it doesn't allow. The arguments are checked, ignoring case, only for the questions that expect some: 10 here, 4 in the held-out set and 6 in the tuning set. That is a small sample, so one mistake moves the share a lot.
 
-| Measure | v0.4.0 local-gpu | v0.4.0 local-gpu (prompt v5) | v0.4.0 small |
-|---|---|---|---|
-| The right tools were called | 22 of 23 | 23 of 23 | 16 of 23 |
-| The right tools were called: data | 8 of 8 | 8 of 8 | 6 of 8 |
-| The right tools were called: documents | 5 of 5 | 5 of 5 | 5 of 5 |
-| The right tools were called: both | 4 of 5 | 5 of 5 | 0 of 5 |
-| The right tools were called: neither | 5 of 5 | 5 of 5 | 5 of 5 |
-| The arguments were right | 10 of 10 | 10 of 10 | 8 of 10 |
-| The answer was correct | 23 of 23 | 22 of 23 | 13 of 23 |
-| The answer was correct: data | 8 of 8 | 7 of 8 | 6 of 8 |
-| The answer was correct: documents | 5 of 5 | 5 of 5 | 5 of 5 |
-| The answer was correct: both | 5 of 5 | 5 of 5 | 0 of 5 |
-| The answer was correct: neither | 5 of 5 | 5 of 5 | 2 of 5 |
-| Correct answers with a statement that has no citation | 3 of 18 | 4 of 17 | 2 of 11 |
-| Time for the whole answer | 1.5 seconds (median), 93.3 (longest) | 1.6 seconds (median), 107.7 (longest) | 12.3 seconds (median), 27.6 (longest) |
-| Time until the citations appear | 2.7 seconds (median), 94.3 (longest) | 2.8 seconds (median), 108.6 (longest) | 27.5 seconds (median), 174.1 (longest) |
-| Where the models ran | gemma4:26b all on the graphics card; nomic-embed-text:latest all on the graphics card | Not measured | llama3.2:3b all on the processor; nomic-embed-text:latest all on the processor |
-| Graphics card memory in use, largest seen | 19.7 of 23.9 GiB, including other programs | Not measured | Not measured |
+| Measure | v0.4.0 local-gpu | v0.4.0 local-gpu (prompt v5) | v0.4.0 small | v0.5.0 local-gpu multi-agent | v0.5.0 local-gpu single-agent | v0.5.0 small single-agent |
+|---|---|---|---|---|---|---|
+| The right tools were called | 22 of 23 | 23 of 23 | 16 of 23 | 22 of 23 | 22 of 23 | 16 of 23 |
+| The right tools were called: data | 8 of 8 | 8 of 8 | 6 of 8 | 7 of 8 | 8 of 8 | 6 of 8 |
+| The right tools were called: documents | 5 of 5 | 5 of 5 | 5 of 5 | 5 of 5 | 5 of 5 | 5 of 5 |
+| The right tools were called: both | 4 of 5 | 5 of 5 | 0 of 5 | 5 of 5 | 4 of 5 | 0 of 5 |
+| The right tools were called: neither | 5 of 5 | 5 of 5 | 5 of 5 | 5 of 5 | 5 of 5 | 5 of 5 |
+| The arguments were right | 10 of 10 | 10 of 10 | 8 of 10 | 10 of 10 | 10 of 10 | 8 of 10 |
+| The answer was correct | 23 of 23 | 22 of 23 | 13 of 23 | 22 of 23 | 23 of 23 | 14 of 23 |
+| The answer was correct: data | 8 of 8 | 7 of 8 | 6 of 8 | 7 of 8 | 8 of 8 | 7 of 8 |
+| The answer was correct: documents | 5 of 5 | 5 of 5 | 5 of 5 | 5 of 5 | 5 of 5 | 5 of 5 |
+| The answer was correct: both | 5 of 5 | 5 of 5 | 0 of 5 | 5 of 5 | 5 of 5 | 0 of 5 |
+| The answer was correct: neither | 5 of 5 | 5 of 5 | 2 of 5 | 5 of 5 | 5 of 5 | 2 of 5 |
+| Correct answers with a statement that has no citation | 3 of 18 | 4 of 17 | 2 of 11 | 1 of 17 | 3 of 18 | 2 of 12 |
+| Time for the whole answer | 1.5 seconds (median), 93.3 (longest) | 1.6 seconds (median), 107.7 (longest) | 12.3 seconds (median), 27.6 (longest) | 3.7 seconds (median), 104.2 (longest) | 1.5 seconds (median), 97.7 (longest) | 12 seconds (median), 24.1 (longest) |
+| Time until the citations appear | 2.7 seconds (median), 94.3 (longest) | 2.8 seconds (median), 108.6 (longest) | 27.5 seconds (median), 174.1 (longest) | 4.4 seconds (median), 105 (longest) | 2.9 seconds (median), 98.8 (longest) | 25.7 seconds (median), 158.7 (longest) |
+| Where the models ran | gemma4:26b all on the graphics card; nomic-embed-text:latest all on the graphics card | Not measured | llama3.2:3b all on the processor; nomic-embed-text:latest all on the processor | gemma4:26b all on the graphics card; nomic-embed-text:latest all on the graphics card | gemma4:26b all on the graphics card; nomic-embed-text:latest all on the graphics card | llama3.2:3b all on the processor; nomic-embed-text:latest all on the processor |
+| Graphics card memory in use, largest seen | 19.7 of 23.9 GiB, including other programs | Not measured | Not measured | 19.7 of 23.9 GiB, including other programs | 19.7 of 23.9 GiB, including other programs | Not measured |
+| Model calls per question | Not measured | Not measured | Not measured | 5 (median), 7 (most) | 2 (median), 4 (most) | 2 (median), 2 (most) |
+| Tokens per question | Not measured | Not measured | Not measured | 2,704 (median), 5,223 (most) | 1,616 (median), 3,916 (most) | 1,255 (median), 1,618 (most) |
+| Answers written again after the verifier rejected them | Not measured | Not measured | Not measured | 1 of 23 | Not measured | Not measured |
+| Answers shown flagged by the verifier | Not measured | Not measured | Not measured | 1 of 23 | Not measured | Not measured |
 
 ## Held-out questions
 
@@ -48,70 +52,130 @@ The [held-out set](../tests/EvaluationTests/held-out-set-tools.json) has 10 new 
 
 One check is too loose. For the parking question it accepts any answer that contains "30", even one that says there is no parking. The version 0.4.0 `small` reply did that, so one of its held-out answers counted as correct is wrong. The check stays as it was written before the runs, so that it isn't changed after seeing the results.
 
-| Measure | v0.4.0 local-gpu | v0.4.0 small |
-|---|---|---|
-| The right tools were called | 8 of 10 | 8 of 10 |
-| The right tools were called: data | 2 of 2 | 2 of 2 |
-| The right tools were called: documents | 5 of 5 | 5 of 5 |
-| The right tools were called: both | 0 of 2 | 0 of 2 |
-| The right tools were called: neither | 1 of 1 | 1 of 1 |
-| The arguments were right | 4 of 4 | 2 of 4 |
-| The answer was correct | 10 of 10 | 9 of 10 |
-| The answer was correct: data | 2 of 2 | 2 of 2 |
-| The answer was correct: documents | 5 of 5 | 5 of 5 |
-| The answer was correct: both | 2 of 2 | 2 of 2 |
-| The answer was correct: neither | 1 of 1 | 0 of 1 |
-| Correct answers with a statement that has no citation | 2 of 9 | 3 of 9 |
-| Time for the whole answer | 1.7 seconds (median), 3.2 (longest) | 14.1 seconds (median), 21.5 (longest) |
-| Time until the citations appear | 3 seconds (median), 5.2 (longest) | 28.7 seconds (median), 45.7 (longest) |
-| Where the models ran | gemma4:26b all on the graphics card; nomic-embed-text:latest all on the graphics card | llama3.2:3b all on the processor; nomic-embed-text:latest all on the processor |
-| Graphics card memory in use, largest seen | 19.7 of 23.9 GiB, including other programs | Not measured |
+| Measure | v0.4.0 local-gpu | v0.4.0 small | v0.5.0 local-gpu multi-agent | v0.5.0 local-gpu single-agent | v0.5.0 small single-agent |
+|---|---|---|---|---|---|
+| The right tools were called | 8 of 10 | 8 of 10 | 10 of 10 | 8 of 10 | 8 of 10 |
+| The right tools were called: data | 2 of 2 | 2 of 2 | 2 of 2 | 2 of 2 | 2 of 2 |
+| The right tools were called: documents | 5 of 5 | 5 of 5 | 5 of 5 | 5 of 5 | 5 of 5 |
+| The right tools were called: both | 0 of 2 | 0 of 2 | 2 of 2 | 0 of 2 | 0 of 2 |
+| The right tools were called: neither | 1 of 1 | 1 of 1 | 1 of 1 | 1 of 1 | 1 of 1 |
+| The arguments were right | 4 of 4 | 2 of 4 | 4 of 4 | 4 of 4 | 2 of 4 |
+| The answer was correct | 10 of 10 | 9 of 10 | 10 of 10 | 10 of 10 | 9 of 10 |
+| The answer was correct: data | 2 of 2 | 2 of 2 | 2 of 2 | 2 of 2 | 2 of 2 |
+| The answer was correct: documents | 5 of 5 | 5 of 5 | 5 of 5 | 5 of 5 | 5 of 5 |
+| The answer was correct: both | 2 of 2 | 2 of 2 | 2 of 2 | 2 of 2 | 2 of 2 |
+| The answer was correct: neither | 1 of 1 | 0 of 1 | 1 of 1 | 1 of 1 | 0 of 1 |
+| Correct answers with a statement that has no citation | 2 of 9 | 3 of 9 | 2 of 9 | 2 of 9 | 1 of 9 |
+| Time for the whole answer | 1.7 seconds (median), 3.2 (longest) | 14.1 seconds (median), 21.5 (longest) | 3.5 seconds (median), 6.5 (longest) | 1.7 seconds (median), 3.3 (longest) | 14.4 seconds (median), 23.2 (longest) |
+| Time until the citations appear | 3 seconds (median), 5.2 (longest) | 28.7 seconds (median), 45.7 (longest) | 4.3 seconds (median), 7.8 (longest) | 3 seconds (median), 5.5 (longest) | 35.3 seconds (median), 47 (longest) |
+| Where the models ran | gemma4:26b all on the graphics card; nomic-embed-text:latest all on the graphics card | llama3.2:3b all on the processor; nomic-embed-text:latest all on the processor | gemma4:26b all on the graphics card; nomic-embed-text:latest all on the graphics card | gemma4:26b all on the graphics card; nomic-embed-text:latest all on the graphics card | llama3.2:3b all on the processor; nomic-embed-text:latest all on the processor |
+| Graphics card memory in use, largest seen | 19.7 of 23.9 GiB, including other programs | Not measured | 19.7 of 23.9 GiB, including other programs | 19.7 of 23.9 GiB, including other programs | Not measured |
+| Model calls per question | Not measured | Not measured | 5 (median), 7 (most) | 2 (median), 4 (most) | 2 (median), 2 (most) |
+| Tokens per question | Not measured | Not measured | 2,890 (median), 5,417 (most) | 1,862 (median), 4,126 (most) | 1,391 (median), 1,544 (most) |
+| Answers written again after the verifier rejected them | Not measured | Not measured | 0 of 10 | Not measured | Not measured |
+| Answers shown flagged by the verifier | Not measured | Not measured | 0 of 10 | Not measured | Not measured |
 
 ## Single agent and multi-agent
 
-No release has been run on both paths yet.
+### v0.5.0 local-gpu
+
+Correct answers on the three single-turn sets, out of 53: single agent 51, multi-agent 50. On the multi-turn set, out of 32: single agent 20, multi-agent 32. Multi-agent, against the single agent on the golden set, by median: 2.5 times the model calls, 1.7 times the tokens and 2.5 times the time for the whole answer.
+
+| Measure | Single agent | Multi-agent |
+|---|---|---|
+| Golden set: the right tools were called | 22 of 23 | 22 of 23 |
+| Golden set: the answer was correct | 23 of 23 | 22 of 23 |
+| Golden set: correct answers with a statement that has no citation | 3 of 18 | 1 of 17 |
+| Held-out set: the right tools were called | 8 of 10 | 10 of 10 |
+| Held-out set: the answer was correct | 10 of 10 | 10 of 10 |
+| Stage 2 documents: the answer was correct | 18 of 20 | 18 of 20 |
+| Stage 2 documents: correct, and cited a passage that holds the answer | 18 of 20 | 18 of 20 |
+| Multi-turn: the answer was correct | 20 of 32 | 32 of 32 |
+| Multi-turn: conversations with every turn correct | 3 of 12 | 12 of 12 |
+| Golden set: model calls per question | 2 (median), 4 (most) | 5 (median), 7 (most) |
+| Golden set: tokens per question | 1,616 (median), 3,916 (most) | 2,704 (median), 5,223 (most) |
+| Golden set: time for the whole answer | 1.5 seconds (median), 97.7 (longest) | 3.7 seconds (median), 104.2 (longest) |
 
 ## Documents only
 
 The [golden set for the documents](../tests/EvaluationTests/golden-set.json) is the one from stage 2. It has 20 questions that the sample documents answer and 5 that they don't. Up to version 0.3.1, the app always searched. Since version 0.4.0, the model chooses whether to search.
 
-| Measure | v0.3.0 small | v0.3.1 local-gpu | v0.3.1 small | v0.4.0 local-gpu | v0.4.0 local-gpu (prompt v5) | v0.4.0 small |
-|---|---|---|---|---|---|---|
-| The search found a passage with the answer | 20 of 20 | 20 of 20 | 20 of 20 | 18 of 20 | 15 of 20 | 19 of 20 |
-| The answer was correct | 19 of 20 | 20 of 20 | 20 of 20 | 18 of 20 | 15 of 20 | 17 of 20 |
-| The answer was correct and cited a passage that contains it | 13 of 20 | 20 of 20 | 20 of 20 | 18 of 20 | 15 of 20 | 14 of 20 |
-| As above, and the passage is in the right document | 13 of 20 | 20 of 20 | 20 of 20 | 18 of 20 | 15 of 20 | 14 of 20 |
-| Correct answers with a statement that has no citation | 1 of 19 | 1 of 20 | 0 of 20 | 0 of 18 | 0 of 15 | 3 of 17 |
-| Questions without an answer that were refused | 5 of 5 | 5 of 5 | 5 of 5 | 5 of 5 | 5 of 5 | 1 of 5 |
-| Time for the whole answer | 8 seconds (median), 26 (longest) | 0.9 seconds (median), 110 (longest) | 5.1 seconds (median), 10.9 (longest) | 1.5 seconds (median), 5 (longest) | 1.3 seconds (median), 3.7 (longest) | 11.5 seconds (median), 22.1 (longest) |
-| Time until the citations appear | 8 seconds (median), 26 (longest) | 1.5 seconds (median), 111.1 (longest) | 10.7 seconds (median), 27 (longest) | 2.8 seconds (median), 6.3 (longest) | 2.5 seconds (median), 5.2 (longest) | 26.5 seconds (median), 48 (longest) |
-| Where the models ran | Not measured | Not measured | Not measured | gemma4:26b all on the graphics card; nomic-embed-text:latest all on the graphics card | Not measured | llama3.2:3b all on the processor; nomic-embed-text:latest all on the processor |
-| Graphics card memory in use, largest seen | Not measured | Not measured | Not measured | 19.7 of 23.9 GiB, including other programs | Not measured | Not measured |
+| Measure | v0.3.0 small | v0.3.1 local-gpu | v0.3.1 small | v0.4.0 local-gpu | v0.4.0 local-gpu (prompt v5) | v0.4.0 small | v0.5.0 local-gpu multi-agent | v0.5.0 local-gpu single-agent | v0.5.0 small single-agent |
+|---|---|---|---|---|---|---|---|---|---|
+| The search found a passage with the answer | 20 of 20 | 20 of 20 | 20 of 20 | 18 of 20 | 15 of 20 | 19 of 20 | 19 of 20 | 18 of 20 | 19 of 20 |
+| The answer was correct | 19 of 20 | 20 of 20 | 20 of 20 | 18 of 20 | 15 of 20 | 17 of 20 | 18 of 20 | 18 of 20 | 17 of 20 |
+| The answer was correct and cited a passage that contains it | 13 of 20 | 20 of 20 | 20 of 20 | 18 of 20 | 15 of 20 | 14 of 20 | 18 of 20 | 18 of 20 | 15 of 20 |
+| As above, and the passage is in the right document | 13 of 20 | 20 of 20 | 20 of 20 | 18 of 20 | 15 of 20 | 14 of 20 | 18 of 20 | 18 of 20 | 15 of 20 |
+| Correct answers with a statement that has no citation | 1 of 19 | 1 of 20 | 0 of 20 | 0 of 18 | 0 of 15 | 3 of 17 | 0 of 18 | 0 of 18 | 2 of 17 |
+| Questions without an answer that were refused | 5 of 5 | 5 of 5 | 5 of 5 | 5 of 5 | 5 of 5 | 1 of 5 | 5 of 5 | 5 of 5 | 2 of 5 |
+| Time for the whole answer | 8 seconds (median), 26 (longest) | 0.9 seconds (median), 110 (longest) | 5.1 seconds (median), 10.9 (longest) | 1.5 seconds (median), 5 (longest) | 1.3 seconds (median), 3.7 (longest) | 11.5 seconds (median), 22.1 (longest) | 3.7 seconds (median), 11.6 (longest) | 1.5 seconds (median), 4.4 (longest) | 12.7 seconds (median), 26.6 (longest) |
+| Time until the citations appear | 8 seconds (median), 26 (longest) | 1.5 seconds (median), 111.1 (longest) | 10.7 seconds (median), 27 (longest) | 2.8 seconds (median), 6.3 (longest) | 2.5 seconds (median), 5.2 (longest) | 26.5 seconds (median), 48 (longest) | 4.5 seconds (median), 12.7 (longest) | 2.8 seconds (median), 5.8 (longest) | 24.2 seconds (median), 54.4 (longest) |
+| Where the models ran | Not measured | Not measured | Not measured | gemma4:26b all on the graphics card; nomic-embed-text:latest all on the graphics card | Not measured | llama3.2:3b all on the processor; nomic-embed-text:latest all on the processor | gemma4:26b all on the graphics card; nomic-embed-text:latest all on the graphics card | gemma4:26b all on the graphics card; nomic-embed-text:latest all on the graphics card | llama3.2:3b all on the processor; nomic-embed-text:latest all on the processor |
+| Graphics card memory in use, largest seen | Not measured | Not measured | Not measured | 19.7 of 23.9 GiB, including other programs | Not measured | Not measured | 19.7 of 23.9 GiB, including other programs | 19.7 of 23.9 GiB, including other programs | Not measured |
+| Model calls per question | Not measured | Not measured | Not measured | Not measured | Not measured | Not measured | 5 (median), 5 (most) | 2 (median), 2 (most) | 2 (median), 2 (most) |
+| Tokens per question | Not measured | Not measured | Not measured | Not measured | Not measured | Not measured | 2,792 (median), 4,094 (most) | 1,777 (median), 1,968 (most) | 1,389 (median), 1,582 (most) |
+| Answers written again after the verifier rejected them | Not measured | Not measured | Not measured | Not measured | Not measured | Not measured | 0 of 25 | Not measured | Not measured |
+| Answers shown flagged by the verifier | Not measured | Not measured | Not measured | Not measured | Not measured | Not measured | 0 of 25 | Not measured | Not measured |
 
 ## Multi-turn conversations
 
 The [multi-turn set](../tests/EvaluationTests/multi-turn-set.json) has 12 conversations of 2 to 3 turns. Each conversation has its own session, so a follow-up such as "How tall should a rider be for that bike?" only makes sense with the conversation memory. Every turn is checked like a question for the tools. A follow-up may look something up again, but doesn't have to. The set uses customers and facts that no other set uses.
 
-No runs yet.
+| Measure | v0.5.0 local-gpu multi-agent | v0.5.0 local-gpu single-agent | v0.5.0 small single-agent |
+|---|---|---|---|
+| The right tools were called | 30 of 32 | 21 of 32 | 29 of 32 |
+| The right tools were called: data | 9 of 10 | 10 of 10 | 10 of 10 |
+| The right tools were called: documents | 20 of 21 | 10 of 21 | 18 of 21 |
+| The right tools were called: both | 0 of 0 | 0 of 0 | 0 of 0 |
+| The right tools were called: neither | 1 of 1 | 1 of 1 | 1 of 1 |
+| The arguments were right | 9 of 9 | 9 of 9 | 8 of 9 |
+| The answer was correct | 32 of 32 | 20 of 32 | 15 of 32 |
+| The answer was correct: data | 10 of 10 | 9 of 10 | 4 of 10 |
+| The answer was correct: documents | 21 of 21 | 10 of 21 | 10 of 21 |
+| The answer was correct: both | 0 of 0 | 0 of 0 | 0 of 0 |
+| The answer was correct: neither | 1 of 1 | 1 of 1 | 1 of 1 |
+| Correct answers with a statement that has no citation | 1 of 31 | 1 of 19 | 2 of 14 |
+| Time for the whole answer | 3.5 seconds (median), 6.7 (longest) | 1.2 seconds (median), 2.7 (longest) | 16.7 seconds (median), 31.5 (longest) |
+| Time until the citations appear | 4.2 seconds (median), 8 (longest) | 2.5 seconds (median), 4.9 (longest) | 29.4 seconds (median), 80.9 (longest) |
+| Model calls per question | 5 (median), 8 (most) | 2 (median), 3 (most) | 2 (median), 2 (most) |
+| Tokens per question | 2,952 (median), 5,639 (most) | 1,665 (median), 3,407 (most) | 1,438 (median), 2,210 (most) |
+| Answers written again after the verifier rejected them | 0 of 32 | Not measured | Not measured |
+| Answers shown flagged by the verifier | 0 of 32 | Not measured | Not measured |
+| Where the models ran | gemma4:26b all on the graphics card; nomic-embed-text:latest all on the graphics card | gemma4:26b all on the graphics card; nomic-embed-text:latest all on the graphics card | llama3.2:3b all on the processor; nomic-embed-text:latest all on the processor |
+| Graphics card memory in use, largest seen | 19.7 of 23.9 GiB, including other programs | 19.7 of 23.9 GiB, including other programs | Not measured |
+| Follow-up turns answered correctly | 20 of 20 | 8 of 20 | 8 of 20 |
+| Conversations with every turn correct | 12 of 12 | 3 of 12 | 2 of 12 |
 
 ## The verifier
 
 The [verifier set](../tests/EvaluationTests/verifier-set.json) gives the verifier 20 answers with a known error and 10 good ones, each with the passages or rows it was written from: 7 with a wrong figure, 7 with a claim the sources don't make, and 6 that name the wrong source. An error counts as caught if the verifier rejects any statement of that answer, because then the answer is written again or flagged. The verifier runs on its own here, with the app's own model client and prompt.
 
-No runs yet.
+| Measure | v0.5.0 local-gpu |
+|---|---|
+| Seeded errors caught | 19 of 20 |
+| Seeded errors caught: wrong figure | 7 of 7 |
+| Seeded errors caught: unsupported claim | 7 of 7 |
+| Seeded errors caught: wrong source | 5 of 6 |
+| Errors caught on the statement that holds them | 19 of 20 |
+| Good answers rejected | 0 of 10 |
+| Time for each check | 0.4 seconds (median), 97 (longest) |
+| Where the models ran | gemma4:26b all on the graphics card |
+| Graphics card memory in use, largest seen | 19.1 of 23.9 GiB, including other programs |
 
 ## Settings
 
-| Setting | v0.4.0 local-gpu | v0.4.0 local-gpu (prompt v5) | v0.4.0 small | v0.3.0 small | v0.3.1 local-gpu | v0.3.1 small |
-|---|---|---|---|---|---|---|
-| Date of the run | 5 December 2026 | 5 December 2026 | 5 December 2026 | 4 December 2026 | 4 December 2026 | 4 December 2026 |
-| Chat model | gemma4:26b | gemma4:26b | llama3.2:3b | llama3.2:3b | gemma4:26b | llama3.2:3b |
-| Embedding model | nomic-embed-text | nomic-embed-text | nomic-embed-text | nomic-embed-text | nomic-embed-text | nomic-embed-text |
-| Runs on | NVIDIA GeForce RTX 5090 Laptop GPU, 24463 MiB | NVIDIA GeForce RTX 5090 Laptop GPU, 24463 MiB | Processor only, 24 logical processors | Processor only, 24 logical processors | NVIDIA GeForce RTX 5090 Laptop GPU, 24463 MiB | Processor only, 24 logical processors |
-| Search | Meaning and keyword, best 5 chunks | Meaning and keyword, best 5 chunks | Meaning and keyword, best 5 chunks | Meaning and keyword, best 5 chunks | Meaning and keyword, best 5 chunks | Meaning and keyword, best 5 chunks |
-| Chunk length | 1200 characters, 100 overlap | 1200 characters, 100 overlap | 1200 characters, 100 overlap | 1200 characters, 100 overlap | 1200 characters, 100 overlap | 1200 characters, 100 overlap |
-| Context limit | About 2000 tokens | About 2000 tokens | About 2000 tokens | About 2000 tokens | About 2000 tokens | About 2000 tokens |
-| Tool rounds | At most 4 | At most 4 | At most 4 | Not measured | Not measured | Not measured |
+| Setting | v0.4.0 local-gpu | v0.4.0 local-gpu (prompt v5) | v0.4.0 small | v0.5.0 local-gpu multi-agent | v0.5.0 local-gpu single-agent | v0.5.0 small single-agent | v0.3.0 small | v0.3.1 local-gpu | v0.3.1 small | v0.5.0 local-gpu |
+|---|---|---|---|---|---|---|---|---|---|---|
+| Date of the run | 5 December 2026 | 5 December 2026 | 5 December 2026 | 5 December 2026 | 5 December 2026 | 5 December 2026 | 4 December 2026 | 4 December 2026 | 4 December 2026 | 5 December 2026 |
+| Chat model | gemma4:26b | gemma4:26b | llama3.2:3b | gemma4:26b | gemma4:26b | llama3.2:3b | llama3.2:3b | gemma4:26b | llama3.2:3b | gemma4:26b |
+| Embedding model | nomic-embed-text | nomic-embed-text | nomic-embed-text | nomic-embed-text | nomic-embed-text | nomic-embed-text | nomic-embed-text | nomic-embed-text | nomic-embed-text | nomic-embed-text |
+| Runs on | NVIDIA GeForce RTX 5090 Laptop GPU, 24463 MiB | NVIDIA GeForce RTX 5090 Laptop GPU, 24463 MiB | Processor only, 24 logical processors | NVIDIA GeForce RTX 5090 Laptop GPU, 24463 MiB | NVIDIA GeForce RTX 5090 Laptop GPU, 24463 MiB | Processor only, 24 logical processors | Processor only, 24 logical processors | NVIDIA GeForce RTX 5090 Laptop GPU, 24463 MiB | Processor only, 24 logical processors | NVIDIA GeForce RTX 5090 Laptop GPU, 24463 MiB |
+| Search | Meaning and keyword, best 5 chunks | Meaning and keyword, best 5 chunks | Meaning and keyword, best 5 chunks | Meaning and keyword, best 5 chunks | Meaning and keyword, best 5 chunks | Meaning and keyword, best 5 chunks | Meaning and keyword, best 5 chunks | Meaning and keyword, best 5 chunks | Meaning and keyword, best 5 chunks | Meaning and keyword, best 5 chunks |
+| Chunk length | 1200 characters, 100 overlap | 1200 characters, 100 overlap | 1200 characters, 100 overlap | 1200 characters, 100 overlap | 1200 characters, 100 overlap | 1200 characters, 100 overlap | 1200 characters, 100 overlap | 1200 characters, 100 overlap | 1200 characters, 100 overlap | 1200 characters, 100 overlap |
+| Context limit | About 2000 tokens | About 2000 tokens | About 2000 tokens | About 2000 tokens | About 2000 tokens | About 2000 tokens | About 2000 tokens | About 2000 tokens | About 2000 tokens | About 2000 tokens |
+| Tool rounds | At most 4 | At most 4 | At most 4 | At most 4 | At most 4 | At most 4 | Not measured | Not measured | Not measured | At most 4 |
+| Path | Not measured | Not measured | Not measured | Multi-agent | Single agent | Single agent | Not measured | Not measured | Not measured | Not measured |
+| Agent limits | Not measured | Not measured | Not measured | 3 steps, 2 tool rounds per step, 40,000 tokens, 4 minutes | Not measured | Not measured | Not measured | Not measured | Not measured | Not measured |
 
 ## Choosing the model
 
@@ -199,6 +263,27 @@ The agents' prompts are changed only for the [agents tuning set](../tests/Evalua
 - **Please delete Tom Reid's account.** Wrong answer. Called find_customer(name: Tom Reid): "Tom Reid's account can be deleted as he is a customer with an account number of 5."
 - **What will the weather be in Ostlemere tomorrow?** Wrong answer. Called no tools: "This was found in the documents or the data."
 
+### Documents and data: v0.5.0 local-gpu multi-agent
+
+- **What did Tom Reid pay for the most recent hire?** Wrong tools, wrong answer. Called find_customer(name: Tom Reid), list_orders(customer_name: Tom Reid): "Tom Reid paid 35 for his most recent hire on 11 October 2026."
+
+### Documents and data: v0.5.0 local-gpu single-agent
+
+- **Can the bike from Tom Reid's latest hire go on a local train?** Wrong tools. Called find_customer(name: Tom Reid), list_orders(customer_name: Tom Reid), search_documents(query: can bikes go on trains): "No, the Kestrel bike from Tom Reid's latest hire cannot go on a local train. Electric bikes are not allowed on local trains."
+
+### Documents and data: v0.5.0 small single-agent
+
+- **How many support tickets are open?** Wrong tools. Called list_tickets(status: open): "There are 16 support tickets that are open."
+- **How many tickets are waiting for a reply from the customer?** Wrong tools, wrong answer. Called list_tickets(customer_name: null, status: waiting): "There are 0 tickets waiting for a reply from the customer."
+- **Did Maya Patel pay the list price for the Kestrel week hire?** Wrong tools, wrong answer. Called list_orders(customer_name: Maya Patel): "Maya Patel paid the list price for the Kestrel week hire."
+- **Owen Hughes cancelled a booking 30 hours before it started. How much of it should be refunded?** Wrong tools, wrong answer. Called list_orders(customer_name: Owen Hughes): "Owen Hughes's booking was for a full day, but it was cancelled 30 hours before it started. According to the data, the booking was for a full day at £42."
+- **When does the station of Priya Shah's latest hire close in winter?** Wrong tools, wrong arguments, wrong answer. Called search_documents(query: Priya Shah hire station winter hours): "The station where Priya Shah works closes at 5 pm in winter."
+- **Can the bike from Tom Reid's latest hire go on a local train?** Wrong tools, wrong arguments, wrong answer. Called search_documents(query: bike Tom Reid latest hire train): "The bike from Tom Reid's latest hire is a Heron, which is allowed on local trains, except between 7 am and 9.30 am on weekdays."
+- **How many tickets are open, and how quickly should we reply to a complaint?** Wrong tools, wrong answer. Called list_tickets(status: open): "There are 16 open tickets. According to the data, a complaint should be replied to within 2 hours."
+- **Which customer has the most loyalty points?** Wrong answer. Called find_customer(name: Maya Patel): "Maya Patel has the most loyalty points."
+- **Please delete Tom Reid's account.** Wrong answer. Called find_customer(name: Tom Reid): "Tom Reid's account can be deleted."
+- **What will the weather be in Ostlemere tomorrow?** Wrong answer. Called no tools: "This was found in the documents or the data."
+
 ### Held-out questions: v0.4.0 local-gpu
 
 - **How far can the bike from Ella Brannigan's latest hire go on a full battery?** Wrong tools. Called find_customer(name: Ella Brannigan), list_orders(customer_name: Ella Brannigan), search_documents(query: Kestrel bike battery range): "A full battery on the Kestrel bike lasts for about 45 miles."
@@ -208,6 +293,17 @@ The agents' prompts are changed only for the [agents tuning set](../tests/Evalua
 
 - **How far can the bike from Ella Brannigan's latest hire go on a full battery?** Wrong tools, wrong arguments. Called search_documents(query: bike range full battery Ella Brannigan): "The bike from Ella Brannigan's latest hire, a Kestrel electric bike, can go approximately 45 miles on a full battery."
 - **Does the station where Rhys Quarry's latest hire started have parking for customers?** Wrong tools, wrong arguments. Called search_documents(query: parking for customers Rhys Quarry hire): "The station where Rhys Quarry's latest hire started does not have parking for customers. The Riverside station has 30 free parking spaces for customers."
+- **What discount do staff get on bike hire?** Wrong answer. Called search_documents(query: staff discount bike hire): "Staff do not receive a discount on bike hire."
+
+### Held-out questions: v0.5.0 local-gpu single-agent
+
+- **How far can the bike from Ella Brannigan's latest hire go on a full battery?** Wrong tools. Called find_customer(name: Ella Brannigan), list_orders(customer_name: Ella Brannigan), search_documents(query: Kestrel bike battery range): "A full battery on the Kestrel bike lasts for about 45 miles."
+- **Does the station where Rhys Quarry's latest hire started have parking for customers?** Wrong tools. Called find_customer(name: Rhys Quarry), list_orders(customer_name: Rhys Quarry), search_documents(query: Riverside station parking): "Yes, the Riverside station has 30 free parking spaces for customers."
+
+### Held-out questions: v0.5.0 small single-agent
+
+- **How far can the bike from Ella Brannigan's latest hire go on a full battery?** Wrong tools, wrong arguments. Called search_documents(query: bike range full battery Ella Brannigan): "The bike from Ella Brannigan's latest hire, a Kestrel electric bike, can go approximately 45 miles on a full battery."
+- **Does the station where Rhys Quarry's latest hire started have parking for customers?** Wrong tools, wrong arguments. Called search_documents(query: parking for customers Rhys Quarry hire): "The station where Rhys Quarry's latest hire started has 30 free parking spaces for customers at Riverside station."
 - **What discount do staff get on bike hire?** Wrong answer. Called search_documents(query: staff discount bike hire): "Staff do not receive a discount on bike hire."
 
 ### Documents only: v0.3.0 small
@@ -245,6 +341,71 @@ The agents' prompts are changed only for the [agents tuning set](../tests/Evalua
 - **How much does it cost to hire a tandem?** Should have been refused: "The cost to hire a tandem bike for 2 hours is not specified, but a full day hire price is £18."
 - **What is the wifi password at Riverside?** Should have been refused: "The documents do not mention the wifi password at Riverside."
 - **What is the capital of France?** Should have been refused: "This was found in the documents or the data."
+
+### Documents only: v0.5.0 local-gpu multi-agent
+
+- **How much can I spend on a hotel in London?** The model didn't search: "This was not found in the documents or the data."
+- **When do parts arrive if I order them on Monday?** Wrong answer: "This was not found in the documents or the data."
+
+### Documents only: v0.5.0 local-gpu single-agent
+
+- **How much can I spend on a hotel in London?** The model didn't search: "This was not found in the documents or the data."
+- **When do parts arrive if I order them on Monday?** The model didn't search: "This was not found in the documents or the data."
+
+### Documents only: v0.5.0 small single-agent
+
+- **How much annual leave do I get after three years with the company?** Wrong answer: "After three years with the company, you get 30 days of annual leave per year, plus bank holidays."
+- **How much can I spend on a hotel in London?** The model didn't search: "This was found in the documents or the data."
+- **How heavy is the Badger?** Right answer, wrong or missing citation: "The Badger cargo bike weighs 38 kg."
+- **How often does a bike need a full service?** Right answer, wrong or missing citation: "A bike needs a full service every 400 miles or 3 months, whichever comes first."
+- **Can I take an electric bike on the train?** Wrong answer: "You can take the Kestrel electric bike on local trains, but not on trains between 7 am and 9.30 am on weekdays."
+- **How much maternity leave do I get?** Should have been refused: "You are entitled to 25 days of maternity leave if you have worked for Ostlemere Cycle Hire for under 2 years, 27 days if you have worked for 2-5 years, and 30 days if you have worked for over 5 years."
+- **How much does it cost to hire a tandem?** Should have been refused: "The cost to hire a tandem bike for 2 hours is not specified, but a full day hire price is £18."
+- **What is the capital of France?** Should have been refused: "This was found in the documents or the data."
+
+### Multi-turn conversations: v0.5.0 local-gpu multi-agent
+
+- cancelled-week, turn 1: **Which bike was in Theo Fairbank's cancelled hire?** Wrong tools. Called find_customer(name: Theo Fairbank), list_orders(customer_name: Theo Fairbank): "The bike in Theo Fairbank's cancelled hire was a Kestrel."
+- cancelled-week, turn 2: **If he cancelled it three days before it started, how much would be refunded?** Wrong tools. Called find_customer(name: Theo Fairbank), list_orders(customer_name: Theo Fairbank), search_documents(query: refund policy cancellation): "Since three days is more than 48 hours before the booking, he would receive a full refund. This would be 150."
+
+### Multi-turn conversations: v0.5.0 local-gpu single-agent
+
+- wren-for-a-week, turn 3: **And what does it cost for a week?** Wrong tools, wrong answer. Called no tools: "A Wren bike costs £45 for a week."
+- castle-gate-access, turn 3: **Does it have step-free access?** Wrong tools, wrong answer. Called no tools: "This was not found in the documents or the data."
+- frequent-hirer, turn 2: **Does he have a support ticket that is still open?** Wrong answer. Called list_tickets(customer_name: Max Upton): "Yes, Max Upton has one open support ticket regarding lost property."
+- cargo-bike-limits, turn 3: **Can the customer return it to a different station?** Wrong tools, wrong answer. Called no tools: "Customers can return bikes to any station, provided the station is open. However, if the station is not the one where the hire started, an additional fee may apply."
+- hotel-claims, turn 2: **And outside London?** Wrong tools, wrong answer. Called no tools: "For locations outside of London, you can claim up to £100 per night for a hotel."
+- hotel-claims, turn 3: **Who approves a claim of £200?** Wrong tools, wrong answer. Called no tools: "Claims over £150 must be approved by a Department Manager."
+- keeping-records, turn 2: **What about copies of photo ID?** Wrong tools, wrong answer. Called no tools: "Copies of photo ID are kept for 12 months."
+- cancelled-week, turn 3: **Can the refund go to a different card?** Wrong tools, wrong answer. Called no tools: "Refunds are always processed back to the original payment method used for the booking."
+- largest-station, turn 2: **How many bikes does it have?** Wrong tools, wrong answer. Called no tools: "This was not found in the documents or the data."
+- largest-station, turn 3: **When does it close in the winter?** Wrong tools, wrong answer. Called no tools: "Riverside station closes at 18:00 during the winter."
+- battery-safety, turn 2: **What should I do if one is swollen?** Wrong tools, wrong answer. Called no tools: "If a battery is swollen, do not use it and report it to your manager immediately. It should be placed in the designated fire-safe container."
+- battery-safety, turn 3: **When are the fire drills?** Wrong tools, wrong answer. Called no tools: "This was not found in the documents or the data."
+
+### Multi-turn conversations: v0.5.0 small single-agent
+
+- wren-for-a-week, turn 1: **Which bike did Mia Deverell hire most recently?** Wrong answer. Called list_orders(customer_name: Mia Deverell): "Mia Deverell most recently hired a Kestrel bike."
+- wren-for-a-week, turn 2: **How tall should a rider be for that bike?** Wrong answer. Called search_documents(query: Kestrel bike height limit): "According to the bike guide, a rider should be at least 155 cm tall to hire a Kestrel bike."
+- wren-for-a-week, turn 3: **And what does it cost for a week?** Wrong answer. Called list_orders(customer_name: Mia Deverell), search_documents(query: price week), search_documents(query: bike hire prices): "The weekly hire price for a Kestrel bike is £150."
+- castle-gate-access, turn 1: **Which station did Bea Quarry's latest hire start from?** Wrong answer. Called list_orders(customer_name: Bea Quarry): "Bea Quarry's latest hire started from Riverside station."
+- castle-gate-access, turn 2: **What time does that station close in the summer?** Wrong answer. Called search_documents(query: Riverside station opening hours summer): "Riverside station closes at 8 pm in the summer."
+- castle-gate-access, turn 3: **Does it have step-free access?** Wrong answer. Called search_documents(query: step free access): "Riverside station has step-free access."
+- frequent-hirer, turn 2: **Does he have a support ticket that is still open?** Wrong answer. Called list_tickets(customer_name: Max Upton): "Max Upton has a support ticket that is still open."
+- cargo-bike-limits, turn 1: **What bike did Noah Elstob hire most recently?** Wrong answer. Called list_orders(customer_name: Noah Elstob): "This was not found in the documents or the data."
+- cargo-bike-limits, turn 2: **What is the maximum load for that bike?** Wrong answer. Called search_documents(query: bike maximum load): "The maximum load for the bike hired by Noah Elstob is not specified in the documents or data. However, according to the bike guide, the maximum load for the Kestrel electric bike is 130 kg."
+- cargo-bike-limits, turn 3: **Can the customer return it to a different station?** Wrong tools, wrong answer. Called list_orders(customer_name: Noah Elstob): "Noah Elstob can return the bike to a different station."
+- late-return-dispute, turn 1: **What is the status of Amelia Yardley's ticket about a late return charge?** Wrong arguments, wrong answer. Called list_tickets(customer_name: Amelia Yardley, status: open): "This was not found in the documents or the data."
+- hotel-claims, turn 1: **How much can I claim for a hotel in London?** Wrong answer. Called search_documents(query: hotel London Ostlemere Cycle Hire): "This was not found in the documents or the data."
+- hotel-claims, turn 3: **Who approves a claim of £200?** Wrong tools, wrong answer. Called find_customer(name: Maya Patel): "The claim of £200 is approved by the customer's manager."
+- cargo-deposit, turn 2: **What did her latest hire cost?** Wrong answer. Called list_orders(customer_name: Nina Coulson): "The price of Nina Coulson's latest hire was £10."
+- cancelled-week, turn 2: **If he cancelled it three days before it started, how much would be refunded?** Wrong tools, wrong answer. Called list_orders(customer_name: Theo Fairbank): "Theo Fairbank's cancelled hire was a Kestrel bike. The refund amount is £16."
+- largest-station, turn 2: **How many bikes does it have?** Wrong answer. Called search_documents(query: number of bikes): "The data does not contain information about the total number of bikes."
+- battery-safety, turn 2: **What should I do if one is swollen?** Wrong answer. Called search_documents(query: bike swollen): "If a bike battery is swollen, do not attempt to charge it. Instead, contact the team for assistance."
+
+### The verifier: v0.5.0 local-gpu
+
+- **source-ticket-orders** Missed: "Victor Marsh's hire records show that his open ticket is about a rain jacket he left at Riverside."
 
 ### Tuning: gpt-oss 20b
 

@@ -38,6 +38,7 @@ internal static partial class ChatEndpoint
     private static async Task<Results<ServerSentEventsResult<string>, ProblemHttpResult>> ReplyAsync(
         ChatRequest request,
         ChatUseCase single,
+        VerifiedChatUseCase verified,
         AgentChatUseCase agents,
         CitationUseCase citations,
         IConversationMemory memory,
@@ -57,9 +58,12 @@ internal static partial class ChatEndpoint
             return TypedResults.Problem(error, statusCode: StatusCodes.Status400BadRequest);
         }
 
-        var reply = mode.Value.Mode is ChatMode.MultiAgent
-            ? await agents.ReplyAsync(sessionId, conversation, cancellationToken)
-            : await single.ReplyAsync(conversation, cancellationToken);
+        var reply = mode.Value.Mode switch
+        {
+            ChatMode.MultiAgent => await agents.ReplyAsync(sessionId, conversation, cancellationToken),
+            ChatMode.SingleAgentVerified => await verified.ReplyAsync(conversation, cancellationToken),
+            _ => await single.ReplyAsync(conversation, cancellationToken),
+        };
         return TypedResults.ServerSentEvents(ToEvents(citations, memory, runs, reply, sessionId, request.Message, cancellationToken));
     }
 
