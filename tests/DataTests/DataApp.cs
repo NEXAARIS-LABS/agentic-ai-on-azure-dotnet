@@ -1,0 +1,157 @@
+using System.Collections.Concurrent;
+using System.Diagnostics;
+using AgenticAi.AppHost;
+using Aspire.Hosting;
+using Aspire.Hosting.ApplicationModel;
+using Aspire.Hosting.Dotnet;
+using Aspire.Hosting.Testing;
+using Microsoft.Data.SqlClient;
+using Microsoft.Extensions.DependencyInjection;
+using ModelContextProtocol.Client;
+
+namespace AgenticAi.DataTests;
+
+/// <summary>
+/// Starts SQL Server, the migrator, Data API builder and the MCP server from the AppHost, as the app does. The rest of
+/// the app is removed, so no model or documents are needed. Needs Docker. The tests are skipped without it, except in CI.
+/// </summary>
+[CollectionDefinition]
+public sealed class DataChain : ICollectionFixture<DataApp>;
+
+/// <inheritdoc cref="DataChain" />
+public sealed class DataApp : IAsyncLifetime
+{
+    private static readonly HashSet<string> DataResources = ["sql", "business", "migrator", "dab", "mcp"];
+
+    private DistributedApplication? _app;
+
+    public string? SkipReason { get; private set; }
+
+    public async ValueTask InitializeAsync()
+    {
+        if (Environment.GetEnvironmentVariable("CI") is null && !await IsDockerRunningAsync())
+        {
+            SkipReason = "Docker isn't running. The data tests start SQL Server and Data API builder in containers.";
+            return;
+        }
+
+        using var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(6));
+        var builder = await DistributedApplicationTestingBuilder.CreateAsync(typeof(SampleDocuments), timeout.Token);
+        foreach (var resource in builder.Resources.Where(IsRestOfApp).ToList())
+        {
+            builder.Resources.Remove(resource);
+        }
+
+        _app = await builder.BuildAsync(timeout.Token);
+        var logs = new ConcurrentQueue<string>();
+        _ = CollectLogsAsync(_app, logs, timeout.Token);
+        try
+        {
+            await _app.StartAsync(timeout.Token);
+            await _app.ResourceNotifications.WaitForResourceHealthyAsync("mcp", timeout.Token);
+        }
+        catch (OperationCanceledException exception)
+        {
+            throw new TimeoutException($"The data resources didn't start.\n{Describe(_app, logs)}", exception);
+        }
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        if (_app is not null)
+        {
+            await _app.DisposeAsync();
+        }
+    }
+
+    public DistributedApplication App
+    {
+        get
+        {
+            Assert.SkipWhen(SkipReason is not null, SkipReason ?? "");
+            return _app!;
+        }
+    }
+
+    public Uri DataApiBuilder => App.GetEndpoint("dab", "http");
+
+    public async Task<McpClient> ConnectAsync(CancellationToken cancellationToken) =>
+        await McpClient.CreateAsync(
+            new HttpClientTransport(new HttpClientTransportOptions
+            {
+                Endpoint = new Uri(App.GetEndpoint("mcp", "http"), "/mcp"),
+                TransportMode = HttpTransportMode.StreamableHttp,
+            }),
+            cancellationToken: cancellationToken);
+
+    /// <summary>Signs in as the login that Data API builder uses.</summary>
+    public async Task<SqlConnection> OpenAsReaderAsync(CancellationToken cancellationToken)
+    {
+        var admin = await App.GetConnectionStringAsync("business", cancellationToken);
+        var password = App.Services.GetRequiredService<DistributedApplicationModel>().Resources
+            .OfType<ParameterResource>().Single(resource => resource.Name == "reader-password");
+        var reader = new SqlConnectionStringBuilder(admin)
+        {
+            UserID = "data_api_reader",
+            Password = await password.GetValueAsync(cancellationToken),
+        };
+        var connection = new SqlConnection(reader.ConnectionString);
+        await connection.OpenAsync(cancellationToken);
+        return connection;
+    }
+
+    // Parameters stay, and so does the resource that builds the projects before they start, which Aspire adds itself.
+    private static bool IsRestOfApp(IResource resource) =>
+        !DataResources.Contains(resource.Name)
+        && resource is not ParameterResource
+        && (resource is DotnetProjectResource || resource.GetType().Assembly != typeof(DotnetProjectResource).Assembly);
+
+    // Copies every resource's log, so that a failure in CI can be read.
+    private static async Task CollectLogsAsync(DistributedApplication app, ConcurrentQueue<string> logs, CancellationToken cancellationToken)
+    {
+        var resources = app.Services.GetRequiredService<ResourceLoggerService>();
+        await Task.WhenAll(DataResources.Select(async name =>
+        {
+            try
+            {
+                await foreach (var batch in resources.WatchAsync(name).WithCancellation(cancellationToken))
+                {
+                    foreach (var line in batch)
+                    {
+                        logs.Enqueue($"{name}: {line.Content}");
+                    }
+                }
+            }
+            catch (OperationCanceledException)
+            {
+            }
+        }));
+    }
+
+    private static string Describe(DistributedApplication app, ConcurrentQueue<string> logs)
+    {
+        var states = DataResources.Select(name => app.ResourceNotifications.TryGetCurrentState(name, out var state)
+            ? $"{name}: {state.Snapshot.State?.Text} {state.Snapshot.HealthStatus}"
+            : $"{name}: not started");
+        return string.Join('\n', states.Concat(["Last log lines:"]).Concat(logs.TakeLast(60)));
+    }
+
+    private static async Task<bool> IsDockerRunningAsync()
+    {
+        try
+        {
+            using var docker = Process.Start(new ProcessStartInfo("docker", "info --format {{.ServerVersion}}")
+            {
+                RedirectStandardOutput = true,
+                RedirectStandardError = true,
+            })!;
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(20));
+            await docker.WaitForExitAsync(timeout.Token);
+            return docker.ExitCode == 0;
+        }
+        catch (Exception exception) when (exception is System.ComponentModel.Win32Exception or OperationCanceledException)
+        {
+            return false;
+        }
+    }
+}

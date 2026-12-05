@@ -51,7 +51,7 @@ internal sealed partial class PromptProvider : IPromptProvider
     {
         var assembly = typeof(PromptProvider).Assembly;
         var files = assembly.GetManifestResourceNames()
-            .Where(name => name.EndsWith(".md", StringComparison.Ordinal))
+            .Where(name => name.EndsWith(".md", StringComparison.Ordinal) && !name.StartsWith("tools/", StringComparison.Ordinal))
             .ToDictionary(name => name, name =>
             {
                 using var reader = new StreamReader(assembly.GetManifestResourceStream(name)!);

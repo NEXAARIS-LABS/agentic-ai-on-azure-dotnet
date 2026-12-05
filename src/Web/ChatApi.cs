@@ -1,5 +1,6 @@
 using System.Net.ServerSentEvents;
 using System.Runtime.CompilerServices;
+using System.Text.Json;
 
 namespace AgenticAi.Web;
 
@@ -9,12 +10,21 @@ public sealed record Citation(int Number, string Source, string? Section, int? P
 /// <summary>Part of a reply, and whether a quote from a source supports it. Support is a name, such as "QuoteVerified".</summary>
 public sealed record Statement(string Text, string Support, int? Source, string? Quote);
 
+/// <summary>A tool the model called. RowCount is null if the call failed.</summary>
+public sealed record ToolCall(
+    string Name, IReadOnlyDictionary<string, JsonElement> Arguments, int? RowCount, IReadOnlyList<Citation> Sources);
+
 internal sealed record ChatMessage(
-    string Speaker, string Text, IReadOnlyList<Citation> Sources, IReadOnlyList<Statement> Statements);
+    string Speaker,
+    string Text,
+    IReadOnlyList<Citation> Sources,
+    IReadOnlyList<Statement> Statements,
+    IReadOnlyList<ToolCall> Tools,
+    bool IsDataUnavailable);
 
 internal sealed class ChatApi(HttpClient http)
 {
-    /// <summary>Streams the reply as events: "sources", the text, "checking", then "citations".</summary>
+    /// <summary>Streams the reply as events: "tool" and "notice" as they happen, the text, "checking", then "citations".</summary>
     public async IAsyncEnumerable<SseItem<string>> StreamReplyAsync(
         IEnumerable<ChatMessage> messages,
         [EnumeratorCancellation] CancellationToken cancellationToken)

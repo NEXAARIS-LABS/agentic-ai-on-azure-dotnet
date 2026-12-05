@@ -1,6 +1,7 @@
 using System.Text.Json;
 using AgenticAi.Application;
 using AgenticAi.Application.Knowledge;
+using AgenticAi.Application.Tools;
 using AgenticAi.Domain;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
@@ -30,7 +31,7 @@ public class GoldenSetTests(ApiFactory factory) : IClassFixture<ApiFactory>
         var chat = configured.Services.GetRequiredService<ChatUseCase>();
 
         var answer = await chat.ReplyAsync(Ask(expected.Question), Cancellation);
-        var reply = string.Concat(await answer.Text.ToListAsync(Cancellation));
+        var reply = string.Concat(await answer.Parts.OfType<TextPart>().Select(part => part.Text).ToListAsync(Cancellation));
 
         TestContext.Current.TestOutputHelper?.WriteLine(reply);
         Assert.All(expected.Contains ?? [], text => Assert.Contains(text, reply, StringComparison.OrdinalIgnoreCase));

@@ -1,0 +1,52 @@
+@* Shows the tools the model called, with their arguments and row counts. The rows are visible to the person who asked. *@
+@using System.Text.Json
+@if (IsDataUnavailable)
+{
+    <span class="notice" role="status">Customer, hire and ticket data is unavailable right now, so only the documents could be searched.</span>
+}
+@if (Calls.Count > 0)
+{
+    <span class="tools">
+        @foreach (var call in Calls)
+        {
+            <span class="tool">
+                <code>@call.Name</code>@Describe(call)
+                @if (call.RowCount is null)
+                {
+                    <span class="unsupported">failed</span>
+                }
+                else if (call.Name != "search_documents" && call.Sources.Count > 0)
+                {
+                    <button type="button" class="rows-button" aria-expanded="@(_open == call ? "true" : "false")" @onclick="() => Toggle(call)">@(_open == call ? "Hide rows" : "Show rows")</button>
+                }
+            </span>
+            @if (_open == call && call.Sources.Count > 0)
+            {
+                <span class="passage rows">@call.Sources[0].Text</span>
+            }
+        }
+    </span>
+}
+
+@code {
+    private ToolCall? _open;
+
+    [Parameter, EditorRequired]
+    public IReadOnlyList<ToolCall> Calls { get; set; } = [];
+
+    [Parameter]
+    public bool IsDataUnavailable { get; set; }
+
+    private void Toggle(ToolCall call) => _open = _open == call ? null : call;
+
+    private static string Describe(ToolCall call)
+    {
+        var arguments = string.Join(", ", call.Arguments
+            .Where(argument => argument.Value.ValueKind is not JsonValueKind.Null)
+            .Select(argument => $"{argument.Key}: {(argument.Value.ValueKind is JsonValueKind.String ? argument.Value.GetString() : argument.Value.GetRawText())}"));
+        var found = call.RowCount is not { } count ? ""
+            : call.Name == "search_documents" ? $" {count} {(count == 1 ? "passage" : "passages")}"
+            : $" {count} {(count == 1 ? "row" : "rows")}";
+        return $" ({arguments}){(found.Length > 0 ? " –" : "")}{found}";
+    }
+}

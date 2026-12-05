@@ -21,6 +21,12 @@ public sealed partial class CitationUseCase(
             return [.. parts.Select(part => new Statement(part, Support.NotNeeded))];
         }
 
+        // Nothing to quote from, such as when no tool was called.
+        if (reply.Sources.Count == 0)
+        {
+            return [.. parts.Select(part => new Statement(part, IsClaim(part) ? Support.Missing : Support.NotNeeded))];
+        }
+
         using var step = KnowledgeTelemetry.Start("verify quotes");
         step?.SetTag(KnowledgeTelemetry.StatementCount, claims.Length);
 

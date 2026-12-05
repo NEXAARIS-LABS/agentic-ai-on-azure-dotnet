@@ -8,20 +8,39 @@ public class DependencyRuleTests
 {
     private static readonly string SourceFolder = Path.Combine(Repository.Root, "src");
 
+    // The AppHost starts the other projects, so it has no rule.
+    public static TheoryData<string, string> Rules => new()
+    {
+        { "Domain", "" },
+        { "Application", "Domain" },
+        { "Infrastructure", "Application Domain" },
+        { "ApiService", "Infrastructure Application Domain ServiceDefaults" },
+        { "Indexer", "Infrastructure Application Domain ServiceDefaults" },
+        { "McpServer", "Infrastructure Application Domain ServiceDefaults" },
+        // The migrator only runs SQL scripts, so it needs none of the layers.
+        { "DatabaseMigrator", "ServiceDefaults" },
+        { "Web", "ServiceDefaults" },
+        { "ServiceDefaults", "" },
+    };
+
     [Theory]
-    [InlineData("Domain", "")]
-    [InlineData("Application", "Domain")]
-    [InlineData("Infrastructure", "Application Domain")]
-    [InlineData("ApiService", "Infrastructure Application Domain ServiceDefaults")]
-    [InlineData("Indexer", "Infrastructure Application Domain ServiceDefaults")]
-    [InlineData("Web", "ServiceDefaults")]
-    [InlineData("ServiceDefaults", "")]
+    [MemberData(nameof(Rules))]
     public void Project_references_point_inwards(string project, string allowed)
     {
         var references = ReadItems(project, "ProjectReference")
             .Select(path => Path.GetFileNameWithoutExtension(path.Replace('\\', '/')));
 
         Assert.Empty(references.Except(allowed.Split(' ')));
+    }
+
+    [Fact]
+    public void Every_project_has_a_rule()
+    {
+        var projects = Directory.GetDirectories(SourceFolder).Select(Path.GetFileName).Where(name => name != "AppHost");
+
+        Assert.Equal(
+            projects.Order(StringComparer.Ordinal),
+            Rules.Select(rule => rule.Data.Item1).Order(StringComparer.Ordinal));
     }
 
     [Fact]

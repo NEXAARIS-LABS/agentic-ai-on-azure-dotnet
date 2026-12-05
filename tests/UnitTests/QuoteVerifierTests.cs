@@ -45,6 +45,15 @@ public class QuoteVerifierTests
         Assert.NotNull(QuoteVerifier.FindSource("The late fee is £1.50 a day.", "The late fee is £1.50 a day.", sources));
     }
 
+    [Fact]
+    public void Accepts_a_short_quote_only_when_it_is_a_whole_table_row()
+    {
+        Citation[] sources = [new(1, "ticket_summary", null, null, "| Status | Tickets |\n|---|---|\n| Closed | 54 |\n| Open | 16 |")];
+
+        Assert.NotNull(QuoteVerifier.FindSource("There are 54 closed tickets.", "| Closed | 54 |", sources));
+        Assert.Null(QuoteVerifier.FindSource("There are 54 closed tickets.", "54", sources));
+    }
+
     [Theory]
     [InlineData("| kestrel | £16 | £150 |]},", "Kestrel | £16 | £150")]
     [InlineData("| Bike | 2 hours | Week |\n|---|---|---|\n| Kestrel | £16 | £150 |", "Bike | 2 hours | Week\nKestrel | £16 | £150")]

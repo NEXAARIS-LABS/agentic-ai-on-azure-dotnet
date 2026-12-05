@@ -1,0 +1,106 @@
+using System.Text.Json;
+using AgenticAi.Application.Tools;
+using Microsoft.Extensions.AI;
+using Microsoft.Extensions.Logging;
+using ModelContextProtocol.Client;
+using ModelContextProtocol.Protocol;
+
+namespace AgenticAi.Infrastructure.BusinessData;
+
+/// <summary>Gets the data tools from the MCP server, found by service discovery as "mcp".</summary>
+internal sealed partial class McpDataTools(
+    IHttpClientFactory httpClients, ILoggerFactory loggerFactory, ILogger<McpDataTools> logger) : IDataTools, IAsyncDisposable
+{
+    public const string HttpClientName = "mcp";
+
+    private static readonly TimeSpan ConnectTimeout = TimeSpan.FromSeconds(10);
+
+    private readonly SemaphoreSlim _lock = new(1, 1);
+    private McpClient? _client;
+
+    public async Task<IReadOnlyList<AIFunction>?> GetToolsAsync(CancellationToken cancellationToken)
+    {
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        timeout.CancelAfter(ConnectTimeout);
+        try
+        {
+            var client = await ConnectAsync(timeout.Token);
+            var tools = await client.ListToolsAsync(cancellationToken: timeout.Token);
+            return [.. tools.Select(tool => new DataTool(tool))];
+        }
+        catch (Exception exception) when (!cancellationToken.IsCancellationRequested)
+        {
+            // Documents still work without the data tools, so this isn't an error for the person asking.
+            LogUnavailable(exception);
+            await DisconnectAsync();
+            return null;
+        }
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        await DisconnectAsync();
+        _lock.Dispose();
+    }
+
+    private async Task<McpClient> ConnectAsync(CancellationToken cancellationToken)
+    {
+        await _lock.WaitAsync(cancellationToken);
+        try
+        {
+            return _client ??= await McpClient.CreateAsync(
+                new HttpClientTransport(
+                    new HttpClientTransportOptions
+                    {
+                        Endpoint = new Uri("http://mcp/mcp"),
+                        TransportMode = HttpTransportMode.StreamableHttp,
+                    },
+                    httpClients.CreateClient(HttpClientName),
+                    loggerFactory,
+                    ownsHttpClient: true),
+                loggerFactory: loggerFactory,
+                cancellationToken: cancellationToken);
+        }
+        finally
+        {
+            _lock.Release();
+        }
+    }
+
+    private async Task DisconnectAsync()
+    {
+        await _lock.WaitAsync();
+        try
+        {
+            if (_client is not null)
+            {
+                await _client.DisposeAsync();
+                _client = null;
+            }
+        }
+        finally
+        {
+            _lock.Release();
+        }
+    }
+
+    [LoggerMessage(LogLevel.Warning, "The data tools are unavailable.")]
+    private partial void LogUnavailable(Exception exception);
+
+    /// <summary>Calls an MCP tool and returns its structured result.</summary>
+    private sealed class DataTool(McpClientTool tool) : DelegatingAIFunction(tool)
+    {
+        protected override async ValueTask<object?> InvokeCoreAsync(
+            AIFunctionArguments arguments, CancellationToken cancellationToken)
+        {
+            var result = await tool.CallAsync(arguments, cancellationToken: cancellationToken);
+            if (result.IsError is true)
+            {
+                throw new DataToolException(string.Join(' ', result.Content.OfType<TextContentBlock>().Select(block => block.Text)));
+            }
+
+            return result.StructuredContent?.Deserialize<DataToolResult>(JsonSerializerOptions.Web)
+                ?? throw new InvalidDataException($"The tool {Name} returned no rows.");
+        }
+    }
+}

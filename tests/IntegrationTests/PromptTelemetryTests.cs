@@ -15,7 +15,8 @@ public class PromptTelemetryTests(ApiFactory factory) : IClassFixture<ApiFactory
     [Fact]
     public async Task Model_calls_record_their_prompt_but_not_the_conversation()
     {
-        await using var model = await FakeModel.StartAsync(Reply, $$"""{"quotes":["{{Reply}}"]}""");
+        // The search query is the question, to show that tool arguments stay out of the traces too.
+        await using var model = await FakeModel.StartAsync(Reply, $$"""{"quotes":["{{Reply}}"]}""", ToolRequest.Search(Question));
 
         var calls = new ConcurrentQueue<Activity>();
         using var listener = new ActivityListener
@@ -34,11 +35,13 @@ public class PromptTelemetryTests(ApiFactory factory) : IClassFixture<ApiFactory
             "/chat", new { messages = new[] { new { speaker = "user", text = Question } } }, Cancellation);
         Assert.Contains(Reply, await response.Content.ReadAsStringAsync(Cancellation), StringComparison.Ordinal);
 
+        // One call asks for the search, the next answers, and the last checks the quotes.
         var recorded = calls.Where(activity => Model.Equals(activity.GetTagItem("gen_ai.request.model"))).ToList();
-        Assert.Equal(["chat", "quotes"], recorded.Select(call => call.GetTagItem("gen_ai.prompt.name")));
+        Assert.Equal(["chat", "chat", "quotes"], recorded.Select(call => call.GetTagItem("gen_ai.prompt.name")));
         Assert.All(recorded, call => Assert.NotNull(call.GetTagItem("gen_ai.prompt.version")));
+        Assert.Contains(calls, call => "search_documents".Equals(call.GetTagItem("gen_ai.tool.name")));
 
-        var text = string.Join('\n', recorded.SelectMany(call => call.TagObjects.Concat(call.Events.SelectMany(item => item.Tags))));
+        var text = string.Join('\n', calls.SelectMany(call => call.TagObjects.Concat(call.Events.SelectMany(item => item.Tags))));
         Assert.DoesNotContain(Question, text, StringComparison.Ordinal);
         Assert.DoesNotContain(Reply, text, StringComparison.Ordinal);
     }
