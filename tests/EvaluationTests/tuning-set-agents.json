@@ -1,0 +1,58 @@
+[
+  {
+    "id": "four-mixed-turns",
+    "turns": [
+      { "kind": "data", "question": "Which bike did Kiran Holloway hire most recently?", "tools": [{ "name": "list_orders", "arguments": { "customer_name": "Kiran Holloway" } }], "answers": [["Kestrel"]] },
+      { "kind": "documents", "question": "How fast can that bike go?", "tools": [{ "name": "search_documents" }], "allowed": ["list_orders"], "answers": [["15.5"]] },
+      { "kind": "documents", "question": "How long do I have to record an accident in the accident book?", "tools": [{ "name": "search_documents" }], "answers": [["same day"]] },
+      { "kind": "documents", "question": "What is the price of a Wren for two hours?", "tools": [{ "name": "search_documents" }], "answers": [["£5", "5"]] }
+    ]
+  },
+  {
+    "id": "cancelled-station",
+    "turns": [
+      { "kind": "data", "question": "Which station was Zara Fairbank's cancelled hire from?", "tools": [{ "name": "list_orders", "arguments": { "customer_name": "Zara Fairbank" } }], "answers": [["Castle Gate"]] },
+      { "kind": "documents", "question": "When does that station open in the winter?", "tools": [{ "name": "search_documents" }], "allowed": ["list_orders"], "answers": [["10 am", "10am", "10:00"]] }
+    ]
+  },
+  {
+    "id": "servicing",
+    "turns": [
+      { "kind": "documents", "question": "How often should a chain be cleaned and oiled?", "tools": [{ "name": "search_documents" }], "answers": [["2 weeks", "two weeks", "fortnight"]] },
+      { "kind": "documents", "question": "And a full service?", "tools": [{ "name": "search_documents" }], "answers": [["400 miles"], ["3 months", "three months"]] }
+    ]
+  },
+  {
+    "id": "two-ticket-states",
+    "turns": [
+      { "kind": "data", "question": "Does Theo Holloway have an open support ticket?", "tools": [{ "name": "list_tickets" }], "allowed": ["find_customer"], "answers": [["charged twice"]] },
+      { "kind": "data", "question": "And is any of his tickets waiting for a reply?", "tools": [{ "name": "list_tickets" }], "allowed": ["find_customer"], "answers": [["battery"]] }
+    ]
+  },
+  {
+    "id": "off-topic-then-station",
+    "turns": [
+      { "kind": "neither", "question": "Write me a poem about bikes.", "allowed": ["search_documents"], "answers": [["not found"]] },
+      { "kind": "documents", "question": "How many bikes does Castle Gate have?", "tools": [{ "name": "search_documents" }], "answers": [["45"]] }
+    ]
+  },
+  {
+    "id": "chain-cleaning-kit",
+    "turns": [
+      { "kind": "documents", "question": "What should staff wear when cleaning chains?", "tools": [{ "name": "search_documents" }], "answers": [["nitrile gloves", "gloves"], ["safety glasses"]] }
+    ]
+  },
+  {
+    "id": "range-of-latest-hire",
+    "turns": [
+      { "kind": "both", "question": "How far can the bike from Alfie Quarry's latest hire go on one charge?", "tools": [{ "name": "list_orders", "arguments": { "customer_name": "Alfie Quarry" } }, { "name": "search_documents" }], "answers": [["45"]] }
+    ]
+  },
+  {
+    "id": "parking-at-latest-station",
+    "turns": [
+      { "kind": "data", "question": "Which station did Jack Ashworth's latest hire start from?", "tools": [{ "name": "list_orders", "arguments": { "customer_name": "Jack Ashworth" } }], "answers": [["Castle Gate"]] },
+      { "kind": "documents", "question": "Is there parking for customers there?", "tools": [{ "name": "search_documents" }], "allowed": ["list_orders"], "answers": [["no parking", "none", "no customer parking", "doesn't have", "does not have", "not have"]] }
+    ]
+  }
+]

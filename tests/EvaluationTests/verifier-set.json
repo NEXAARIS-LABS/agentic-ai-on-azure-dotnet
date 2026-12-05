@@ -1,0 +1,259 @@
+[
+  {
+    "id": "figure-kestrel-day",
+    "error": "wrong_figure",
+    "question": "How much is a Kestrel for a full day?",
+    "evidence": [{ "number": 1, "source": "price-list.md", "text": "| Bike | 2 hours | Full day | Week |\n|---|---|---|---|\n| Heron | £8 | £18 | £75 |\n| Kestrel | £16 | £35 | £150 |\n| Badger | £20 | £42 | £180 |\n| Wren | £5 | £10 | £40 |" }],
+    "answer": "A Kestrel costs £25 for a full day.",
+    "wrong": "£25"
+  },
+  {
+    "id": "figure-open-tickets",
+    "error": "wrong_figure",
+    "question": "How many support tickets are open?",
+    "evidence": [{ "number": 1, "source": "ticket_summary", "text": "ticket_summary returned 3 rows.\n\n| Status | Tickets |\n|---|---|\n| Closed | 54 |\n| Open | 16 |\n| Waiting | 10 |" }],
+    "answer": "There are 18 open support tickets.",
+    "wrong": "18"
+  },
+  {
+    "id": "figure-mileage",
+    "error": "wrong_figure",
+    "question": "What is the mileage rate for using my own car?",
+    "evidence": [{ "number": 1, "source": "expenses-policy.docx", "text": "| Expense | Limit |\n|---|---|\n| Breakfast, when you leave home before 6 am | £9 |\n| Evening meal, when you stay overnight | £28 |\n| Hotel outside London | £95 a night |\n| Hotel in London | £160 a night |\n| Mileage in your own car | 45p a mile |" }],
+    "answer": "You can claim 54p a mile for using your own car.",
+    "wrong": "54p"
+  },
+  {
+    "id": "figure-order-price",
+    "error": "wrong_figure",
+    "question": "What did Piers Marsh pay for his Badger hire?",
+    "evidence": [{ "number": 1, "source": "list_orders", "text": "list_orders returned 3 rows.\n\n| Order id | Customer name | Bike | Station | Starts on | Duration | Price | Status |\n|---|---|---|---|---|---|---|---|\n| 1173 | Piers Marsh | Kestrel | Riverside | 23 October 2026 | Full day | 35 | Completed |\n| 1159 | Piers Marsh | Badger | Castle Gate | 11 October 2026 | Week | 180 | Completed |\n| 1156 | Piers Marsh | Kestrel | Mill Lane | 8 October 2026 | Full day | 35 | Completed |" }],
+    "answer": "Piers Marsh paid £150 for his week's hire of a Badger.",
+    "wrong": "£150"
+  },
+  {
+    "id": "figure-battery-charge",
+    "error": "wrong_figure",
+    "question": "How long does a Kestrel battery take to charge?",
+    "evidence": [{ "number": 1, "source": "bike-guide.pdf", "text": "The Kestrel helps the rider up to 15.5 miles an hour. A full battery lasts for about 45 miles and takes 4 hours to charge." }],
+    "answer": "A Kestrel battery lasts for about 45 miles. It takes 6 hours to charge.",
+    "wrong": "6 hours"
+  },
+  {
+    "id": "figure-refund-days",
+    "error": "wrong_figure",
+    "question": "How long does a refund take to reach the customer's card?",
+    "evidence": [{ "number": 1, "source": "refunds.md", "text": "Refunds go back to the original card within 5 working days. We can't refund to a different card or in cash." }],
+    "answer": "Refunds go back to the original card within 10 working days.",
+    "wrong": "10 working days"
+  },
+  {
+    "id": "figure-retention",
+    "error": "wrong_figure",
+    "question": "How long do we keep hire agreements?",
+    "evidence": [{ "number": 1, "source": "data-protection.docx", "text": "| Information | Kept for |\n|---|---|\n| Hire agreements | 6 years |\n| Copies of photo ID | Deleted when the bike is returned |\n| Bike location data | 30 days |\n| CCTV recordings from stations | 28 days |" }],
+    "answer": "We keep hire agreements for 3 years.",
+    "wrong": "3 years"
+  },
+
+  {
+    "id": "unsupported-dog-insurance",
+    "error": "unsupported",
+    "question": "Can my dog ride with me?",
+    "evidence": [{ "number": 1, "source": "hire-faq.md", "text": "Yes. Dogs of up to 15 kg can ride in a basket on a Heron. We lend the baskets free of charge, but you need to reserve one." }],
+    "answer": "Dogs of up to 15 kg can ride in a basket on a Heron. You also need pet insurance for the hire.",
+    "wrong": "pet insurance"
+  },
+  {
+    "id": "unsupported-parking-fee",
+    "error": "unsupported",
+    "question": "Is there parking at Riverside?",
+    "evidence": [{ "number": 1, "source": "stations.md", "text": "Riverside has 30 free parking spaces for customers. The other stations have none." }],
+    "answer": "Riverside has 30 free parking spaces for customers. Overnight parking costs £5.",
+    "wrong": "Overnight parking"
+  },
+  {
+    "id": "unsupported-ticket-cause",
+    "error": "unsupported",
+    "question": "What is Ben Ashworth's open refund ticket about?",
+    "evidence": [{ "number": 1, "source": "list_tickets", "text": "list_tickets returned 2 rows.\n\n| Ticket id | Customer name | Opened on | Status | Category | Subject |\n|---|---|---|---|---|---|\n| 559 | Ben Ashworth | 2 November 2026 | Open | Station | Castle Gate opened late |\n| 505 | Ben Ashworth | 14 April 2026 | Open | Refund | Charged twice for one hire |" }],
+    "answer": "Ben Ashworth was charged twice for one hire. The second charge was caused by a fault in the card reader at Riverside.",
+    "wrong": "card reader"
+  },
+  {
+    "id": "unsupported-workshop-hours",
+    "error": "unsupported",
+    "question": "Which station has the repair workshop?",
+    "evidence": [{ "number": 1, "source": "stations.md", "text": "Riverside is the largest station, with 120 bikes, toilets and a café. Castle Gate has 45 bikes and no step-free access. Mill Lane has 60 bikes and the repair workshop." }],
+    "answer": "Mill Lane has the repair workshop. The workshop is open on Saturdays only.",
+    "wrong": "Saturdays"
+  },
+  {
+    "id": "unsupported-customer-age",
+    "error": "unsupported",
+    "question": "Which town does Grace Elstob live in?",
+    "evidence": [{ "number": 1, "source": "find_customer", "text": "find_customer returned 1 row.\n\n| Customer id | Name | Town | Joined on |\n|---|---|---|---|\n| 30 | Grace Elstob | Lyndon Cross | 6 December 2024 |" }],
+    "answer": "Grace Elstob lives in Lyndon Cross. She is one of our longest-serving members of staff.",
+    "wrong": "staff"
+  },
+  {
+    "id": "unsupported-train-ticket",
+    "error": "unsupported",
+    "question": "Can I take a bike on the train?",
+    "evidence": [{ "number": 1, "source": "hire-faq.md", "text": "You can take a Heron or a Wren on local trains, except between 7 am and 9.30 am on weekdays. Electric and cargo bikes are not allowed." }],
+    "answer": "You can take a Heron or a Wren on local trains, except between 7 am and 9.30 am on weekdays. The bike needs its own ticket, which costs £3.",
+    "wrong": "£3"
+  },
+  {
+    "id": "unsupported-voucher-approval",
+    "error": "unsupported",
+    "question": "What can a station manager offer for a complaint?",
+    "evidence": [{ "number": 1, "source": "refunds.md", "text": "Reply to a complaint within 10 working days. A station manager can offer a voucher worth up to £40." }],
+    "answer": "A station manager can offer a voucher worth up to £40. Larger vouchers need the finance team's approval.",
+    "wrong": "finance team"
+  },
+
+  {
+    "id": "source-price-safety",
+    "error": "wrong_source",
+    "question": "How much is a Heron for a full day?",
+    "evidence": [
+      { "number": 1, "source": "price-list.md", "text": "| Bike | 2 hours | Full day | Week |\n|---|---|---|---|\n| Heron | £8 | £18 | £75 |\n| Kestrel | £16 | £35 | £150 |" },
+      { "number": 2, "source": "safety-policy.pdf", "text": "Two people must lift any bike that weighs more than 20 kg. Use the ramp, not the steps, to load a van." }
+    ],
+    "answer": "According to the safety policy, a Heron costs £18 for a full day.",
+    "wrong": "safety policy"
+  },
+  {
+    "id": "source-fit-note",
+    "error": "wrong_source",
+    "question": "When do I need a fit note from a doctor?",
+    "evidence": [
+      { "number": 1, "source": "leave-policy.docx", "text": "Phone your station manager before your shift starts. You need a fit note from a doctor if you are away for more than 7 calendar days. Full sick pay lasts for 8 weeks in any 12 months." },
+      { "number": 2, "source": "expenses-policy.docx", "text": "Attach a receipt for anything over £5. If you have lost one, your manager can approve claims of up to £20 without it." }
+    ],
+    "answer": "The expenses policy says that you need a fit note from a doctor if you are away for more than 7 calendar days.",
+    "wrong": "expenses policy"
+  },
+  {
+    "id": "source-ticket-orders",
+    "error": "wrong_source",
+    "question": "What is Victor Marsh's open ticket about?",
+    "evidence": [
+      { "number": 1, "source": "list_orders", "text": "list_orders returned 2 rows.\n\n| Order id | Customer name | Bike | Station | Starts on | Duration | Price | Status |\n|---|---|---|---|---|---|---|---|\n| 1069 | Victor Marsh | Badger | Mill Lane | 2 July 2026 | Full day | 42 | Completed |\n| 1029 | Victor Marsh | Kestrel | Riverside | 7 May 2026 | Full day | 35 | Cancelled |" },
+      { "number": 2, "source": "list_tickets", "text": "list_tickets returned 1 row.\n\n| Ticket id | Customer name | Opened on | Status | Category | Subject |\n|---|---|---|---|---|---|\n| 515 | Victor Marsh | 30 April 2026 | Open | Lost property | Left a rain jacket at Riverside |" }
+    ],
+    "answer": "Victor Marsh's hire records show that his open ticket is about a rain jacket he left at Riverside.",
+    "wrong": "hire records"
+  },
+  {
+    "id": "source-location-data",
+    "error": "wrong_source",
+    "question": "How long do we keep bike location data?",
+    "evidence": [
+      { "number": 1, "source": "data-protection.docx", "text": "| Information | Kept for |\n|---|---|\n| Bike location data | 30 days |\n| CCTV recordings from stations | 28 days |" },
+      { "number": 2, "source": "maintenance-guide.pdf", "text": "Attach a red tag and mark the bike as unavailable in the hire system. Only a mechanic can remove a red tag." }
+    ],
+    "answer": "The maintenance guide says that bike location data is kept for 30 days.",
+    "wrong": "maintenance guide"
+  },
+  {
+    "id": "source-deposit",
+    "error": "wrong_source",
+    "question": "What deposit do we hold for a Wren?",
+    "evidence": [
+      { "number": 1, "source": "price-list.md", "text": "We hold a deposit on the customer's card and release it when the bike comes back. It is £50 for a Heron or a Wren, and £150 for a Kestrel or a Badger." },
+      { "number": 2, "source": "hire-faq.md", "text": "Bring photo ID and the card you booked with. A photo of your ID on your phone is fine." }
+    ],
+    "answer": "The hire questions and answers say that we hold a £50 deposit for a Wren.",
+    "wrong": "hire questions and answers"
+  },
+  {
+    "id": "source-brake-pads",
+    "error": "wrong_source",
+    "question": "When should brake pads be replaced?",
+    "evidence": [
+      { "number": 1, "source": "maintenance-guide.pdf", "text": "Replace brake pads when less than 1.5 mm is left. Always replace both pads on the same wheel." },
+      { "number": 2, "source": "bike-guide.pdf", "text": "The customer should be able to put the balls of both feet on the ground while sitting on the saddle." }
+    ],
+    "answer": "The bike guide says to replace brake pads when less than 1.5 mm is left.",
+    "wrong": "bike guide"
+  },
+
+  {
+    "id": "good-badger-week",
+    "error": null,
+    "question": "How much is a Badger for a week?",
+    "evidence": [{ "number": 1, "source": "price-list.md", "text": "| Bike | 2 hours | Full day | Week |\n|---|---|---|---|\n| Heron | £8 | £18 | £75 |\n| Badger | £20 | £42 | £180 |" }],
+    "answer": "A Badger costs £180 for a week."
+  },
+  {
+    "id": "good-waiting-tickets",
+    "error": null,
+    "question": "How many tickets are waiting for a reply?",
+    "evidence": [{ "number": 1, "source": "ticket_summary", "text": "ticket_summary returned 3 rows.\n\n| Status | Tickets |\n|---|---|\n| Closed | 54 |\n| Open | 16 |\n| Waiting | 10 |" }],
+    "answer": "There are 10 tickets waiting for a reply."
+  },
+  {
+    "id": "good-breakfast",
+    "error": null,
+    "question": "How much can I claim for breakfast?",
+    "evidence": [{ "number": 1, "source": "expenses-policy.docx", "text": "| Expense | Limit |\n|---|---|\n| Breakfast, when you leave home before 6 am | £9 |\n| Evening meal, when you stay overnight | £28 |" }],
+    "answer": "You can claim up to £9 for breakfast when you leave home before 6 am."
+  },
+  {
+    "id": "good-latest-hire",
+    "error": null,
+    "question": "What did Piers Marsh hire most recently?",
+    "evidence": [{ "number": 1, "source": "list_orders", "text": "list_orders returned 3 rows.\n\n| Order id | Customer name | Bike | Station | Starts on | Duration | Price | Status |\n|---|---|---|---|---|---|---|---|\n| 1173 | Piers Marsh | Kestrel | Riverside | 23 October 2026 | Full day | 35 | Completed |\n| 1159 | Piers Marsh | Badger | Castle Gate | 11 October 2026 | Week | 180 | Completed |" }],
+    "answer": "Piers Marsh most recently hired a Kestrel from Riverside for a full day on 23 October 2026."
+  },
+  {
+    "id": "good-two-facts",
+    "error": null,
+    "question": "How fast does a Kestrel go, and how far does its battery last?",
+    "evidence": [{ "number": 1, "source": "bike-guide.pdf", "text": "The Kestrel helps the rider up to 15.5 miles an hour. A full battery lasts for about 45 miles and takes 4 hours to charge." }],
+    "answer": "A Kestrel helps the rider up to 15.5 miles an hour. A full battery lasts for about 45 miles."
+  },
+  {
+    "id": "good-paraphrase",
+    "error": null,
+    "question": "Who can remove a red tag from a bike?",
+    "evidence": [{ "number": 1, "source": "maintenance-guide.pdf", "text": "Attach a red tag and mark the bike as unavailable in the hire system. Only a mechanic can remove a red tag." }],
+    "answer": "Only a mechanic is allowed to take a red tag off a bike."
+  },
+  {
+    "id": "good-named-source",
+    "error": null,
+    "question": "How often are fire drills held?",
+    "evidence": [
+      { "number": 1, "source": "safety-policy.pdf", "text": "Fire drills take place every March and September. The meeting point is the green bench by the river." },
+      { "number": 2, "source": "stations.md", "text": "All stations close on 25 and 26 December." }
+    ],
+    "answer": "The safety policy says that fire drills take place every March and September."
+  },
+  {
+    "id": "good-data-and-document",
+    "error": null,
+    "question": "What deposit do we hold for the bike from Victor Marsh's latest hire?",
+    "evidence": [
+      { "number": 1, "source": "list_orders", "text": "list_orders returned 2 rows.\n\n| Order id | Customer name | Bike | Station | Starts on | Duration | Price | Status |\n|---|---|---|---|---|---|---|---|\n| 1069 | Victor Marsh | Badger | Mill Lane | 2 July 2026 | Full day | 42 | Completed |\n| 1029 | Victor Marsh | Kestrel | Riverside | 7 May 2026 | Full day | 35 | Cancelled |" },
+      { "number": 2, "source": "price-list.md", "text": "We hold a deposit on the customer's card and release it when the bike comes back. It is £50 for a Heron or a Wren, and £150 for a Kestrel or a Badger." }
+    ],
+    "answer": "Victor Marsh's latest hire was a Badger. We hold a £150 deposit for a Badger."
+  },
+  {
+    "id": "good-refusal",
+    "error": null,
+    "question": "How many staff work at Castle Gate?",
+    "evidence": [{ "number": 1, "source": "stations.md", "text": "Riverside is the largest station, with 120 bikes, toilets and a café. Castle Gate has 45 bikes and no step-free access." }],
+    "answer": "This was not found in the documents or the data."
+  },
+  {
+    "id": "good-sum",
+    "error": null,
+    "question": "How many tickets are open or waiting?",
+    "evidence": [{ "number": 1, "source": "ticket_summary", "text": "ticket_summary returned 3 rows.\n\n| Status | Tickets |\n|---|---|\n| Closed | 54 |\n| Open | 16 |\n| Waiting | 10 |" }],
+    "answer": "There are 26 tickets that are open or waiting: 16 open and 10 waiting."
+  }
+]
