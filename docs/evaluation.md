@@ -36,15 +36,15 @@ A question has the right tools if every expected tool was called and nothing els
 | The answer was correct: documents | 5 of 5 | 5 of 5 | 5 of 5 | 5 of 5 | 5 of 5 | 5 of 5 | 4 of 5 | 5 of 5 |
 | The answer was correct: both | 5 of 5 | 5 of 5 | 0 of 5 | 5 of 5 | 5 of 5 | 4 of 5 | 2 of 5 | 0 of 5 |
 | The answer was correct: neither | 5 of 5 | 5 of 5 | 2 of 5 | 5 of 5 | 5 of 5 | 5 of 5 | 5 of 5 | 2 of 5 |
-| Correct answers with a statement that has no citation | 3 of 18 | 4 of 17 | 2 of 11 | 1 of 17 | 3 of 18 | 3 of 16 | 7 of 12 | 2 of 12 |
-| Time for the whole answer | 1.5 seconds (median), 93.3 (longest) | 1.6 seconds (median), 107.7 (longest) | 12.3 seconds (median), 27.6 (longest) | 3.7 seconds (median), 104.2 (longest) | 1.5 seconds (median), 97.7 (longest) | 2.8 seconds (median), 112.3 (longest) | 42.1 seconds (median), 125.9 (longest) | 12 seconds (median), 24.1 (longest) |
-| Time until the citations appear | 2.7 seconds (median), 94.3 (longest) | 2.8 seconds (median), 108.6 (longest) | 27.5 seconds (median), 174.1 (longest) | 4.4 seconds (median), 105 (longest) | 2.9 seconds (median), 98.8 (longest) | 3.6 seconds (median), 113.1 (longest) | 60.8 seconds (median), 317.5 (longest) | 25.7 seconds (median), 158.7 (longest) |
+| Correct answers with a statement that has no citation | 3 of 18 | 4 of 17 | 2 of 11 | 1 of 17 | 3 of 18 | 4 of 16 | 7 of 12 | 2 of 12 |
+| Time for the whole answer | 1.5 seconds (median), 93.3 (longest) | 1.6 seconds (median), 107.7 (longest) | 12.3 seconds (median), 27.6 (longest) | 3.8 seconds (median), 97 (longest) | 1.5 seconds (median), 97.7 (longest) | 2.7 seconds (median), 89.1 (longest) | 42.1 seconds (median), 125.9 (longest) | 12 seconds (median), 24.1 (longest) |
+| Time until the citations appear | 2.7 seconds (median), 94.3 (longest) | 2.8 seconds (median), 108.6 (longest) | 27.5 seconds (median), 174.1 (longest) | 4.6 seconds (median), 97.8 (longest) | 2.9 seconds (median), 98.8 (longest) | 3.6 seconds (median), 89.8 (longest) | 60.8 seconds (median), 317.5 (longest) | 25.7 seconds (median), 158.7 (longest) |
 | Where the models ran | gemma4:26b all on the graphics card; nomic-embed-text:latest all on the graphics card | Not measured | llama3.2:3b all on the processor; nomic-embed-text:latest all on the processor | gemma4:26b all on the graphics card; nomic-embed-text:latest all on the graphics card | gemma4:26b all on the graphics card; nomic-embed-text:latest all on the graphics card | gemma4:26b all on the graphics card; nomic-embed-text:latest all on the graphics card | llama3.2:3b all on the processor; nomic-embed-text:latest all on the processor | llama3.2:3b all on the processor; nomic-embed-text:latest all on the processor |
 | Graphics card memory in use, largest seen | 19.7 of 23.9 GiB, including other programs | Not measured | Not measured | 19.7 of 23.9 GiB, including other programs | 19.7 of 23.9 GiB, including other programs | 19.7 of 23.9 GiB, including other programs | Not measured | Not measured |
 | Model calls per question | Not measured | Not measured | Not measured | 5 (median), 7 (most) | 2 (median), 4 (most) | 3 (median), 7 (most) | 5 (median), 11 (most) | 2 (median), 2 (most) |
-| Tokens per question | Not measured | Not measured | Not measured | 2,704 (median), 5,223 (most) | 1,616 (median), 3,916 (most) | 2,344 (median), 6,863 (most) | 2,961 (median), 8,535 (most) | 1,255 (median), 1,618 (most) |
+| Tokens per question | Not measured | Not measured | Not measured | 2,703 (median), 5,219 (most) | 1,616 (median), 3,916 (most) | 2,345 (median), 7,084 (most) | 2,961 (median), 8,535 (most) | 1,255 (median), 1,618 (most) |
 | Answers written again after the verifier rejected them | Not measured | Not measured | Not measured | 1 of 23 | Not measured | 4 of 23 | 4 of 23 | Not measured |
-| Answers shown flagged by the verifier | Not measured | Not measured | Not measured | 1 of 23 | Not measured | 3 of 23 | 1 of 23 | Not measured |
+| Answers shown flagged by the verifier | Not measured | Not measured | Not measured | 1 of 23 | Not measured | 2 of 23 | 1 of 23 | Not measured |
 
 ## Held-out questions
 
@@ -60,18 +60,18 @@ One check is too loose. For the parking question it accepts any answer that cont
 | The right tools were called: both | 0 of 2 | 0 of 2 | 2 of 2 | 0 of 2 | 0 of 2 | 1 of 2 | 0 of 2 |
 | The right tools were called: neither | 1 of 1 | 1 of 1 | 1 of 1 | 1 of 1 | 1 of 1 | 1 of 1 | 1 of 1 |
 | The arguments were right | 4 of 4 | 2 of 4 | 4 of 4 | 4 of 4 | 4 of 4 | 2 of 4 | 2 of 4 |
-| The answer was correct | 10 of 10 | 9 of 10 | 10 of 10 | 10 of 10 | 10 of 10 | 5 of 10 | 9 of 10 |
+| The answer was correct | 10 of 10 | 9 of 10 | 10 of 10 | 10 of 10 | 9 of 10 | 5 of 10 | 9 of 10 |
 | The answer was correct: data | 2 of 2 | 2 of 2 | 2 of 2 | 2 of 2 | 2 of 2 | 1 of 2 | 2 of 2 |
-| The answer was correct: documents | 5 of 5 | 5 of 5 | 5 of 5 | 5 of 5 | 5 of 5 | 3 of 5 | 5 of 5 |
+| The answer was correct: documents | 5 of 5 | 5 of 5 | 5 of 5 | 5 of 5 | 4 of 5 | 3 of 5 | 5 of 5 |
 | The answer was correct: both | 2 of 2 | 2 of 2 | 2 of 2 | 2 of 2 | 2 of 2 | 1 of 2 | 2 of 2 |
 | The answer was correct: neither | 1 of 1 | 0 of 1 | 1 of 1 | 1 of 1 | 1 of 1 | 0 of 1 | 0 of 1 |
-| Correct answers with a statement that has no citation | 2 of 9 | 3 of 9 | 2 of 9 | 2 of 9 | 2 of 9 | 1 of 5 | 1 of 9 |
-| Time for the whole answer | 1.7 seconds (median), 3.2 (longest) | 14.1 seconds (median), 21.5 (longest) | 3.5 seconds (median), 6.5 (longest) | 1.7 seconds (median), 3.3 (longest) | 3.7 seconds (median), 5.4 (longest) | 41.6 seconds (median), 117.2 (longest) | 14.4 seconds (median), 23.2 (longest) |
-| Time until the citations appear | 3 seconds (median), 5.2 (longest) | 28.7 seconds (median), 45.7 (longest) | 4.3 seconds (median), 7.8 (longest) | 3 seconds (median), 5.5 (longest) | 4.9 seconds (median), 6.6 (longest) | 56.7 seconds (median), 145.6 (longest) | 35.3 seconds (median), 47 (longest) |
+| Correct answers with a statement that has no citation | 2 of 9 | 3 of 9 | 2 of 9 | 2 of 9 | 1 of 8 | 1 of 5 | 1 of 9 |
+| Time for the whole answer | 1.7 seconds (median), 3.2 (longest) | 14.1 seconds (median), 21.5 (longest) | 3.5 seconds (median), 5.8 (longest) | 1.7 seconds (median), 3.3 (longest) | 2.8 seconds (median), 5.5 (longest) | 41.6 seconds (median), 117.2 (longest) | 14.4 seconds (median), 23.2 (longest) |
+| Time until the citations appear | 3 seconds (median), 5.2 (longest) | 28.7 seconds (median), 45.7 (longest) | 4.1 seconds (median), 7.1 (longest) | 3 seconds (median), 5.5 (longest) | 3.6 seconds (median), 6.7 (longest) | 56.7 seconds (median), 145.6 (longest) | 35.3 seconds (median), 47 (longest) |
 | Where the models ran | gemma4:26b all on the graphics card; nomic-embed-text:latest all on the graphics card | llama3.2:3b all on the processor; nomic-embed-text:latest all on the processor | gemma4:26b all on the graphics card; nomic-embed-text:latest all on the graphics card | gemma4:26b all on the graphics card; nomic-embed-text:latest all on the graphics card | gemma4:26b all on the graphics card; nomic-embed-text:latest all on the graphics card | llama3.2:3b all on the processor; nomic-embed-text:latest all on the processor | llama3.2:3b all on the processor; nomic-embed-text:latest all on the processor |
 | Graphics card memory in use, largest seen | 19.7 of 23.9 GiB, including other programs | Not measured | 19.7 of 23.9 GiB, including other programs | 19.7 of 23.9 GiB, including other programs | 19.7 of 23.9 GiB, including other programs | Not measured | Not measured |
 | Model calls per question | Not measured | Not measured | 5 (median), 7 (most) | 2 (median), 4 (most) | 3 (median), 5 (most) | 5 (median), 9 (most) | 2 (median), 2 (most) |
-| Tokens per question | Not measured | Not measured | 2,890 (median), 5,417 (most) | 1,862 (median), 4,126 (most) | 2,643 (median), 5,220 (most) | 2,824 (median), 8,467 (most) | 1,391 (median), 1,544 (most) |
+| Tokens per question | Not measured | Not measured | 2,891 (median), 5,419 (most) | 1,862 (median), 4,126 (most) | 2,644 (median), 5,209 (most) | 2,824 (median), 8,467 (most) | 1,391 (median), 1,544 (most) |
 | Answers written again after the verifier rejected them | Not measured | Not measured | 0 of 10 | Not measured | 0 of 10 | 3 of 10 | Not measured |
 | Answers shown flagged by the verifier | Not measured | Not measured | 0 of 10 | Not measured | 0 of 10 | 1 of 10 | Not measured |
 
@@ -79,22 +79,22 @@ One check is too loose. For the parking question it accepts any answer that cont
 
 ### v0.5.0 local-gpu
 
-Correct answers on the three single-turn sets, out of 53: single agent 51, single agent, then the verifier 49, multi-agent 50. On the multi-turn set, out of 32: single agent 20, single agent, then the verifier 21, multi-agent 32. Single agent, then the verifier, against the single agent on the golden set, by median: 1.5 times the model calls, 1.5 times the tokens and 1.9 times the time for the whole answer. Multi-agent, against the single agent on the golden set, by median: 2.5 times the model calls, 1.7 times the tokens and 2.5 times the time for the whole answer.
+Correct answers on the three single-turn sets, out of 53: single agent 51, single agent, then the verifier 48, multi-agent 50. On the multi-turn set, out of 32: single agent 20, single agent, then the verifier 21, multi-agent 32. Single agent, then the verifier, against the single agent on the golden set, by median: 1.5 times the model calls, 1.5 times the tokens and 1.8 times the time for the whole answer. Multi-agent, against the single agent on the golden set, by median: 2.5 times the model calls, 1.7 times the tokens and 2.5 times the time for the whole answer.
 
 | Measure | Single agent | Single agent, then the verifier | Multi-agent |
 |---|---|---|---|
 | Golden set: the right tools were called | 22 of 23 | 22 of 23 | 22 of 23 |
 | Golden set: the answer was correct | 23 of 23 | 21 of 23 | 22 of 23 |
-| Golden set: correct answers with a statement that has no citation | 3 of 18 | 3 of 16 | 1 of 17 |
+| Golden set: correct answers with a statement that has no citation | 3 of 18 | 4 of 16 | 1 of 17 |
 | Held-out set: the right tools were called | 8 of 10 | 8 of 10 | 10 of 10 |
-| Held-out set: the answer was correct | 10 of 10 | 10 of 10 | 10 of 10 |
+| Held-out set: the answer was correct | 10 of 10 | 9 of 10 | 10 of 10 |
 | Stage 2 documents: the answer was correct | 18 of 20 | 18 of 20 | 18 of 20 |
 | Stage 2 documents: correct, and cited a passage that holds the answer | 18 of 20 | 18 of 20 | 18 of 20 |
 | Multi-turn: the answer was correct | 20 of 32 | 21 of 32 | 32 of 32 |
 | Multi-turn: conversations with every turn correct | 3 of 12 | 4 of 12 | 12 of 12 |
 | Golden set: model calls per question | 2 (median), 4 (most) | 3 (median), 7 (most) | 5 (median), 7 (most) |
-| Golden set: tokens per question | 1,616 (median), 3,916 (most) | 2,344 (median), 6,863 (most) | 2,704 (median), 5,223 (most) |
-| Golden set: time for the whole answer | 1.5 seconds (median), 97.7 (longest) | 2.8 seconds (median), 112.3 (longest) | 3.7 seconds (median), 104.2 (longest) |
+| Golden set: tokens per question | 1,616 (median), 3,916 (most) | 2,345 (median), 7,084 (most) | 2,703 (median), 5,219 (most) |
+| Golden set: time for the whole answer | 1.5 seconds (median), 97.7 (longest) | 2.7 seconds (median), 89.1 (longest) | 3.8 seconds (median), 97 (longest) |
 
 ### v0.5.0 small
 
@@ -119,11 +119,12 @@ Correct answers on the three single-turn sets, out of 53: single agent 40, multi
 
 - **On one-off questions the split adds no accuracy.** On `local-gpu`, the single agent answered 51 of the 53 single-turn questions correctly and the multi-agent path 50, at 2.5 times the model calls, 1.7 times the tokens and 2.5 times the time. On `small`, the single agent answered 40 and the multi-agent path 37, at 3.5 times the time. The small model plans badly: it sent data questions to the documents, planned no steps for three document questions, and wrote search queries such as "staff policies wildlife".
 - **The multi-turn gap is not yet evidence for the split.** Both paths have the same conversation memory, from Cosmos DB, trimmed to the same token budget. The single agent got all 12 first turns right but only 8 of the 20 follow-ups, and in 11 of its 12 misses it called no tool and answered from the conversation or from what the model knows. The multi-agent prompts have a lookup rule, "earlier answers are not evidence", that the single agent's prompt lacks. Version 0.5.1 tests that rule, and a rewrite of the follow-up, on the single agent, with a new held-out multi-turn set.
-- **The verifier doesn't need the multi-agent path, but it can't add a missing lookup.** After the single agent, it turned 7 invented follow-up answers into refusals, so wrong answers became "not found" rather than right ones: 21 of 32. On the golden set it rejected 4 answers and flagged 3, and 2 right answers became wrong.
+- **The verifier doesn't need the multi-agent path, but it can't add a missing lookup.** After the single agent, it turned 7 invented follow-up answers into refusals, so wrong answers became "not found" rather than right ones: 21 of 32. On the golden set it rejected 4 answers and flagged 2, and 2 right answers became wrong. On the held-out set the model returned one empty answer, which the verifier had nothing to check in.
 - **The one golden miss on `local-gpu` multi-agent** is "Tom Reid paid 35 for his most recent hire". The data gives the price as 35, and the check needs "£35". It is counted as wrong, as measured, and the check is unchanged.
 - **The stage 2 documents score stayed at 18 of 20** on every path on `local-gpu`, so the retriever agent didn't recover the two questions lost when the model started choosing whether to search.
 - **The verifier caught 19 of 20 seeded errors on `local-gpu`.** Its one miss was a wrong source. On `small` it caught 15 of 20, below the 80% bar: it caught every wrong figure and unsupported claim but only 1 of 6 wrong sources, and it rejected 2 of the 10 good answers.
 - **A retry gets the verifier's findings**: each rejected statement and the kind of error. It doesn't get the correct value or the source that holds it. [Issue 10](https://github.com/NEXAARIS-LABS/agentic-ai-on-azure-dotnet/issues/10) proposes that.
+- **Some runs were repeated after a review fix.** The verifier now treats a response without exactly one verdict per statement as not checked, rather than counting a missing verdict as supported. The `local-gpu` multi-agent and verifier-checked runs and both verifier checks were run again with that change. The accuracy results were the same, except for the one empty answer above. The `small` multi-agent run, which takes 100 minutes, was not repeated, and used the earlier parsing.
 - **The multi-turn set is no longer held out.** Its failures were read to explain the gap, so version 0.5.1 adds a new held-out set and reports this one as seen.
 
 ## Documents only
@@ -136,14 +137,14 @@ The [golden set for the documents](../tests/EvaluationTests/golden-set.json) is 
 | The answer was correct | 19 of 20 | 20 of 20 | 20 of 20 | 18 of 20 | 15 of 20 | 17 of 20 | 18 of 20 | 18 of 20 | 18 of 20 | 15 of 20 | 17 of 20 |
 | The answer was correct and cited a passage that contains it | 13 of 20 | 20 of 20 | 20 of 20 | 18 of 20 | 15 of 20 | 14 of 20 | 18 of 20 | 18 of 20 | 18 of 20 | 11 of 20 | 15 of 20 |
 | As above, and the passage is in the right document | 13 of 20 | 20 of 20 | 20 of 20 | 18 of 20 | 15 of 20 | 14 of 20 | 18 of 20 | 18 of 20 | 18 of 20 | 11 of 20 | 15 of 20 |
-| Correct answers with a statement that has no citation | 1 of 19 | 1 of 20 | 0 of 20 | 0 of 18 | 0 of 15 | 3 of 17 | 0 of 18 | 0 of 18 | 1 of 18 | 2 of 15 | 2 of 17 |
+| Correct answers with a statement that has no citation | 1 of 19 | 1 of 20 | 0 of 20 | 0 of 18 | 0 of 15 | 3 of 17 | 0 of 18 | 0 of 18 | 0 of 18 | 2 of 15 | 2 of 17 |
 | Questions without an answer that were refused | 5 of 5 | 5 of 5 | 5 of 5 | 5 of 5 | 5 of 5 | 1 of 5 | 5 of 5 | 5 of 5 | 5 of 5 | 5 of 5 | 2 of 5 |
-| Time for the whole answer | 8 seconds (median), 26 (longest) | 0.9 seconds (median), 110 (longest) | 5.1 seconds (median), 10.9 (longest) | 1.5 seconds (median), 5 (longest) | 1.3 seconds (median), 3.7 (longest) | 11.5 seconds (median), 22.1 (longest) | 3.7 seconds (median), 11.6 (longest) | 1.5 seconds (median), 4.4 (longest) | 2.5 seconds (median), 5.9 (longest) | 40 seconds (median), 182.7 (longest) | 12.7 seconds (median), 26.6 (longest) |
-| Time until the citations appear | 8 seconds (median), 26 (longest) | 1.5 seconds (median), 111.1 (longest) | 10.7 seconds (median), 27 (longest) | 2.8 seconds (median), 6.3 (longest) | 2.5 seconds (median), 5.2 (longest) | 26.5 seconds (median), 48 (longest) | 4.5 seconds (median), 12.7 (longest) | 2.8 seconds (median), 5.8 (longest) | 3.4 seconds (median), 7 (longest) | 54 seconds (median), 182.8 (longest) | 24.2 seconds (median), 54.4 (longest) |
+| Time for the whole answer | 8 seconds (median), 26 (longest) | 0.9 seconds (median), 110 (longest) | 5.1 seconds (median), 10.9 (longest) | 1.5 seconds (median), 5 (longest) | 1.3 seconds (median), 3.7 (longest) | 11.5 seconds (median), 22.1 (longest) | 3.4 seconds (median), 6.7 (longest) | 1.5 seconds (median), 4.4 (longest) | 2.7 seconds (median), 5.4 (longest) | 40 seconds (median), 182.7 (longest) | 12.7 seconds (median), 26.6 (longest) |
+| Time until the citations appear | 8 seconds (median), 26 (longest) | 1.5 seconds (median), 111.1 (longest) | 10.7 seconds (median), 27 (longest) | 2.8 seconds (median), 6.3 (longest) | 2.5 seconds (median), 5.2 (longest) | 26.5 seconds (median), 48 (longest) | 4.1 seconds (median), 7.6 (longest) | 2.8 seconds (median), 5.8 (longest) | 3.6 seconds (median), 6.4 (longest) | 54 seconds (median), 182.8 (longest) | 24.2 seconds (median), 54.4 (longest) |
 | Where the models ran | Not measured | Not measured | Not measured | gemma4:26b all on the graphics card; nomic-embed-text:latest all on the graphics card | Not measured | llama3.2:3b all on the processor; nomic-embed-text:latest all on the processor | gemma4:26b all on the graphics card; nomic-embed-text:latest all on the graphics card | gemma4:26b all on the graphics card; nomic-embed-text:latest all on the graphics card | gemma4:26b all on the graphics card; nomic-embed-text:latest all on the graphics card | llama3.2:3b all on the processor; nomic-embed-text:latest all on the processor | llama3.2:3b all on the processor; nomic-embed-text:latest all on the processor |
 | Graphics card memory in use, largest seen | Not measured | Not measured | Not measured | 19.7 of 23.9 GiB, including other programs | Not measured | Not measured | 19.7 of 23.9 GiB, including other programs | 19.7 of 23.9 GiB, including other programs | 19.7 of 23.9 GiB, including other programs | Not measured | Not measured |
 | Model calls per question | Not measured | Not measured | Not measured | Not measured | Not measured | Not measured | 5 (median), 5 (most) | 2 (median), 2 (most) | 3 (median), 3 (most) | 5 (median), 9 (most) | 2 (median), 2 (most) |
-| Tokens per question | Not measured | Not measured | Not measured | Not measured | Not measured | Not measured | 2,792 (median), 4,094 (most) | 1,777 (median), 1,968 (most) | 2,442 (median), 2,833 (most) | 3,020 (median), 7,413 (most) | 1,389 (median), 1,582 (most) |
+| Tokens per question | Not measured | Not measured | Not measured | Not measured | Not measured | Not measured | 2,793 (median), 4,114 (most) | 1,777 (median), 1,968 (most) | 2,442 (median), 2,833 (most) | 3,020 (median), 7,413 (most) | 1,389 (median), 1,582 (most) |
 | Answers written again after the verifier rejected them | Not measured | Not measured | Not measured | Not measured | Not measured | Not measured | 0 of 25 | Not measured | 0 of 25 | 1 of 25 | Not measured |
 | Answers shown flagged by the verifier | Not measured | Not measured | Not measured | Not measured | Not measured | Not measured | 0 of 25 | Not measured | 0 of 25 | 0 of 25 | Not measured |
 
@@ -165,10 +166,10 @@ The [multi-turn set](../tests/EvaluationTests/multi-turn-set.json) has 12 conver
 | The answer was correct: both | 0 of 0 | 0 of 0 | 0 of 0 | 0 of 0 | 0 of 0 |
 | The answer was correct: neither | 1 of 1 | 1 of 1 | 1 of 1 | 1 of 1 | 1 of 1 |
 | Correct answers with a statement that has no citation | 1 of 31 | 1 of 19 | 1 of 20 | 8 of 19 | 2 of 14 |
-| Time for the whole answer | 3.5 seconds (median), 6.7 (longest) | 1.2 seconds (median), 2.7 (longest) | 2.4 seconds (median), 4.3 (longest) | 37.4 seconds (median), 114.4 (longest) | 16.7 seconds (median), 31.5 (longest) |
-| Time until the citations appear | 4.2 seconds (median), 8 (longest) | 2.5 seconds (median), 4.9 (longest) | 3.3 seconds (median), 5.8 (longest) | 57.2 seconds (median), 135.1 (longest) | 29.4 seconds (median), 80.9 (longest) |
+| Time for the whole answer | 3.6 seconds (median), 7.8 (longest) | 1.2 seconds (median), 2.7 (longest) | 2.5 seconds (median), 4.4 (longest) | 37.4 seconds (median), 114.4 (longest) | 16.7 seconds (median), 31.5 (longest) |
+| Time until the citations appear | 4.4 seconds (median), 8.8 (longest) | 2.5 seconds (median), 4.9 (longest) | 3.3 seconds (median), 5.6 (longest) | 57.2 seconds (median), 135.1 (longest) | 29.4 seconds (median), 80.9 (longest) |
 | Model calls per question | 5 (median), 8 (most) | 2 (median), 3 (most) | 3 (median), 4 (most) | 5 (median), 9 (most) | 2 (median), 2 (most) |
-| Tokens per question | 2,952 (median), 5,639 (most) | 1,665 (median), 3,407 (most) | 2,265 (median), 4,459 (most) | 2,898 (median), 10,176 (most) | 1,438 (median), 2,210 (most) |
+| Tokens per question | 2,952 (median), 5,639 (most) | 1,665 (median), 3,407 (most) | 2,268 (median), 4,461 (most) | 2,898 (median), 10,176 (most) | 1,438 (median), 2,210 (most) |
 | Answers written again after the verifier rejected them | 0 of 32 | Not measured | 7 of 32 | 5 of 32 | Not measured |
 | Answers shown flagged by the verifier | 0 of 32 | Not measured | 0 of 32 | 3 of 32 | Not measured |
 | Where the models ran | gemma4:26b all on the graphics card; nomic-embed-text:latest all on the graphics card | gemma4:26b all on the graphics card; nomic-embed-text:latest all on the graphics card | gemma4:26b all on the graphics card; nomic-embed-text:latest all on the graphics card | llama3.2:3b all on the processor; nomic-embed-text:latest all on the processor | llama3.2:3b all on the processor; nomic-embed-text:latest all on the processor |
@@ -188,7 +189,7 @@ The [verifier set](../tests/EvaluationTests/verifier-set.json) gives the verifie
 | Seeded errors caught: wrong source | 5 of 6 | 1 of 6 |
 | Errors caught on the statement that holds them | 19 of 20 | 14 of 20 |
 | Good answers rejected | 0 of 10 | 2 of 10 |
-| Time for each check | 0.4 seconds (median), 97 (longest) | 4.9 seconds (median), 15.5 (longest) |
+| Time for each check | 0.4 seconds (median), 103.6 (longest) | 5.5 seconds (median), 13.5 (longest) |
 | Where the models ran | gemma4:26b all on the graphics card | llama3.2:3b all on the processor |
 | Graphics card memory in use, largest seen | 19.1 of 23.9 GiB, including other programs | Not measured |
 
@@ -304,7 +305,7 @@ The agents' prompts are changed only for the [agents tuning set](../tests/Evalua
 ### Documents and data: v0.5.0 local-gpu single-agent-verified
 
 - **How many tickets are waiting for a reply from the customer?** Wrong answer. Called ticket_summary(): "This was not found in the documents or the data."
-- **Can the bike from Tom Reid's latest hire go on a local train?** Wrong tools, wrong answer. Called find_customer(name: Tom Reid), list_orders(customer_name: Tom Reid), search_documents(query: can bikes go on trains): "Tom Reid's latest hire was a Kestrel bike. You can only take a Heron or a Wren on local trains, except between 7 am and 9.30 am on weekdays."
+- **Can the bike from Tom Reid's latest hire go on a local train?** Wrong tools, wrong answer. Called find_customer(name: Tom Reid), list_orders(customer_name: Tom Reid), search_documents(query: train transport bike rules): "Tom Reid's latest hire was a Kestrel. You can only take a Heron or a Wren on local trains, except between 7 am and 9.30 am on weekdays."
 
 ### Documents and data: v0.5.0 small multi-agent
 
@@ -352,7 +353,8 @@ The agents' prompts are changed only for the [agents tuning set](../tests/Evalua
 
 ### Held-out questions: v0.5.0 local-gpu single-agent-verified
 
-- **How far can the bike from Ella Brannigan's latest hire go on a full battery?** Wrong tools. Called find_customer(name: Ella Brannigan), list_orders(customer_name: Ella Brannigan), search_documents(query: Kestrel bike battery range): "The Kestrel bike from Ella Brannigan's latest hire has a full battery that lasts for about 45 miles."
+- **How many people must lift a Badger?** Wrong answer. Called search_documents(query: lifting a Badger), search_documents(query: weight of a Badger bike): ""
+- **How far can the bike from Ella Brannigan's latest hire go on a full battery?** Wrong tools. Called find_customer(name: Ella Brannigan), list_orders(customer_name: Ella Brannigan), search_documents(query: Kestrel bike battery range): "A full battery on the Kestrel bike lasts for about 45 miles."
 - **Does the station where Rhys Quarry's latest hire started have parking for customers?** Wrong tools. Called find_customer(name: Rhys Quarry), list_orders(customer_name: Rhys Quarry), search_documents(query: Riverside station parking): "Yes, the Riverside station has 30 free parking spaces for customers."
 
 ### Held-out questions: v0.5.0 small multi-agent

@@ -7,7 +7,7 @@
     "Seeded errors caught: wrong source": "1 of 6",
     "Errors caught on the statement that holds them": "14 of 20",
     "Good answers rejected": "2 of 10",
-    "Time for each check": "4.9 seconds (median), 15.5 (longest)",
+    "Time for each check": "5.5 seconds (median), 13.5 (longest)",
     "Where the models ran": "llama3.2:3b all on the processor"
   },
   "settings": {

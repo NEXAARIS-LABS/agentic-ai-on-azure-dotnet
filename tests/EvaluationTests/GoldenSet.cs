@@ -168,7 +168,8 @@ internal sealed record TurnResult(string Conversation, int Turn, ToolResult Resu
 
 /// <summary>What the verifier said about a seeded answer.</summary>
 /// <param name="Verdicts">Each statement, with the verifier's verdict: Supported, WrongFigure, NotInSources or WrongSource.</param>
-internal sealed record VerifierResult(SeededAnswer Seeded, IReadOnlyList<(string Text, string Kind)> Verdicts, TimeSpan Time)
+/// <param name="IsReadable">False if the verifier didn't give exactly one verdict per statement.</param>
+internal sealed record VerifierResult(SeededAnswer Seeded, IReadOnlyList<(string Text, string Kind)> Verdicts, TimeSpan Time, bool IsReadable = true)
 {
     public bool IsError => Seeded.Error is not null;
 

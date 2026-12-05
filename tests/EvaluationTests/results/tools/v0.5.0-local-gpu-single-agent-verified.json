@@ -12,13 +12,13 @@
     "The answer was correct: documents": "5 of 5",
     "The answer was correct: both": "4 of 5",
     "The answer was correct: neither": "5 of 5",
-    "Correct answers with a statement that has no citation": "3 of 16",
-    "Time for the whole answer": "2.8 seconds (median), 112.3 (longest)",
-    "Time until the citations appear": "3.6 seconds (median), 113.1 (longest)",
+    "Correct answers with a statement that has no citation": "4 of 16",
+    "Time for the whole answer": "2.7 seconds (median), 89.1 (longest)",
+    "Time until the citations appear": "3.6 seconds (median), 89.8 (longest)",
     "Model calls per question": "3 (median), 7 (most)",
-    "Tokens per question": "2,344 (median), 6,863 (most)",
+    "Tokens per question": "2,345 (median), 7,084 (most)",
     "Answers written again after the verifier rejected them": "4 of 23",
-    "Answers shown flagged by the verifier": "3 of 23",
+    "Answers shown flagged by the verifier": "2 of 23",
     "Where the models ran": "gemma4:26b all on the graphics card; nomic-embed-text:latest all on the graphics card",
     "Graphics card memory in use, largest seen": "19.7 of 23.9 GiB, including other programs"
   },
@@ -35,6 +35,6 @@
   },
   "mistakes": [
     "**How many tickets are waiting for a reply from the customer?** Wrong answer. Called ticket_summary(): \"This was not found in the documents or the data.\"",
-    "**Can the bike from Tom Reid's latest hire go on a local train?** Wrong tools, wrong answer. Called find_customer(name: Tom Reid), list_orders(customer_name: Tom Reid), search_documents(query: can bikes go on trains): \"Tom Reid's latest hire was a Kestrel bike. You can only take a Heron or a Wren on local trains, except between 7 am and 9.30 am on weekdays.\""
+    "**Can the bike from Tom Reid's latest hire go on a local train?** Wrong tools, wrong answer. Called find_customer(name: Tom Reid), list_orders(customer_name: Tom Reid), search_documents(query: train transport bike rules): \"Tom Reid's latest hire was a Kestrel. You can only take a Heron or a Wren on local trains, except between 7 am and 9.30 am on weekdays.\""
   ]
 }

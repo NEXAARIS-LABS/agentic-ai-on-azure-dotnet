@@ -7,16 +7,16 @@
     "The right tools were called: both": "0 of 2",
     "The right tools were called: neither": "1 of 1",
     "The arguments were right": "4 of 4",
-    "The answer was correct": "10 of 10",
+    "The answer was correct": "9 of 10",
     "The answer was correct: data": "2 of 2",
-    "The answer was correct: documents": "5 of 5",
+    "The answer was correct: documents": "4 of 5",
     "The answer was correct: both": "2 of 2",
     "The answer was correct: neither": "1 of 1",
-    "Correct answers with a statement that has no citation": "2 of 9",
-    "Time for the whole answer": "3.7 seconds (median), 5.4 (longest)",
-    "Time until the citations appear": "4.9 seconds (median), 6.6 (longest)",
+    "Correct answers with a statement that has no citation": "1 of 8",
+    "Time for the whole answer": "2.8 seconds (median), 5.5 (longest)",
+    "Time until the citations appear": "3.6 seconds (median), 6.7 (longest)",
     "Model calls per question": "3 (median), 5 (most)",
-    "Tokens per question": "2,643 (median), 5,220 (most)",
+    "Tokens per question": "2,644 (median), 5,209 (most)",
     "Answers written again after the verifier rejected them": "0 of 10",
     "Answers shown flagged by the verifier": "0 of 10",
     "Where the models ran": "gemma4:26b all on the graphics card; nomic-embed-text:latest all on the graphics card",
@@ -34,7 +34,8 @@
     "Path": "Single agent, then the verifier"
   },
   "mistakes": [
-    "**How far can the bike from Ella Brannigan's latest hire go on a full battery?** Wrong tools. Called find_customer(name: Ella Brannigan), list_orders(customer_name: Ella Brannigan), search_documents(query: Kestrel bike battery range): \"The Kestrel bike from Ella Brannigan's latest hire has a full battery that lasts for about 45 miles.\"",
+    "**How many people must lift a Badger?** Wrong answer. Called search_documents(query: lifting a Badger), search_documents(query: weight of a Badger bike): \"\"",
+    "**How far can the bike from Ella Brannigan's latest hire go on a full battery?** Wrong tools. Called find_customer(name: Ella Brannigan), list_orders(customer_name: Ella Brannigan), search_documents(query: Kestrel bike battery range): \"A full battery on the Kestrel bike lasts for about 45 miles.\"",
     "**Does the station where Rhys Quarry's latest hire started have parking for customers?** Wrong tools. Called find_customer(name: Rhys Quarry), list_orders(customer_name: Rhys Quarry), search_documents(query: Riverside station parking): \"Yes, the Riverside station has 30 free parking spaces for customers.\""
   ]
 }

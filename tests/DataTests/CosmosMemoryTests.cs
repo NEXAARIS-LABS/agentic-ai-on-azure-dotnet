@@ -122,12 +122,15 @@ public class CosmosMemoryTests(CosmosApp cosmos)
         var model = new AgentModel
         {
             Plan = """{"steps":[{"specialist":"documents","task":"Find how long a refund takes."},{"specialist":"data","task":"List the support tickets of Anna Cole."}]}""",
-            BeforeCall = async (prompt, _) =>
+            BeforeCall = async (prompt, cancellationToken) =>
             {
                 if (prompt == "data" && stopOnce)
                 {
                     stopOnce = false;
                     await stop.CancelAsync();
+
+                    // As if the API stopped: this call doesn't finish.
+                    cancellationToken.ThrowIfCancellationRequested();
                 }
             },
         };

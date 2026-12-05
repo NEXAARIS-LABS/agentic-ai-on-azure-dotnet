@@ -10,9 +10,9 @@ The [version 0.5.0 evaluation](../evaluation.md) gives these correct answers:
 
 | Profile | Set | Single agent | Single agent, then the verifier | Multi-agent |
 |---|---|---|---|---|
-| `local-gpu` | Single-turn sets (53) | 51 | 49 | 50 |
+| `local-gpu` | Single-turn sets (53) | 51 | 48 | 50 |
 | `local-gpu` | Multi-turn set (32) | 20 | 21 | 32 |
-| `local-gpu` | All four sets (85) | 71 | 70 | 82 |
+| `local-gpu` | All four sets (85) | 71 | 69 | 82 |
 | `small` | Single-turn sets (53) | 40 | Not run | 37 |
 | `small` | Multi-turn set (32) | 15 | Not run | 20 |
 | `small` | All four sets (85) | 55 | Not run | 57 |

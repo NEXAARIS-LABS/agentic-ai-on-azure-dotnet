@@ -153,12 +153,23 @@ public class EvaluationTests
         {
             var clock = Stopwatch.StartNew();
             var statements = AnswerVerifier.Statements(seeded.Answer);
-            var verdicts = await verifier.VerifyAsync(
-                seeded.Question,
-                statements,
-                [.. seeded.Evidence.Select(source => new Citation(source.Number, source.Source, null, null, source.Text))],
-                Cancellation);
-            checks.Add(new VerifierResult(seeded, [.. verdicts.Select(verdict => (verdict.Text, verdict.Kind.ToString()))], clock.Elapsed));
+            IReadOnlyList<Verdict>? verdicts;
+            try
+            {
+                verdicts = await verifier.VerifyAsync(
+                    seeded.Question,
+                    statements,
+                    [.. seeded.Evidence.Select(source => new Citation(source.Number, source.Source, null, null, source.Text))],
+                    Cancellation);
+            }
+            catch (InvalidDataException)
+            {
+                // Not one verdict per statement. The app shows such an answer as not checked, so nothing is rejected.
+                verdicts = null;
+            }
+
+            checks.Add(new VerifierResult(
+                seeded, [.. (verdicts ?? []).Select(verdict => (verdict.Text, verdict.Kind.ToString()))], clock.Elapsed, IsReadable: verdicts is not null));
             await models.Memory.SampleAsync(Cancellation);
         }
 

@@ -100,11 +100,12 @@ internal static class EvaluationReport
 
             - **On one-off questions the split adds no accuracy.** On `local-gpu`, the single agent answered 51 of the 53 single-turn questions correctly and the multi-agent path 50, at 2.5 times the model calls, 1.7 times the tokens and 2.5 times the time. On `small`, the single agent answered 40 and the multi-agent path 37, at 3.5 times the time. The small model plans badly: it sent data questions to the documents, planned no steps for three document questions, and wrote search queries such as "staff policies wildlife".
             - **The multi-turn gap is not yet evidence for the split.** Both paths have the same conversation memory, from Cosmos DB, trimmed to the same token budget. The single agent got all 12 first turns right but only 8 of the 20 follow-ups, and in 11 of its 12 misses it called no tool and answered from the conversation or from what the model knows. The multi-agent prompts have a lookup rule, "earlier answers are not evidence", that the single agent's prompt lacks. Version 0.5.1 tests that rule, and a rewrite of the follow-up, on the single agent, with a new held-out multi-turn set.
-            - **The verifier doesn't need the multi-agent path, but it can't add a missing lookup.** After the single agent, it turned 7 invented follow-up answers into refusals, so wrong answers became "not found" rather than right ones: 21 of 32. On the golden set it rejected 4 answers and flagged 3, and 2 right answers became wrong.
+            - **The verifier doesn't need the multi-agent path, but it can't add a missing lookup.** After the single agent, it turned 7 invented follow-up answers into refusals, so wrong answers became "not found" rather than right ones: 21 of 32. On the golden set it rejected 4 answers and flagged 2, and 2 right answers became wrong. On the held-out set the model returned one empty answer, which the verifier had nothing to check in.
             - **The one golden miss on `local-gpu` multi-agent** is "Tom Reid paid 35 for his most recent hire". The data gives the price as 35, and the check needs "£35". It is counted as wrong, as measured, and the check is unchanged.
             - **The stage 2 documents score stayed at 18 of 20** on every path on `local-gpu`, so the retriever agent didn't recover the two questions lost when the model started choosing whether to search.
             - **The verifier caught 19 of 20 seeded errors on `local-gpu`.** Its one miss was a wrong source. On `small` it caught 15 of 20, below the 80% bar: it caught every wrong figure and unsupported claim but only 1 of 6 wrong sources, and it rejected 2 of the 10 good answers.
             - **A retry gets the verifier's findings**: each rejected statement and the kind of error. It doesn't get the correct value or the source that holds it. [Issue 10](https://github.com/NEXAARIS-LABS/agentic-ai-on-azure-dotnet/issues/10) proposes that.
+            - **Some runs were repeated after a review fix.** The verifier now treats a response without exactly one verdict per statement as not checked, rather than counting a missing verdict as supported. The `local-gpu` multi-agent and verifier-checked runs and both verifier checks were run again with that change. The accuracy results were the same, except for the one empty answer above. The `small` multi-agent run, which takes 100 minutes, was not repeated, and used the earlier parsing.
             - **The multi-turn set is no longer held out.** Its failures were read to explain the gap, so version 0.5.1 adds a new held-out set and reports this one as seen.
 
             ## Documents only
@@ -213,6 +214,7 @@ internal static class EvaluationReport
             ["Seeded errors caught: wrong source"] = Share([.. errors.Where(check => check.Seeded.Error == "wrong_source")], check => check.Rejected),
             ["Errors caught on the statement that holds them"] = Share(errors, check => check.RejectedTheWrongStatement),
             ["Good answers rejected"] = Share([.. checks.Where(check => !check.IsError)], check => check.Rejected),
+            ["Responses without one verdict per statement, shown as not checked"] = Share(checks, check => !check.IsReadable),
             ["Time for each check"] = Times(checks, check => check.Time),
         };
         return WithMemory(measures, memory);
