@@ -54,6 +54,12 @@ public sealed class DataApp : IAsyncLifetime
         {
             throw new TimeoutException($"The data resources didn't start.\n{Describe(_app, logs)}", exception);
         }
+        catch (DistributedApplicationException exception)
+        {
+            // Give the logs a moment to arrive, so that the reason is in the message.
+            await Task.Delay(TimeSpan.FromSeconds(2), CancellationToken.None);
+            throw new InvalidOperationException($"{exception.Message}\n{Describe(_app, logs)}", exception);
+        }
     }
 
     public async ValueTask DisposeAsync()
@@ -110,7 +116,7 @@ public sealed class DataApp : IAsyncLifetime
     private static async Task CollectLogsAsync(DistributedApplication app, ConcurrentQueue<string> logs, CancellationToken cancellationToken)
     {
         var resources = app.Services.GetRequiredService<ResourceLoggerService>();
-        await Task.WhenAll(DataResources.Select(async name =>
+        await Task.WhenAll(ResourceNames(app).Select(async name =>
         {
             try
             {
@@ -130,11 +136,17 @@ public sealed class DataApp : IAsyncLifetime
 
     private static string Describe(DistributedApplication app, ConcurrentQueue<string> logs)
     {
-        var states = DataResources.Select(name => app.ResourceNotifications.TryGetCurrentState(name, out var state)
+        var states = ResourceNames(app).Select(name => app.ResourceNotifications.TryGetCurrentState(name, out var state)
             ? $"{name}: {state.Snapshot.State?.Text} {state.Snapshot.HealthStatus}"
             : $"{name}: not started");
-        return string.Join('\n', states.Concat(["Last log lines:"]).Concat(logs.TakeLast(60)));
+        return string.Join('\n', states.Concat(["Last log lines:"]).Concat(logs.TakeLast(80)));
     }
+
+    // Every resource left in the model, including the ones that build the projects.
+    private static IEnumerable<string> ResourceNames(DistributedApplication app) =>
+        app.Services.GetRequiredService<DistributedApplicationModel>().Resources
+            .Where(resource => resource is not ParameterResource)
+            .Select(resource => resource.Name);
 
     private static async Task<bool> IsDockerRunningAsync()
     {
