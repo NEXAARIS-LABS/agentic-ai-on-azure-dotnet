@@ -58,7 +58,8 @@ public sealed class DataApp : IAsyncLifetime
         {
             // Give the logs a moment to arrive, so that the reason is in the message.
             await Task.Delay(TimeSpan.FromSeconds(2), CancellationToken.None);
-            throw new InvalidOperationException($"{exception.Message}\n{Describe(_app, logs)}", exception);
+            throw new InvalidOperationException(
+                $"{exception.Message}\n{Describe(_app, logs)}\n{await ReadStoppedContainerLogsAsync()}", exception);
         }
     }
 
@@ -147,6 +148,32 @@ public sealed class DataApp : IAsyncLifetime
         app.Services.GetRequiredService<DistributedApplicationModel>().Resources
             .Where(resource => resource is not ParameterResource)
             .Select(resource => resource.Name);
+
+    // The logs of the containers that stopped, read before the app removes them.
+    private static async Task<string> ReadStoppedContainerLogsAsync()
+    {
+        var names = await RunDockerAsync("ps -a --filter status=exited --format {{.Names}}");
+        var logs = new List<string>();
+        foreach (var name in names.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+        {
+            logs.Add($"docker logs {name}:\n{await RunDockerAsync($"logs --tail 60 {name}")}");
+        }
+
+        return string.Join('\n', logs);
+    }
+
+    private static async Task<string> RunDockerAsync(string arguments)
+    {
+        using var docker = Process.Start(new ProcessStartInfo("docker", arguments)
+        {
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+        })!;
+        var output = docker.StandardOutput.ReadToEndAsync();
+        var error = docker.StandardError.ReadToEndAsync();
+        await docker.WaitForExitAsync();
+        return await output + await error;
+    }
 
     private static async Task<bool> IsDockerRunningAsync()
     {
