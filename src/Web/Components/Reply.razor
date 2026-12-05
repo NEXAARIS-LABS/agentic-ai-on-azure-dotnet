@@ -26,7 +26,7 @@
         <strong>@selected.Source</strong>
         <em>@selected.Section@(selected.Page is { } page ? $", page {page}" : "")</em>
         <span>Quote-verified: <mark>@_selected.Quote</mark></span>
-        <span class="passage">@selected.Text</span>
+        <SourceView Text="@selected.Text" />
     </span>
 }
 

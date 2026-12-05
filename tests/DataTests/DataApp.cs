@@ -169,7 +169,7 @@ public sealed class DataApp : IAsyncLifetime
         return string.Join('\n', logs);
     }
 
-    private static async Task<string> RunDockerAsync(string arguments)
+    internal static async Task<string> RunDockerAsync(string arguments)
     {
         using var docker = Process.Start(new ProcessStartInfo("docker", arguments)
         {

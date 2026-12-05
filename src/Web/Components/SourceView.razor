@@ -1,0 +1,37 @@
+@* Shows the text of a source, with any rows from a data tool as a table. *@
+@foreach (var block in SourceText.Parse(Text))
+{
+    @if (block is TableBlock table)
+    {
+        <table class="rows-table">
+            <thead>
+                <tr>
+                    @foreach (var heading in table.Headings)
+                    {
+                        <th scope="col">@heading</th>
+                    }
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var row in table.Rows)
+                {
+                    <tr>
+                        @foreach (var cell in row)
+                        {
+                            <td>@cell</td>
+                        }
+                    </tr>
+                }
+            </tbody>
+        </table>
+    }
+    else if (block is TextBlock paragraph)
+    {
+        <span class="passage">@paragraph.Text</span>
+    }
+}
+
+@code {
+    [Parameter, EditorRequired]
+    public string Text { get; set; } = "";
+}

@@ -10,6 +10,7 @@
 
   <ItemGroup>
     <ProjectReference Include="../../src/ApiService/ApiService.csproj" />
+    <ProjectReference Include="../../src/Web/Web.csproj" Aliases="WebApp" />
   </ItemGroup>
 
 </Project>

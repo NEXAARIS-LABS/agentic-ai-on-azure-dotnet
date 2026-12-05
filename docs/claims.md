@@ -44,6 +44,7 @@ Each row is a statement from the LinkedIn post. **Proven** means the linked code
 | The model chooses between the documents and the data, with a limit on tool rounds | 3 | Proven | [Chat use case](../src/Application/ChatUseCase.cs), [test](../tests/IntegrationTests/ChatTests.cs), [evaluation](evaluation.md) |
 | The data tools are narrow and read-only, check their input and cap their results | 3 | Proven | [Use case](../src/Application/BusinessData/BusinessDataUseCase.cs), [test](../tests/UnitTests/BusinessDataUseCaseTests.cs) |
 | Tool names and descriptions are versioned files | 3 | Proven | [Tool descriptions](../prompts/tools), [test](../tests/DataTests/McpServerTests.cs) |
+| The MCP server, Data API builder and SQL Server can't be reached from another computer | 3 | Proven: locally and in CI. There is no authentication until stage 5. | [Test](../tests/DataTests/LocalOnlyTests.cs) |
 | The database login can read the views and nothing else | 3 | Proven: locally and in CI | [Roles](../src/DatabaseMigrator/Scripts/0004-reader-role.sql), [test](../tests/DataTests/SecurityTests.cs) |
 | An answer from the data shows the tool, its arguments and the rows it returned | 3 | Proven | [Tool calls](../src/Web/Components/ToolCalls.razor), [test](../tests/IntegrationTests/ChatTests.cs) |
 | Tool results are sent as data, so instructions in a ticket are not followed | 3 | Proven: the rows stay inside a JSON string. Full defences arrive in stage 5. | [Test](../tests/UnitTests/ChatUseCaseTests.cs), [golden set](../tests/IntegrationTests/golden-set.json) |

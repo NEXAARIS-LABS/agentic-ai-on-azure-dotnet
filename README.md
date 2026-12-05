@@ -30,7 +30,7 @@ The first run downloads Ollama, a small language model, an embedding model, SQL 
 
 **Before you try it:**
 
-- There is no sign-in until stage 5. The services listen only on your computer, and the data is synthetic.
+- **It is local only.** Nothing has authentication until stage 5, which adds it. Every service the app starts, including the MCP server, Data API builder and SQL Server, listens only on loopback, so other computers can't reach it. [A test](tests/DataTests/LocalOnlyTests.cs) checks this. An Ollama you run yourself (`Existing` mode, below) keeps its own settings. The data is synthetic.
 - Instructions hidden in documents or data are sent to the model as data, which lowers the risk of prompt injection but doesn't remove it. Full defences, such as Prompt Shields, arrive in stage 5.
 - SQL Server runs as the free Developer edition, and starting it accepts the licence on [its image page](https://mcr.microsoft.com/product/mssql/server/about). It needs about 2 GB of memory. It hasn't been tested on ARM computers.
 

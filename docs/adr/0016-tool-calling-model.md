@@ -66,3 +66,4 @@ On 5 December 2026, after both changes, with the [evaluation page](../evaluation
 - The 80% bar for tool choice applies to `local-gpu`. It is met on the golden set (22 of 23) and exactly met on the held-out set (8 of 10). The `small` results are published as they are.
 - "Right arguments" covers only the questions that expect arguments: 10 golden, 4 held-out and 6 tuning. These are small samples.
 - The two models that weren't chosen were removed after the test.
+- Every evaluation question starts a new conversation, so later turns aren't measured. In a browser check for version 0.4.1, `local-gpu` stopped calling tools from the third question of one conversation. It answered three questions from memory, and two of the answers were wrong. The quote check marked all three as having no supporting quote. Stage 4 adds a multi-turn set to measure this.
