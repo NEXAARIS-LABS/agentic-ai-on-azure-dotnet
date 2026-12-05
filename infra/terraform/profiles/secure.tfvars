@@ -1,5 +1,5 @@
-# Private networking. Cost centre and operations team come from
-# TF_VAR_cost_center and TF_VAR_ops_team.
+# Private networking. Cost centre, operations team and the SQL administrator group come from
+# TF_VAR_cost_center, TF_VAR_ops_team and TF_VAR_sql_administrator.
 profile     = "secure"
 criticality = "medium"
 
@@ -8,3 +8,4 @@ search_sku                = "basic"
 document_intelligence_sku = "S0"
 storage_replication       = "GRS"
 public_network_access     = false
+sql_use_free_offer        = false

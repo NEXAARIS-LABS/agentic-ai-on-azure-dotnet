@@ -1,6 +1,7 @@
 using AgenticAi.Application.BusinessData;
 using AgenticAi.Application.Tools;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 
 namespace AgenticAi.Infrastructure.BusinessData;
 
@@ -22,6 +23,7 @@ public static class BusinessDataRegistration
     {
         // No retries: a tool call is part of a model reply, and the model is told if it fails.
         services.AddHttpClient(McpDataTools.HttpClientName, http => http.Timeout = TimeSpan.FromSeconds(30));
+        services.TryAddSingleton(TimeProvider.System);
         return services.AddSingleton<IDataTools, McpDataTools>();
     }
 }

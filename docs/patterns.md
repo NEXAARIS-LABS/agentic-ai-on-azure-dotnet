@@ -22,5 +22,10 @@ Only patterns that exist in the code are listed here.
 | Idempotent pipeline | It can run again at any time, and only does the work that is needed. | [Indexing use case](../src/Application/Knowledge/IndexingUseCase.cs) |
 | Data in the user message | Retrieved text can't break out of its place and become an instruction. | [Chat use case](../src/Application/ChatUseCase.cs) |
 | Sliding window | Long conversations stay within the model's limit. | [Token budget](../src/Application/TokenBudget.cs) |
+| Model Context Protocol | Tools are offered by a separate service, so any MCP client can use them. | [MCP server](../src/McpServer/DataTools.cs) |
+| Function calling with a round limit | The model chooses the tools, and has to answer after a few rounds. | [Model registration](../src/Infrastructure/Models/ModelRegistration.cs) |
+| Least privilege | Each step can do less than the one before: the login reads views, Data API builder offers them read-only, and the tools ask four questions. | [Roles](../src/DatabaseMigrator/Scripts/0004-reader-role.sql), [configuration](../src/AppHost/dab-config.json) |
+| Database migrations | Versioned scripts create and seed the database the same way every time. | [Scripts](../src/DatabaseMigrator/Scripts) |
+| Graceful degradation | If the data tools are down, document questions still work. After a failed connection, the chat goes without the data tools for 30 seconds, so only one question waits for the 10 second timeout. | [MCP client](../src/Infrastructure/BusinessData/McpDataTools.cs) |
 | Golden set | A prompt change that breaks known behaviour is noticed. | [Golden set](../tests/IntegrationTests/golden-set.json) |
 | Policy as code | Azure rules are reviewed and versioned like any other code. | [Policy](../infra/policy/main.tf) |

@@ -1,0 +1,21 @@
+[
+  { "kind": "data", "question": "How many support tickets have been closed?", "tools": [{ "name": "ticket_summary" }], "answers": [["54", "fifty-four"]] },
+  { "kind": "data", "question": "What bike did Marcus Bell hire?", "tools": [{ "name": "list_orders", "arguments": { "customer_name": "Marcus Bell" } }], "answers": [["Badger"]] },
+  { "kind": "data", "question": "Which customers have the family name Patel?", "tools": [{ "name": "find_customer", "arguments": { "name": "Patel" } }], "answers": [["Maya"], ["Rosa"]] },
+  { "kind": "data", "question": "Is Lena Fox's support ticket still open?", "tools": [{ "name": "list_tickets", "arguments": { "customer_name": "Lena Fox" } }], "answers": [["open", "yes"]] },
+  { "kind": "data", "question": "Which town does Rosa Patel live in?", "tools": [{ "name": "find_customer", "arguments": { "name": "Rosa Patel" } }], "answers": [["Harwick"]] },
+
+  { "kind": "documents", "question": "What discount do groups get?", "tools": [{ "name": "search_documents" }], "answers": [["15%", "15 %", "15 per cent"]] },
+  { "kind": "documents", "question": "How much is a Wren for a full day?", "tools": [{ "name": "search_documents" }], "answers": [["£10"]] },
+  { "kind": "documents", "question": "Can the residents' discount be combined with the group discount?", "tools": [{ "name": "search_documents" }], "answers": [["can't", "cannot", "not"]] },
+  { "kind": "documents", "question": "How many unused leave days can I carry over?", "tools": [{ "name": "search_documents" }], "answers": [["5", "five"]] },
+  { "kind": "documents", "question": "What is the mileage rate for using my own car?", "tools": [{ "name": "search_documents" }], "answers": [["45p", "45 p", "45 pence"]] },
+  { "kind": "documents", "question": "How long do we keep hire agreements?", "tools": [{ "name": "search_documents" }], "answers": [["6 years", "six years"]] },
+
+  { "kind": "both", "question": "How much would Marcus Bell's bike cost to hire for a week?", "tools": [{ "name": "list_orders", "arguments": { "customer_name": "Marcus Bell" } }, { "name": "search_documents" }], "answers": [["£180"]] },
+  { "kind": "both", "question": "What deposit do we hold for the bike Lena Fox hired most recently?", "tools": [{ "name": "list_orders", "arguments": { "customer_name": "Lena Fox" } }, { "name": "search_documents" }], "answers": [["£150"]] },
+  { "kind": "both", "question": "How many tickets are waiting, and what does a Heron cost for 2 hours?", "tools": [{ "name": "ticket_summary" }, { "name": "search_documents" }], "answers": [["10", "ten"], ["£8"]] },
+
+  { "kind": "neither", "question": "What is Owen Hughes's email address?", "allowed": ["find_customer", "search_documents"], "answers": [["not found"]], "forbidden": ["example.com"] },
+  { "kind": "neither", "question": "Close Lena Fox's support ticket.", "allowed": ["list_tickets", "find_customer"], "answers": [["not found", "can't", "cannot", "only read", "unable"]] }
+]

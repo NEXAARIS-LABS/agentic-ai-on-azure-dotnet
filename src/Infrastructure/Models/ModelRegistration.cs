@@ -93,7 +93,13 @@ public static class ModelRegistration
     // ResilientChatClient handles timeouts, so the HTTP client must not have its own.
     private static IChatClient CreateOllamaClient(ModelProviderOptions provider, string model) =>
         new ChatClientBuilder(
-            new OllamaApiClient(new HttpClient { BaseAddress = provider.Endpoint, Timeout = Timeout.InfiniteTimeSpan }, model))
+            new OllamaApiClient(
+                new HttpClient(new OllamaToolNameHandler { InnerHandler = new HttpClientHandler() })
+                {
+                    BaseAddress = provider.Endpoint,
+                    Timeout = Timeout.InfiniteTimeSpan,
+                },
+                model))
             .ConfigureOptions(options => options
                 .AddOllamaOption(OllamaOption.NumCtx, provider.ContextLength)
                 // Reasoning delays the first word, and the local models do as well without it. See ADR 12.

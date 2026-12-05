@@ -59,3 +59,16 @@ module "document_intelligence" {
   sku                   = var.document_intelligence_sku
   public_network_access = var.public_network_access
 }
+
+module "sql" {
+  source = "./modules/sql"
+
+  server_name           = module.naming.sql_server
+  database_name         = module.naming.sql_database
+  resource_group_name   = azurerm_resource_group.main.name
+  location              = azurerm_resource_group.main.location
+  tags                  = module.tags.tags
+  administrator         = var.sql_administrator
+  use_free_offer        = var.sql_use_free_offer
+  public_network_access = var.public_network_access
+}

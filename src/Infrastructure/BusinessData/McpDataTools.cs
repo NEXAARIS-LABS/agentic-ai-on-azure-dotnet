@@ -9,17 +9,28 @@ namespace AgenticAi.Infrastructure.BusinessData;
 
 /// <summary>Gets the data tools from the MCP server, found by service discovery as "mcp".</summary>
 internal sealed partial class McpDataTools(
-    IHttpClientFactory httpClients, ILoggerFactory loggerFactory, ILogger<McpDataTools> logger) : IDataTools, IAsyncDisposable
+    IHttpClientFactory httpClients, ILoggerFactory loggerFactory, ILogger<McpDataTools> logger, TimeProvider time)
+    : IDataTools, IAsyncDisposable
 {
     public const string HttpClientName = "mcp";
 
     private static readonly TimeSpan ConnectTimeout = TimeSpan.FromSeconds(10);
 
+    // A proxy in front of a stopped server can hold the connection until the timeout, so after a failure the chat
+    // goes without the data tools for a while rather than make every question wait.
+    private static readonly TimeSpan RetryAfter = TimeSpan.FromSeconds(30);
+
     private readonly SemaphoreSlim _lock = new(1, 1);
     private McpClient? _client;
+    private long _unavailableUntilTicks;
 
     public async Task<IReadOnlyList<AIFunction>?> GetToolsAsync(CancellationToken cancellationToken)
     {
+        if (time.GetUtcNow().UtcTicks < Volatile.Read(ref _unavailableUntilTicks))
+        {
+            return null;
+        }
+
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         timeout.CancelAfter(ConnectTimeout);
         try
@@ -32,6 +43,7 @@ internal sealed partial class McpDataTools(
         {
             // Documents still work without the data tools, so this isn't an error for the person asking.
             LogUnavailable(exception);
+            Volatile.Write(ref _unavailableUntilTicks, (time.GetUtcNow() + RetryAfter).UtcTicks);
             await DisconnectAsync();
             return null;
         }

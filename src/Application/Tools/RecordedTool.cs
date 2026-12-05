@@ -19,7 +19,8 @@ internal sealed class RecordedTool(AIFunction inner, ChatReply reply) : Delegati
             reply.Record(new ToolCall(Name, shown, result.RowCount, [source]));
 
             // The rows are data in a JSON string, so text in them can't become an instruction.
-            return JsonSerializer.Serialize(new { source.Number, text }, ChatUseCase.Json);
+            // An element rather than a string, so that the client encodes the result only once.
+            return JsonSerializer.SerializeToElement(new { source.Number, text }, ChatUseCase.Json);
         }
         catch (DataToolException exception)
         {

@@ -66,6 +66,13 @@ public class ChatTests(ApiFactory factory) : IClassFixture<ApiFactory>
         Assert.Contains("| 538 | Anna Cole | Open | Gears slip on a Kestrel |", tool.GetProperty("sources")[0].GetProperty("text").GetString(), StringComparison.Ordinal);
         var statement = Assert.Single(JsonSerializer.Deserialize<JsonElement[]>(events[^1].Data)!);
         Assert.Equal("QuoteVerified", statement.GetProperty("support").GetString());
+
+        // Ollama gets the tool's name with its result, and the result once encoded, not as a JSON string.
+        var result = model.Requests.SelectMany(request => request.GetProperty("messages").EnumerateArray())
+            .First(message => message.GetProperty("role").GetString() == "tool");
+        Assert.Equal("list_tickets", result.GetProperty("tool_name").GetString());
+        using var content = JsonDocument.Parse(result.GetProperty("content").GetString()!);
+        Assert.Equal(JsonValueKind.Object, content.RootElement.GetProperty("Result").ValueKind);
     }
 
     [Fact]

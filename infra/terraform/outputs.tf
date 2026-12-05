@@ -9,6 +9,8 @@ output "settings" {
     blobs                 = module.storage.blob_endpoint
     search                = module.search.endpoint
     document_intelligence = module.document_intelligence.endpoint
+    sql_server            = module.sql.server_host
+    sql_database          = module.sql.database_name
   }
 }
 

@@ -8,7 +8,7 @@ A working .NET reference implementation of an agentic AI system on Azure, built 
 
 ## Run it locally
 
-You need the [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0) and [Docker](https://docs.docker.com/get-started/get-docker/), which runs the model.
+You need the [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0) and [Docker](https://docs.docker.com/get-started/get-docker/), which runs the model and the database.
 
 ```shell
 git clone https://github.com/NEXAARIS-LABS/agentic-ai-on-azure-dotnet.git
@@ -16,11 +16,23 @@ cd agentic-ai-on-azure-dotnet
 dotnet run --project src/AppHost
 ```
 
-The console prints a link to the Aspire dashboard. Open the `web` resource from there and ask about the fictional company in the [sample documents](samples/documents), Ostlemere Cycle Hire. For example: "How much does it cost to hire a Kestrel for a week?" Select a number in the answer to see the passage it came from. The dashboard also shows the trace of each reply and the tokens it used.
+The console prints a link to the Aspire dashboard. Open the `web` resource from there and ask about the fictional company in the [sample documents](samples/documents), Ostlemere Cycle Hire. The chat answers from its documents and from its customer, hire and support ticket data:
 
-The documents are indexed when the app starts. To index them again after a change, restart the `indexer` resource from the dashboard. The chat only answers from the documents, so it doesn't work as a general assistant.
+- "How much does it cost to hire a Kestrel for a week?" searches the documents.
+- "Which bikes has Maya Patel hired?" asks the data.
+- "Did Maya Patel pay the list price for her Kestrel week hire?" needs both.
 
-The first run downloads Ollama, a small language model and an embedding model, several gigabytes in total, so it takes a few minutes. No GPU is needed, but answers are faster and better with one.
+Each answer shows the tools the model called, with their arguments and the number of rows or passages, and a button to see the rows. Select a number in the answer to see where it came from. The dashboard also shows the trace of each reply and the tokens it used.
+
+The documents are indexed and the database is created and seeded when the app starts. To index the documents again after a change, restart the `indexer` resource from the dashboard. The chat only answers from the documents and the data, so it doesn't work as a general assistant.
+
+The first run downloads Ollama, a small language model, an embedding model, SQL Server and Data API builder, several gigabytes in total, so it takes a few minutes. No GPU is needed, but answers are faster and better with one.
+
+**Before you try it:**
+
+- There is no sign-in until stage 5. The services listen only on your computer, and the data is synthetic.
+- Instructions hidden in documents or data are sent to the model as data, which lowers the risk of prompt injection but doesn't remove it. Full defences, such as Prompt Shields, arrive in stage 5.
+- SQL Server runs as the free Developer edition, and starting it accepts the licence on [its image page](https://mcr.microsoft.com/product/mssql/server/about). It needs about 2 GB of memory. It hasn't been tested on ARM computers.
 
 **Cost:** it runs on your own machine at no cost. Nothing is created in Azure.
 
@@ -63,7 +75,7 @@ This follows Microsoft's documentation but has not been tested against a live de
 - [x] **0 Foundations:** solution structure, architecture tests, Terraform and policy scaffold, CI
 - [x] **1 Models:** streaming chat with Ollama locally or Microsoft Foundry in Azure, and tested prompts
 - [x] **2 Grounding:** answers from your documents, with citations. [Evaluation results](docs/evaluation.md)
-- [ ] **3 Tools:** Azure SQL through Data API builder and an MCP server
+- [x] **3 Tools:** SQL through Data API builder and an MCP server, with the model choosing between documents and data. [Evaluation results](docs/evaluation.md)
 - [ ] **4 Agents:** orchestrator, retriever, data and verifier agents, with memory and checkpoints
 - [ ] **5 Trust:** Entra ID, managed identity, Key Vault, Content Safety and evaluations
 - [ ] **6 Production:** deployment with Terraform, API Management and OpenTelemetry
@@ -75,9 +87,9 @@ The diagram shows Azure DevOps and azd. This repo uses GitHub Actions and Terraf
 | Folder | Contents |
 |---|---|
 | `src` | The application, in Clean Architecture layers, and the Aspire host that runs it |
-| `prompts` | The prompts, one file each. See [prompt engineering](docs/prompt-engineering.md). |
+| `prompts` | The prompts and tool descriptions, one file each. See [prompt engineering](docs/prompt-engineering.md). |
 | `samples` | The documents the chat answers from |
-| `tests` | Unit, architecture and integration tests, and the evaluation |
+| `tests` | Unit, architecture, integration and data tests, and the evaluation |
 | `infra` | Terraform and Azure Policy. CI validates both, and nothing has been deployed. |
 | `docs` | [Claims](docs/claims.md), [patterns](docs/patterns.md), [decisions](docs/adr) and [Cloud Adoption Framework alignment](docs/caf-alignment.md) |
 

@@ -116,7 +116,7 @@ public sealed class ChatUseCase(
             });
     }
 
-    private async Task<string> SearchAsync(string query, ChatReply reply, CancellationToken cancellationToken)
+    private async Task<JsonElement> SearchAsync(string query, ChatReply reply, CancellationToken cancellationToken)
     {
         using var step = KnowledgeTelemetry.Start("retrieve");
         var found = await search.SearchAsync(query, cancellationToken);
@@ -126,7 +126,7 @@ public sealed class ChatUseCase(
         var sources = kept.Select(chunk => reply.AddSource(chunk.Source, chunk.Section, chunk.Page, chunk.Text)).ToList();
         reply.Record(new ToolCall(SearchTool, new Dictionary<string, object?> { ["query"] = query }, sources.Count, sources));
 
-        return JsonSerializer.Serialize(
+        return JsonSerializer.SerializeToElement(
             new { documents = sources.Select(source => new { source.Number, source.Section, source.Text }) }, Json);
     }
 }

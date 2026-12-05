@@ -1,6 +1,7 @@
-# Each app signs in as its own managed identity, with only the roles it needs.
+# Each app signs in as its own managed identity, with only the roles it needs. Data API builder's identity gets no
+# Azure role: infra/sql/managed-identity-user.sql makes it a database user that can only read the views.
 resource "azurerm_user_assigned_identity" "app" {
-  for_each = toset(["api", "indexer"])
+  for_each = toset(["api", "indexer", "dab"])
 
   name                = "${module.naming.managed_identity}-${each.key}"
   resource_group_name = azurerm_resource_group.main.name

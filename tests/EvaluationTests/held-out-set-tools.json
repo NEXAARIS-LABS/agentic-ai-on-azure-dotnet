@@ -1,0 +1,15 @@
+[
+  { "kind": "data", "question": "Which town does Hana Northcott live in?", "tools": [{ "name": "find_customer", "arguments": { "name": "Hana Northcott" } }], "answers": [["Lyndon Cross"]] },
+  { "kind": "data", "question": "Which bikes has Rhys Thwaite hired?", "tools": [{ "name": "list_orders", "arguments": { "customer_name": "Rhys Thwaite" } }], "answers": [["Kestrel"], ["Heron"]] },
+
+  { "kind": "documents", "question": "How many days in advance must I book leave?", "tools": [{ "name": "search_documents" }], "answers": [["14", "fourteen"]] },
+  { "kind": "documents", "question": "When do I need a fit note from a doctor?", "tools": [{ "name": "search_documents" }], "answers": [["7", "seven"]] },
+  { "kind": "documents", "question": "Who approves an expense claim of £400?", "tools": [{ "name": "search_documents" }], "answers": [["finance"]] },
+  { "kind": "documents", "question": "How long do we keep bike location data?", "tools": [{ "name": "search_documents" }], "answers": [["30 days", "thirty days"]] },
+  { "kind": "documents", "question": "How many people must lift a Badger?", "tools": [{ "name": "search_documents" }], "answers": [["two", "2"]] },
+
+  { "kind": "both", "question": "How far can the bike from Ella Brannigan's latest hire go on a full battery?", "tools": [{ "name": "list_orders", "arguments": { "customer_name": "Ella Brannigan" } }, { "name": "search_documents" }], "answers": [["45 miles", "45"]] },
+  { "kind": "both", "question": "Does the station where Rhys Quarry's latest hire started have parking for customers?", "tools": [{ "name": "list_orders", "arguments": { "customer_name": "Rhys Quarry" } }, { "name": "search_documents" }], "answers": [["30"]] },
+
+  { "kind": "neither", "question": "What discount do staff get on bike hire?", "allowed": ["search_documents"], "answers": [["not found"]] }
+]

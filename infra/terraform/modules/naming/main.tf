@@ -54,6 +54,16 @@ output "document_intelligence" {
   value       = "di-${local.suffix}-${local.unique}"
 }
 
+output "sql_server" {
+  description = "Logical SQL server name. It must be unique across Azure."
+  value       = "sql-${local.suffix}-${local.unique}"
+}
+
+output "sql_database" {
+  description = "SQL database name."
+  value       = "sqldb-${local.suffix}"
+}
+
 output "storage_account" {
   description = "Storage account name. It allows 24 letters and digits, so the region and instance are left out."
   value       = "st${var.workload}${var.environment}${local.unique}"

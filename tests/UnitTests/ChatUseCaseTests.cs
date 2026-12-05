@@ -68,10 +68,10 @@ public class ChatUseCaseTests
 
         // Only the system message holds instructions. A passage can't break out of its JSON string.
         Assert.DoesNotContain("Heron", client.Messages[0].Text, StringComparison.Ordinal);
-        using var sent = JsonDocument.Parse(ToolResult(client));
+        var sent = SentObject(client);
         Assert.Equal(
             Passages.Select(passage => passage.Text),
-            sent.RootElement.GetProperty("documents").EnumerateArray().Select(item => item.GetProperty("text").GetString()));
+            sent.GetProperty("documents").EnumerateArray().Select(item => item.GetProperty("text").GetString()));
     }
 
     [Fact]
@@ -109,8 +109,8 @@ public class ChatUseCaseTests
 
         await ReplyAsync(client, new ModelOptions { Name = "test-model" });
 
-        using var sent = JsonDocument.Parse(ToolResult(client));
-        Assert.Contains(Injection, sent.RootElement.GetProperty("text").GetString(), StringComparison.Ordinal);
+        var sent = SentObject(client);
+        Assert.Contains(Injection, sent.GetProperty("text").GetString(), StringComparison.Ordinal);
         Assert.DoesNotContain(Injection, client.Messages[0].Text, StringComparison.Ordinal);
     }
 
@@ -181,6 +181,16 @@ public class ChatUseCaseTests
 
         var reply = await chat.ReplyAsync(conversation, Cancellation);
         return await reply.Parts.ToListAsync(Cancellation);
+    }
+
+    // An object, not a JSON string: some clients wrap the result in JSON of their own, and a string would be
+    // encoded twice, which made gemma4:26b return an empty reply to most data questions.
+    private static JsonElement SentObject(FakeChatClient client)
+    {
+        var sent = Assert.IsType<JsonElement>(
+            client.Messages.SelectMany(message => message.Contents).OfType<FunctionResultContent>().Single().Result);
+        Assert.Equal(JsonValueKind.Object, sent.ValueKind);
+        return sent;
     }
 
     private static string ToolResult(FakeChatClient client) =>
