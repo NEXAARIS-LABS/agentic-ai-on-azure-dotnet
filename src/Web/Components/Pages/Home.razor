@@ -9,16 +9,16 @@
 
 <main>
     <h1>Agentic AI on Azure</h1>
-    <p>Ask about Ostlemere Cycle Hire, a fictional company. Answers come only from its sample documents.</p>
+    <p>Ask about Ostlemere Cycle Hire, a fictional company. Answers come only from its sample documents and its customer, hire and ticket data.</p>
 
-    <div class="messages" aria-live="polite" aria-busy="@IsReplying">
+    <div class="messages" aria-live="polite" aria-busy="@(IsReplying ? "true" : "false")">
         @foreach (var message in _messages)
         {
-            <p class="@message.Speaker"><strong>@(message.Speaker == "user" ? "You" : "Assistant")</strong><ToolCalls Calls="message.Tools" IsDataUnavailable="message.IsDataUnavailable" /><Reply Text="@message.Text" Sources="message.Sources" Statements="message.Statements" /></p>
+            <div class="message @message.Speaker"><strong>@(message.Speaker == "user" ? "You" : "Assistant")</strong><ToolCalls Calls="message.Tools" IsDataUnavailable="message.IsDataUnavailable" /><Reply Text="@message.Text" Sources="message.Sources" Statements="message.Statements" /></div>
         }
         @if (IsReplying)
         {
-            <p class="assistant"><strong>Assistant</strong><ToolCalls Calls="_tools" IsDataUnavailable="_isDataUnavailable" /><Reply Text="@(_reply.Length == 0 ? "Looking for the answer…" : _reply)" Sources="_sources" Statements="[]" /></p>
+            <div class="message assistant"><strong>Assistant</strong><ToolCalls Calls="_tools" IsDataUnavailable="_isDataUnavailable" /><Reply Text="@(_reply.Length == 0 ? "Looking for the answer…" : _reply)" Sources="_sources" Statements="[]" /></div>
             @if (_isChecking)
             {
                 <p class="status">Checking sources…</p>

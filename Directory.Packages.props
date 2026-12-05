@@ -66,6 +66,8 @@
     <PackageVersion Include="Aspire.Hosting.Testing" Version="17.0.1" />
     <!-- Version 11 needs .NET 11, so this stays on the latest 10.0 release. -->
     <PackageVersion Include="Microsoft.AspNetCore.Mvc.Testing" Version="10.0.15" />
+    <!-- Writes a memory dump of a test run that hangs, so that CI fails fast and shows where. -->
+    <PackageVersion Include="Microsoft.Testing.Extensions.HangDump" Version="2.5.3" />
     <PackageVersion Include="xunit.v3" Version="4.0.3" />
   </ItemGroup>
 

@@ -13,7 +13,7 @@ main {
   padding: 1.5rem;
 }
 
-.messages p {
+.message {
   margin: 0 0 1rem;
   padding: 0.75rem 1rem;
   background: #fff;
@@ -131,6 +131,24 @@ button {
 .rows {
   display: block;
   margin: 0.25rem 0 0.5rem;
+}
+
+.rows-table {
+  margin: 0.5rem 0;
+  border-collapse: collapse;
+  font-size: 0.85rem;
+  white-space: normal;
+}
+
+.rows-table th,
+.rows-table td {
+  padding: 0.2rem 0.5rem;
+  border: 1px solid #d8dfe8;
+  text-align: left;
+}
+
+.rows-table th {
+  background: #eef2f7;
 }
 
 .notice {

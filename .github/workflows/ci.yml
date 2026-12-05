@@ -16,6 +16,8 @@ jobs:
   build:
     name: Build and test
     runs-on: ubuntu-latest
+    # A full run takes about 3 minutes. Without a limit, a hang would hold the runner for 6 hours.
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -25,7 +27,14 @@ jobs:
           global-json-file: global.json
       - run: dotnet build AgenticAi.slnx --configuration Release
       - run: dotnet format AgenticAi.slnx --verify-no-changes --no-restore
-      - run: dotnet test --solution AgenticAi.slnx --configuration Release --no-build
+      # A test project that is still running after 15 minutes fails, and its log names the tests still running.
+      # No memory dump is written, because a dump would hold whatever was in memory.
+      - run: >-
+          dotnet test --solution AgenticAi.slnx --configuration Release --no-build
+          --hangdump --hangdump-timeout 15m --hangdump-type None --results-directory TestResults
+      - name: Show the tests that hung
+        if: failure()
+        run: find TestResults -name '*_hang.log' -print -exec cat {} \;
 
   infrastructure:
     name: Infrastructure

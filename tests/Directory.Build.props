@@ -4,10 +4,13 @@
 
   <PropertyGroup>
     <OutputType>Exe</OutputType>
+    <!-- The testing platform runs the tests, so that a hang fails the run and names the tests still running. -->
+    <UseMicrosoftTestingPlatformRunner>true</UseMicrosoftTestingPlatformRunner>
   </PropertyGroup>
 
   <ItemGroup>
     <PackageReference Include="xunit.v3" />
+    <PackageReference Include="Microsoft.Testing.Extensions.HangDump" />
     <Using Include="Xunit" />
   </ItemGroup>
 
