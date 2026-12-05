@@ -113,6 +113,12 @@ public class AgentTests(ApiFactory factory) : IClassFixture<ApiFactory>
 
                 if (item.EventType == "step" && item.Data.Contains("\"agent\":\"data\"", StringComparison.Ordinal))
                 {
+                    // The event comes before the data agent's call, so wait until the model is holding that call.
+                    while (!model.Requests.Any(request => request.Agent == "data"))
+                    {
+                        await Task.Delay(10, Cancellation);
+                    }
+
                     await stop.CancelAsync();
                     break;
                 }
@@ -120,7 +126,17 @@ public class AgentTests(ApiFactory factory) : IClassFixture<ApiFactory>
         }
 
         model.BlockData = false;
-        var resumed = await ReadEventsAsync(await ResumeAsync(client, runId!));
+
+        // The stopped run takes a moment to finish stopping. Until then, resuming it is a conflict.
+        var resuming = await ResumeAsync(client, runId!);
+        for (var attempt = 0; resuming.StatusCode is System.Net.HttpStatusCode.Conflict && attempt < 50; attempt++)
+        {
+            resuming.Dispose();
+            await Task.Delay(100, Cancellation);
+            resuming = await ResumeAsync(client, runId!);
+        }
+
+        var resumed = await ReadEventsAsync(resuming);
 
         var agents = resumed.Where(item => item.EventType == "step")
             .Select(item => JsonSerializer.Deserialize<JsonElement>(item.Data).GetProperty("agent").GetString())

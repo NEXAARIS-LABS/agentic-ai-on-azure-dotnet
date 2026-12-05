@@ -76,10 +76,18 @@ internal static partial class ChatEndpoint
         IRunStore runs,
         CancellationToken cancellationToken)
     {
-        var reply = SessionId().IsMatch(runId) ? await agents.ResumeAsync(runId, cancellationToken) : null;
-        return reply is null
-            ? TypedResults.Problem("There is no run to resume with that id.", statusCode: StatusCodes.Status404NotFound)
-            : TypedResults.ServerSentEvents(ToEvents(citations, memory, runs, reply, null, null, cancellationToken));
+        if (!SessionId().IsMatch(runId))
+        {
+            return TypedResults.Problem("There is no run to resume with that id.", statusCode: StatusCodes.Status404NotFound);
+        }
+
+        var outcome = await agents.ResumeAsync(runId, cancellationToken);
+        return outcome.Status switch
+        {
+            ResumeStatus.Resumed => TypedResults.ServerSentEvents(ToEvents(citations, memory, runs, outcome.Reply!, null, null, cancellationToken)),
+            ResumeStatus.Running => TypedResults.Problem("The run is still going, so it can't be resumed yet.", statusCode: StatusCodes.Status409Conflict),
+            _ => TypedResults.Problem("There is no run to resume with that id.", statusCode: StatusCodes.Status404NotFound),
+        };
     }
 
     private static async IAsyncEnumerable<SseItem<string>> ToEvents(
@@ -134,17 +142,20 @@ internal static partial class ChatEndpoint
 
         yield return new SseItem<string>("", "checking");
         var statements = await citations.CheckAsync(reply, answer.ToString(), cancellationToken);
-        yield return Event("citations", statements);
 
+        // Saved before the last event, which the page takes as the end of the reply. Not cancelled with the request,
+        // so a page that closes as the reply ends doesn't lose the turn or leave a completed run resumable.
         if ((sessionId ?? reply.SessionId) is { } session && (question ?? reply.Question) is { } asked && answer.Length > 0)
         {
-            await memory.AppendAsync(session, asked, answer.ToString(), cancellationToken);
+            await memory.AppendAsync(session, asked, answer.ToString(), CancellationToken.None);
         }
 
         if (reply.RunId is { } runId && reply.IsComplete)
         {
-            await runs.DeleteRunAsync(runId, cancellationToken);
+            await runs.DeleteRunAsync(runId, CancellationToken.None);
         }
+
+        yield return Event("citations", statements);
     }
 
     private static SseItem<string> Event<T>(string type, T data) => new(JsonSerializer.Serialize(data, Json), type);

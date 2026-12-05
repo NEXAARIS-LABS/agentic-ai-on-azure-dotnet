@@ -45,9 +45,32 @@ internal sealed class ChatApi(HttpClient http)
     public IAsyncEnumerable<SseItem<string>> StreamReplyAsync(string? sessionId, string message, CancellationToken cancellationToken) =>
         StreamAsync(new HttpRequestMessage(HttpMethod.Post, "/chat") { Content = JsonContent.Create(new { message, sessionId }) }, cancellationToken);
 
-    /// <summary>Continues a multi-agent run that stopped. The events are as for a new reply, without "session".</summary>
-    public IAsyncEnumerable<SseItem<string>> ResumeAsync(string runId, CancellationToken cancellationToken) =>
-        StreamAsync(new HttpRequestMessage(HttpMethod.Post, $"/chat/runs/{Uri.EscapeDataString(runId)}/resume"), cancellationToken);
+    /// <summary>
+    /// Continues a multi-agent run that stopped. The events are as for a new reply, without "session". A run that has
+    /// just been stopped takes a moment to finish stopping, so a conflict is tried again for a few seconds.
+    /// </summary>
+    public async IAsyncEnumerable<SseItem<string>> ResumeAsync(string runId, [EnumeratorCancellation] CancellationToken cancellationToken)
+    {
+        for (var attempt = 1; ; attempt++)
+        {
+            using var request = new HttpRequestMessage(HttpMethod.Post, $"/chat/runs/{Uri.EscapeDataString(runId)}/resume");
+            using var response = await http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cancellationToken);
+            if (response.StatusCode is System.Net.HttpStatusCode.Conflict && attempt < 10)
+            {
+                await Task.Delay(TimeSpan.FromSeconds(1), cancellationToken);
+                continue;
+            }
+
+            response.EnsureSuccessStatusCode();
+            await using var stream = await response.Content.ReadAsStreamAsync(cancellationToken);
+            await foreach (var item in SseParser.Create(stream).EnumerateAsync(cancellationToken))
+            {
+                yield return item;
+            }
+
+            yield break;
+        }
+    }
 
     private async IAsyncEnumerable<SseItem<string>> StreamAsync(
         HttpRequestMessage request, [EnumeratorCancellation] CancellationToken cancellationToken)

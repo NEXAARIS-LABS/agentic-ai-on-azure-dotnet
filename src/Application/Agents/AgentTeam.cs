@@ -191,21 +191,27 @@ internal sealed class AgentTeam
         ];
     }
 
-    // A statement the verifier leaves out counts as supported, so the verifier can't flag an answer by saying nothing.
+    // Every statement needs exactly one verdict the app knows. Anything else is an invalid response, which the callers
+    // show as not checked, so a statement can't pass by being left out or judged twice.
     internal static IReadOnlyList<Verdict> ParseVerdicts(string json, IReadOnlyList<string> statements)
     {
         using var document = JsonDocument.Parse(json);
         var given = new Dictionary<int, VerdictKind>();
         foreach (var item in document.RootElement.GetProperty("verdicts").EnumerateArray())
         {
-            if (item.TryGetProperty("statement", out var number) && number.TryGetInt32(out var index)
-                && item.TryGetProperty("verdict", out var verdict) && Kind(verdict.GetString()) is { } kind)
+            var valid = item.TryGetProperty("statement", out var number) && number.TryGetInt32(out var index)
+                && index >= 1 && index <= statements.Count
+                && item.TryGetProperty("verdict", out var verdict) && Kind(verdict.GetString()) is not null
+                && given.TryAdd(index, Kind(verdict.GetString())!.Value);
+            if (!valid)
             {
-                given.TryAdd(index, kind);
+                throw new InvalidDataException("The verifier gave a verdict that isn't one per statement.");
             }
         }
 
-        return [.. statements.Select((text, index) => new Verdict(index + 1, text, given.GetValueOrDefault(index + 1, VerdictKind.Supported)))];
+        return given.Count == statements.Count
+            ? [.. statements.Select((text, index) => new Verdict(index + 1, text, given[index + 1]))]
+            : throw new InvalidDataException("The verifier left a statement without a verdict.");
     }
 
     private OpenTelemetryAgent CreateAgent(string name, ChatOptions options, bool withTools) =>

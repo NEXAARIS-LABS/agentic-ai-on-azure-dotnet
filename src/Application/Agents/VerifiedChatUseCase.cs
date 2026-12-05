@@ -60,7 +60,7 @@ public sealed partial class VerifiedChatUseCase(
         var usage = new RunUsage(singleUsage);
         var earlier = conversation.Messages.Take(conversation.Messages.Count - 1).ToList();
         var history = earlier.Count == 0 ? earlier : [.. TokenBudget.Trim(earlier, model.Value.MaxHistoryTokens, message => message.Text)];
-        var state = RunState.Start("", "", conversation.Messages[^1].Text, history, reply.IsDataAvailable) with
+        var state = RunState.Start("", "", conversation.Messages[^1].Text, history, reply.IsDataAvailable, DateTimeOffset.MaxValue) with
         {
             Sources = reply.Sources,
             Answer = text.ToString(),

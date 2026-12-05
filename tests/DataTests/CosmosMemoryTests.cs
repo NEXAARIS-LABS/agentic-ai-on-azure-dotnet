@@ -142,8 +142,8 @@ public class CosmosMemoryTests(CosmosApp cosmos)
         await Assert.ThrowsAnyAsync<OperationCanceledException>(async () => await first.Parts.ToListAsync(stop.Token));
         Assert.NotEmpty(await store.RetrieveIndexAsync(first.RunId!));
 
-        var resumed = await chat.ResumeAsync(first.RunId!, Cancellation);
-        var parts = await resumed!.Parts.ToListAsync(Cancellation);
+        var resumed = (await chat.ResumeAsync(first.RunId!, Cancellation)).Reply!;
+        var parts = await resumed.Parts.ToListAsync(Cancellation);
 
         Assert.True(resumed.IsComplete);
         Assert.Equal(1, search.Calls);

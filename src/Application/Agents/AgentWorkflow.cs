@@ -21,12 +21,12 @@ internal sealed class ReplyPartEvent(ReplyPart part) : WorkflowEvent(part)
 /// </remarks>
 internal static partial class AgentWorkflow
 {
-    public static Workflow Build(AgentTeam team, ILogger logger, DateTimeOffset deadline, TimeProvider time)
+    public static Workflow Build(AgentTeam team, ILogger logger, TimeProvider time)
     {
         var plan = new PlanExecutor(team, logger);
-        var step = new StepExecutor(team, logger, deadline, time);
+        var step = new StepExecutor(team, logger, time);
         var answer = new AnswerExecutor(team);
-        var verify = new VerifyExecutor(team, logger, deadline, time);
+        var verify = new VerifyExecutor(team, logger, time);
 
         return new WorkflowBuilder(plan)
             .WithName("answer a question")
@@ -80,7 +80,7 @@ internal static partial class AgentWorkflow
         }
     }
 
-    private sealed class StepExecutor(AgentTeam team, ILogger logger, DateTimeOffset deadline, TimeProvider time)
+    private sealed class StepExecutor(AgentTeam team, ILogger logger, TimeProvider time)
         : Executor<RunState, RunState>("step")
     {
         public override async ValueTask<RunState> HandleAsync(RunState state, IWorkflowContext context, CancellationToken cancellationToken = default)
@@ -91,7 +91,7 @@ internal static partial class AgentWorkflow
 
             // A limit stops every step that is left. The answer is still written from what was found.
             var limit = team.Usage.TotalTokens >= team.Limits.MaxTokensPerQuestion ? "tokens"
-                : time.GetUtcNow() >= deadline ? "time"
+                : time.GetUtcNow() >= state.Deadline ? "time"
                 : null;
             if (limit is not null)
             {
@@ -115,7 +115,7 @@ internal static partial class AgentWorkflow
             var outcome = StepOutcome.Done;
             using (var stepTimeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken))
             {
-                var left = deadline - time.GetUtcNow();
+                var left = state.Deadline - time.GetUtcNow();
                 stepTimeout.CancelAfter(left < team.Limits.StepTimeout ? left : team.Limits.StepTimeout);
                 try
                 {
@@ -185,6 +185,7 @@ internal static partial class AgentWorkflow
             }
 
             await EmitAsync(team, context, new StepPart(new(AgentTeam.Orchestrator, "answer", "started", attempt > 1 ? "second attempt" : null)));
+            team.Reply.AnswerShown = true;
             var answer = new StringBuilder();
             await foreach (var text in team.AnswerAsync(state, cancellationToken))
             {
@@ -197,7 +198,7 @@ internal static partial class AgentWorkflow
         }
     }
 
-    private sealed class VerifyExecutor(AgentTeam team, ILogger logger, DateTimeOffset deadline, TimeProvider time)
+    private sealed class VerifyExecutor(AgentTeam team, ILogger logger, TimeProvider time)
         : Executor<RunState>("verify")
     {
         // Sends the state back to the answer for a retry, or yields it as the run's output.
@@ -207,6 +208,14 @@ internal static partial class AgentWorkflow
         public override async ValueTask HandleAsync(RunState state, IWorkflowContext context, CancellationToken cancellationToken = default)
         {
             team.Restore(state);
+
+            // A run that stopped during the check resumes here, so the page hasn't seen this answer yet.
+            if (!team.Reply.AnswerShown && state.Answer is { Length: > 0 } saved)
+            {
+                team.Reply.AnswerShown = true;
+                await EmitAsync(team, context, new TextPart(saved));
+            }
+
             var statements = AnswerVerifier.Statements(state.Answer ?? "");
             IReadOnlyList<Verdict> verdicts = [];
             var isChecked = true;
@@ -228,7 +237,7 @@ internal static partial class AgentWorkflow
             var rejected = verdicts.Where(verdict => verdict.Kind is not VerdictKind.Supported).ToList();
             var canRetry = state.Attempts < 2
                 && team.Usage.TotalTokens < team.Limits.MaxTokensPerQuestion
-                && time.GetUtcNow() < deadline;
+                && time.GetUtcNow() < state.Deadline;
             if (rejected.Count > 0 && canRetry)
             {
                 // One retry, with the reasons. If the second answer fails too, it is shown flagged.

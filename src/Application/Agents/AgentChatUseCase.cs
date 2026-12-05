@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Runtime.CompilerServices;
 using System.Text.Json;
 using System.Text.Json.Serialization;
@@ -37,6 +38,10 @@ public sealed class AgentChatUseCase(
 
     private readonly CheckpointManager _checkpoints = CheckpointManager.CreateJson(runs, CheckpointJson);
 
+    // The runs executing in this API, so that a run isn't resumed while it is still going. Within one instance only:
+    // running several instances needs a lease in Cosmos DB, which stage 6 adds with the deployment.
+    private readonly ConcurrentDictionary<string, byte> _running = new();
+
     /// <summary>Starts a run. Its parts stream as the agents work, and it can be resumed if it stops.</summary>
     public async Task<ChatReply> ReplyAsync(string sessionId, Conversation conversation, CancellationToken cancellationToken = default)
     {
@@ -49,26 +54,44 @@ public sealed class AgentChatUseCase(
 
         var runId = Guid.NewGuid().ToString("N");
         var reply = new ChatReply(isDataAvailable: data is not null) { RunId = runId, SessionId = sessionId, Question = question };
-        var start = RunState.Start(runId, sessionId, question, history, data is not null);
+        var start = RunState.Start(runId, sessionId, question, history, data is not null, time.GetUtcNow() + limits.Value.QuestionTimeout);
+        _running.TryAdd(runId, 0);
         reply.Parts = RunAsync(start, null, data, new RunUsage([]), reply, cancellationToken);
         return reply;
     }
 
-    /// <summary>Resumes a run from its latest checkpoint, without repeating the steps that finished. Null if there is none.</summary>
-    public async Task<ChatReply?> ResumeAsync(string runId, CancellationToken cancellationToken = default)
+    /// <summary>
+    /// Resumes a run from its latest checkpoint, without repeating the steps that finished. The run keeps its original
+    /// deadline. A run that is still executing can't be resumed.
+    /// </summary>
+    public async Task<ResumeOutcome> ResumeAsync(string runId, CancellationToken cancellationToken = default)
     {
-        var checkpoint = await _checkpoints.GetLatestCheckpointAsync(runId, cancellationToken);
-        if (checkpoint is null)
+        if (!_running.TryAdd(runId, 0))
         {
-            return null;
+            return new(ResumeStatus.Running, null);
         }
 
-        var data = await dataTools.GetToolsAsync(cancellationToken);
-        var reply = new ChatReply(isDataAvailable: data is not null) { RunId = runId };
+        try
+        {
+            var checkpoint = await _checkpoints.GetLatestCheckpointAsync(runId, cancellationToken);
+            if (checkpoint is null)
+            {
+                _running.TryRemove(runId, out _);
+                return new(ResumeStatus.NotFound, null);
+            }
 
-        // The usage so far comes back with the state. Until then, this run starts counting from nothing.
-        reply.Parts = RunAsync(null, checkpoint, data, new RunUsage([]), reply, cancellationToken);
-        return reply;
+            var data = await dataTools.GetToolsAsync(cancellationToken);
+            var reply = new ChatReply(isDataAvailable: data is not null) { RunId = runId };
+
+            // The usage so far comes back with the state. Until then, this run starts counting from nothing.
+            reply.Parts = RunAsync(null, checkpoint, data, new RunUsage([]), reply, cancellationToken);
+            return new(ResumeStatus.Resumed, reply);
+        }
+        catch
+        {
+            _running.TryRemove(runId, out _);
+            throw;
+        }
     }
 
     private async IAsyncEnumerable<ReplyPart> RunAsync(
@@ -79,11 +102,12 @@ public sealed class AgentChatUseCase(
         ChatReply reply,
         [EnumeratorCancellation] CancellationToken cancellationToken)
     {
+        // The lease taken when the run started or resumed is released when the reply ends, however it ends.
+        using var lease = new Lease(_running, reply.RunId!);
         yield return new RunPart(reply.RunId!);
 
         var team = new AgentTeam(client, prompts, toolDescriptions, search, data, model.Value, limits.Value, usage, reply);
-        var deadline = time.GetUtcNow() + limits.Value.QuestionTimeout;
-        var workflow = AgentWorkflow.Build(team, logger, deadline, time);
+        var workflow = AgentWorkflow.Build(team, logger, time);
 
         await using var run = from is null
             ? await InProcessExecution.RunStreamingAsync(workflow, start!, _checkpoints, start!.RunId, cancellationToken)
@@ -125,4 +149,21 @@ public sealed class AgentChatUseCase(
         reply.SessionId = final.SessionId;
         reply.IsComplete = true;
     }
+
+    private sealed class Lease(ConcurrentDictionary<string, byte> running, string runId) : IDisposable
+    {
+        public void Dispose() => running.TryRemove(runId, out _);
+    }
 }
+
+public enum ResumeStatus
+{
+    Resumed,
+    NotFound,
+
+    /// <summary>The run is still executing, so resuming it would repeat its work.</summary>
+    Running,
+}
+
+/// <param name="Reply">The resumed reply, when the status is <see cref="ResumeStatus.Resumed"/>.</param>
+public sealed record ResumeOutcome(ResumeStatus Status, ChatReply? Reply);

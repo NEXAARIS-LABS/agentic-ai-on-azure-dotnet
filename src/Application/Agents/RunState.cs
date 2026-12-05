@@ -83,10 +83,13 @@ public sealed record RunState(
     IReadOnlyList<Verdict>? Rejected,
     VerifierVerdict? Verdict,
     IReadOnlyList<AgentUsage> Usage,
-    string? StoppedBy)
+    string? StoppedBy,
+    DateTimeOffset Deadline)
 {
-    public static RunState Start(string runId, string sessionId, string question, IReadOnlyList<Message> history, bool isDataAvailable) =>
-        new(runId, sessionId, question, history, isDataAvailable, null, [], [], null, 0, null, null, [], null);
+    /// <param name="deadline">No new step or retry starts after this. It is kept in the checkpoints, so a resumed run doesn't get more time.</param>
+    public static RunState Start(
+        string runId, string sessionId, string question, IReadOnlyList<Message> history, bool isDataAvailable, DateTimeOffset deadline) =>
+        new(runId, sessionId, question, history, isDataAvailable, null, [], [], null, 0, null, null, [], null, deadline);
 
     [JsonIgnore]
     public long TotalTokens => Usage.Sum(usage => usage.TotalTokens);

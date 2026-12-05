@@ -284,8 +284,8 @@ public class AgentChatUseCaseTests
         Assert.Equal(1, search.Calls);
         Assert.True(store.Count(first.RunId!) >= 2);
 
-        var resumed = await chat.ResumeAsync(first.RunId!, Cancellation);
-        var parts = await resumed!.Parts.ToListAsync(Cancellation);
+        var resumed = (await chat.ResumeAsync(first.RunId!, Cancellation)).Reply!;
+        var parts = await resumed.Parts.ToListAsync(Cancellation);
 
         Assert.True(resumed.IsComplete);
         Assert.Equal(1, search.Calls);
@@ -304,11 +304,104 @@ public class AgentChatUseCaseTests
     }
 
     [Fact]
+    public async Task Replays_the_saved_answer_when_a_run_resumes_during_the_check()
+    {
+        var store = new InMemoryRunStore();
+        using var stop = CancellationTokenSource.CreateLinkedTokenSource(Cancellation);
+        var stopOnce = true;
+        var model = new AgentModel
+        {
+            BeforeCall = async (prompt, _) =>
+            {
+                if (prompt == "verifier" && stopOnce)
+                {
+                    stopOnce = false;
+                    await stop.CancelAsync();
+                }
+            },
+        };
+        var chat = Create(model, new FakeDataTools(), store, new AgentOptions());
+        var first = await chat.ReplyAsync("0123456789abcdef0123456789abcdef", Conversation(), stop.Token);
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(async () => await first.Parts.ToListAsync(stop.Token));
+
+        var resumed = await chat.ResumeAsync(first.RunId!, Cancellation);
+        var parts = await resumed.Reply!.Parts.ToListAsync(Cancellation);
+
+        // The answer comes from the checkpoint, not from another model call.
+        Assert.Equal("Anna Cole has 2 tickets.", string.Concat(parts.OfType<TextPart>().Select(part => part.Text)));
+        Assert.Single(model.RequestsFor("answer"));
+        Assert.Single(parts.OfType<VerdictPart>());
+    }
+
+    [Fact]
+    public async Task Keeps_the_original_deadline_when_a_run_resumes()
+    {
+        var clock = new ManualClock();
+        var store = new InMemoryRunStore();
+        using var stop = CancellationTokenSource.CreateLinkedTokenSource(Cancellation);
+        var stopOnce = true;
+        var model = new AgentModel
+        {
+            BeforeCall = async (prompt, _) =>
+            {
+                if (prompt == "data" && stopOnce)
+                {
+                    stopOnce = false;
+                    await stop.CancelAsync();
+                }
+            },
+        };
+        var chat = Create(model, new FakeDataTools(), store, new AgentOptions(), clock: clock);
+        var first = await chat.ReplyAsync("0123456789abcdef0123456789abcdef", Conversation(), stop.Token);
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(async () => await first.Parts.ToListAsync(stop.Token));
+
+        // Resumed after the four minutes the question had.
+        clock.Advance(TimeSpan.FromMinutes(5));
+        var dataCalls = model.RequestsFor("data").Count();
+        var resumed = await chat.ResumeAsync(first.RunId!, Cancellation);
+        var parts = await resumed.Reply!.Parts.ToListAsync(Cancellation);
+
+        Assert.Contains(parts, part => part is NoticePart { Notice: NoticePart.LimitReached });
+        Assert.Contains(parts, part => part is StepPart { Step: { Agent: "data", Status: "skipped" } });
+        Assert.Equal(dataCalls, model.RequestsFor("data").Count());
+        Assert.True(resumed.Reply.IsComplete);
+    }
+
+    [Fact]
+    public async Task Doesnt_resume_a_run_that_is_still_going()
+    {
+        var release = new TaskCompletionSource();
+        var model = new AgentModel
+        {
+            BeforeCall = async (prompt, cancellationToken) =>
+            {
+                if (prompt == "data")
+                {
+                    await release.Task.WaitAsync(cancellationToken);
+                }
+            },
+        };
+        var chat = Create(model, new FakeDataTools(), new InMemoryRunStore(), new AgentOptions());
+        var reply = await chat.ReplyAsync("0123456789abcdef0123456789abcdef", Conversation(), Cancellation);
+        var reading = reply.Parts.ToListAsync(Cancellation).AsTask();
+        while (!model.RequestsFor("data").Any())
+        {
+            await Task.Delay(10, Cancellation);
+        }
+
+        Assert.Equal(ResumeStatus.Running, (await chat.ResumeAsync(reply.RunId!, Cancellation)).Status);
+
+        release.SetResult();
+        await reading;
+        Assert.True(reply.IsComplete);
+    }
+
+    [Fact]
     public async Task Has_nothing_to_resume_for_an_unknown_run()
     {
         var chat = Create(new AgentModel(), new FakeDataTools(), new InMemoryRunStore(), new AgentOptions());
 
-        Assert.Null(await chat.ResumeAsync("fedcba9876543210fedcba9876543210", Cancellation));
+        Assert.Equal(ResumeStatus.NotFound, (await chat.ResumeAsync("fedcba9876543210fedcba9876543210", Cancellation)).Status);
     }
 
     [Theory]
@@ -322,12 +415,26 @@ public class AgentChatUseCaseTests
         Assert.Equal(expected, string.Join(' ', plan.Select(step => step.Specialist)));
     }
 
-    [Fact]
-    public void Counts_a_statement_the_verifier_left_out_as_supported()
+    [Theory]
+    [InlineData("""{"verdicts":[{"statement":2,"verdict":"wrong_source"}]}""")]
+    [InlineData("""{"verdicts":[{"statement":1,"verdict":"supported"},{"statement":1,"verdict":"supported"}]}""")]
+    [InlineData("""{"verdicts":[{"statement":1,"verdict":"supported"},{"statement":3,"verdict":"supported"}]}""")]
+    [InlineData("""{"verdicts":[{"statement":1,"verdict":"supported"},{"statement":2,"verdict":"maybe"}]}""")]
+    public void Rejects_verdicts_that_arent_one_per_statement(string json)
     {
-        var verdicts = AgentTeam.ParseVerdicts("""{"verdicts":[{"statement":2,"verdict":"wrong_source"}]}""", ["One.", "Two."]);
+        Assert.Throws<InvalidDataException>(() => AgentTeam.ParseVerdicts(json, ["One.", "Two."]));
+    }
 
-        Assert.Equal([VerdictKind.Supported, VerdictKind.WrongSource], verdicts.Select(verdict => verdict.Kind));
+    [Fact]
+    public async Task Shows_the_answer_as_not_checked_when_the_verifier_leaves_a_statement_out()
+    {
+        var model = new AgentModel().Answers("Anna Cole has 2 tickets. They are both open.").Verdicts(["supported"]);
+
+        var (_, parts) = await AskAsync(model);
+
+        var verdict = Assert.Single(parts.OfType<VerdictPart>()).Verdict;
+        Assert.False(verdict.Checked);
+        Assert.Empty(parts.OfType<RetryPart>());
     }
 
     private static async Task<(ChatReply Reply, List<ReplyPart> Parts)> AskAsync(
@@ -339,7 +446,7 @@ public class AgentChatUseCaseTests
     }
 
     private static AgentChatUseCase Create(
-        AgentModel model, FakeDataTools dataTools, InMemoryRunStore store, AgentOptions limits, FakeSearch? search = null) =>
+        AgentModel model, FakeDataTools dataTools, InMemoryRunStore store, AgentOptions limits, FakeSearch? search = null, TimeProvider? clock = null) =>
         new(
             model,
             PromptProvider.Load(),
@@ -349,7 +456,7 @@ public class AgentChatUseCaseTests
             store,
             Options.Create(new ModelOptions { Name = "test-model" }),
             Options.Create(limits),
-            TimeProvider.System,
+            clock ?? TimeProvider.System,
             NullLogger<AgentChatUseCase>.Instance);
 
     private static Conversation Conversation()
@@ -367,6 +474,15 @@ public class AgentChatUseCaseTests
         JsonValueKind.String => [element.GetString()!],
         _ => [],
     };
+
+    private sealed class ManualClock : TimeProvider
+    {
+        private DateTimeOffset _now = new(2026, 12, 5, 9, 0, 0, TimeSpan.Zero);
+
+        public override DateTimeOffset GetUtcNow() => _now;
+
+        public void Advance(TimeSpan by) => _now += by;
+    }
 
     private sealed class FakeSearch : IKnowledgeSearch
     {

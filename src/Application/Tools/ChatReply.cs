@@ -59,6 +59,9 @@ public sealed class ChatReply
     /// <summary>The question being answered. A resumed run has it from its checkpoint.</summary>
     public string? Question { get; internal set; }
 
+    /// <summary>True once this reply has streamed an answer. A run resumed straight into the check hasn't.</summary>
+    internal bool AnswerShown { get; set; }
+
     /// <summary>The conversation the reply belongs to.</summary>
     public string? SessionId { get; internal set; }
 
