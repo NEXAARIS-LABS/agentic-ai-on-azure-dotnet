@@ -157,6 +157,13 @@ public sealed class DataApp : IAsyncLifetime
         foreach (var name in names.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
         {
             logs.Add($"docker logs {name}:\n{await RunDockerAsync($"logs --tail 60 {name}")}");
+
+            // The telemetry settings, with the key replaced by its shape.
+            var settings = await RunDockerAsync($"inspect {name} --format {{{{range .Config.Env}}}}{{{{println .}}}}{{{{end}}}}");
+            logs.AddRange(settings.Split('\n').Where(line => line.StartsWith("OTEL_", StringComparison.Ordinal)).Select(line =>
+                line.StartsWith("OTEL_EXPORTER_OTLP_HEADERS=", StringComparison.Ordinal)
+                    ? $"OTEL_EXPORTER_OTLP_HEADERS has {line.Length - 27} characters: {string.Concat(line[27..].Select(c => char.IsLetterOrDigit(c) ? 'x' : c))}"
+                    : line));
         }
 
         return string.Join('\n', logs);
