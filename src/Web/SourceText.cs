@@ -1,6 +1,6 @@
 namespace AgenticAi.Web;
 
-/// <summary>A piece of a source: a paragraph of text, or a table of rows from a data tool.</summary>
+/// <summary>A piece of a source: a paragraph of text, or a table.</summary>
 public abstract record SourceBlock;
 
 public sealed record TextBlock(string Text) : SourceBlock;
@@ -9,7 +9,8 @@ public sealed record TableBlock(IReadOnlyList<string> Headings, IReadOnlyList<IR
 
 /// <summary>
 /// Splits a source into text and tables. The API writes rows as a Markdown table, which the model reads well but
-/// people don't, so the page shows them as a table. Values never contain "|", because the API replaces it.
+/// people don't, so the page shows them as a table. Document passages can hold Markdown tables too, in which a "|"
+/// inside a cell is written as "\|".
 /// </summary>
 public static class SourceText
 {
@@ -56,10 +57,45 @@ public static class SourceText
         paragraph.Clear();
     }
 
-    private static bool IsTableLine(string line) => line.TrimStart().StartsWith('|');
+    // A row has at least one unescaped "|". Documents can leave out the bars at each end, as Markdown allows.
+    private static bool IsTableLine(string line) => line.Trim().Length > 0 && Split(line).Count > 1;
 
     private static bool IsSeparator(string line) =>
-        IsTableLine(line) && line.Trim().Trim('|').Split('|').All(cell => cell.Trim() is { Length: > 0 } dashes && dashes.All(c => c is '-' or ':'));
+        IsTableLine(line) && Split(line).All(cell => cell.Trim().Trim(':') is { Length: > 0 } dashes && dashes.All(c => c == '-'));
 
-    private static string[] Cells(string line) => [.. line.Trim().Trim('|').Split('|').Select(cell => cell.Trim())];
+    private static string[] Cells(string line) => [.. Split(line).Select(cell => cell.Trim().Replace(@"\|", "|", StringComparison.Ordinal))];
+
+    // Splits on the bars that aren't escaped as "\|", after removing one bar at each end, so that an empty first or
+    // last cell is kept.
+    private static List<string> Split(string line)
+    {
+        var text = line.Trim();
+        if (text.StartsWith('|'))
+        {
+            text = text[1..];
+        }
+
+        if (text.EndsWith('|') && !text.EndsWith(@"\|", StringComparison.Ordinal))
+        {
+            text = text[..^1];
+        }
+
+        var cells = new List<string>();
+        var cell = 0;
+        for (var index = 0; index < text.Length; index++)
+        {
+            if (text[index] == '\\' && index + 1 < text.Length && text[index + 1] == '|')
+            {
+                index++;
+            }
+            else if (text[index] == '|')
+            {
+                cells.Add(text[cell..index]);
+                cell = index + 1;
+            }
+        }
+
+        cells.Add(text[cell..]);
+        return cells;
+    }
 }

@@ -38,6 +38,33 @@ public class SourceTextTests
     }
 
     [Fact]
+    public void Keeps_escaped_bars_and_empty_cells_in_a_document_table()
+    {
+        // Documents write a bar inside a cell as "\|", and a row can start or end with an empty cell.
+        var blocks = SourceText.Parse(
+            """
+            | Bike | Note | Hour |
+            |---|---|---|
+            | Kestrel | A \| B | 16 |
+            || none | 5 |
+            | Heron | | |
+            """);
+
+        var table = Assert.IsType<TableBlock>(Assert.Single(blocks));
+        Assert.Equal(["Bike", "Note", "Hour"], table.Headings);
+        Assert.Equal([["Kestrel", "A | B", "16"], ["", "none", "5"], ["Heron", "", ""]], table.Rows);
+    }
+
+    [Fact]
+    public void Reads_a_table_without_bars_at_the_ends()
+    {
+        var table = Assert.IsType<TableBlock>(Assert.Single(SourceText.Parse("Bike | Hour\n:--- | ---:\nWren | 12")));
+
+        Assert.Equal(["Bike", "Hour"], table.Headings);
+        Assert.Equal([["Wren", "12"]], table.Rows);
+    }
+
+    [Fact]
     public void Leaves_a_line_that_starts_with_a_bar_as_text_unless_a_separator_follows()
     {
         Assert.Equal([new TextBlock("| not a table\nsecond line")], SourceText.Parse("| not a table\nsecond line"));

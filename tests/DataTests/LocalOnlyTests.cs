@@ -35,6 +35,8 @@ public partial class LocalOnlyTests(DataApp data)
     [Fact]
     public async Task Publishes_container_ports_on_loopback_only()
     {
+        // Skips the test, as the others do through App, when Docker isn't running.
+        _ = data.App;
         var containers = await DataApp.RunDockerAsync("ps --format \"{{.Names}}\t{{.Ports}}\"");
         var published = containers.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
             .Select(line => line.Split('\t'))
