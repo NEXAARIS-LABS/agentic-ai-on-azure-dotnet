@@ -11,6 +11,7 @@ output "settings" {
     document_intelligence = module.document_intelligence.endpoint
     sql_server            = module.sql.server_host
     sql_database          = module.sql.database_name
+    cosmos                = module.cosmos.endpoint
   }
 }
 

@@ -66,3 +66,8 @@ variable "sql_use_free_offer" {
   description = "Whether the database uses the Azure SQL free offer. Each subscription can have a limited number of free databases."
   type        = bool
 }
+
+variable "cosmos_free_tier" {
+  description = "Use the Cosmos DB free tier. Only one account in each subscription can have it."
+  type        = bool
+}

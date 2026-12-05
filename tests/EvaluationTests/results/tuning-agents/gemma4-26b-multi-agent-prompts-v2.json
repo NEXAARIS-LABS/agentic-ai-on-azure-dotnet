@@ -1,0 +1,40 @@
+{
+  "name": "gemma4 26b multi-agent prompts v2",
+  "measures": {
+    "The right tools were called": "16 of 16",
+    "The right tools were called: data": "5 of 5",
+    "The right tools were called: documents": "9 of 9",
+    "The right tools were called: both": "1 of 1",
+    "The right tools were called: neither": "1 of 1",
+    "The arguments were right": "4 of 4",
+    "The answer was correct": "16 of 16",
+    "The answer was correct: data": "5 of 5",
+    "The answer was correct: documents": "9 of 9",
+    "The answer was correct: both": "1 of 1",
+    "The answer was correct: neither": "1 of 1",
+    "Correct answers with a statement that has no citation": "0 of 15",
+    "Time for the whole answer": "3.7 seconds (median), 100.5 (longest)",
+    "Time until the citations appear": "4.6 seconds (median), 101.6 (longest)",
+    "Model calls per question": "5 (median), 7 (most)",
+    "Tokens per question": "2,973 (median), 5,383 (most)",
+    "Answers written again after the verifier rejected them": "0 of 16",
+    "Answers shown flagged by the verifier": "0 of 16",
+    "Where the models ran": "gemma4:26b all on the graphics card; nomic-embed-text:latest all on the graphics card",
+    "Graphics card memory in use, largest seen": "19.7 of 23.9 GiB, including other programs",
+    "Follow-up turns answered correctly": "8 of 8",
+    "Conversations with every turn correct": "8 of 8"
+  },
+  "settings": {
+    "Date of the run": "5 December 2026",
+    "Chat model": "gemma4:26b",
+    "Embedding model": "nomic-embed-text",
+    "Runs on": "NVIDIA GeForce RTX 5090 Laptop GPU, 24463 MiB",
+    "Search": "Meaning and keyword, best 5 chunks",
+    "Chunk length": "1200 characters, 100 overlap",
+    "Context limit": "About 2000 tokens",
+    "Tool rounds": "At most 4",
+    "Path": "Multi-agent",
+    "Agent limits": "3 steps, 2 tool rounds per step, 40,000 tokens, 4 minutes"
+  },
+  "mistakes": []
+}

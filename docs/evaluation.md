@@ -138,9 +138,42 @@ The models were compared on the [tuning set](../tests/EvaluationTests/tuning-set
 
 The agents' prompts are changed only for the [agents tuning set](../tests/EvaluationTests/tuning-set-agents.json) and the [verifier tuning set](../tests/EvaluationTests/verifier-tuning-set.json). Each run is labelled with the prompts it tried. [Prompt engineering](prompt-engineering.md) lists the changes and why they were made.
 
-No runs yet.
+| Measure | gemma4 26b multi-agent prompts v1 | gemma4 26b multi-agent prompts v2 |
+|---|---|---|
+| The right tools were called | 16 of 16 | 16 of 16 |
+| The right tools were called: data | 5 of 5 | 5 of 5 |
+| The right tools were called: documents | 9 of 9 | 9 of 9 |
+| The right tools were called: both | 1 of 1 | 1 of 1 |
+| The right tools were called: neither | 1 of 1 | 1 of 1 |
+| The arguments were right | 4 of 4 | 4 of 4 |
+| The answer was correct | 10 of 16 | 16 of 16 |
+| The answer was correct: data | 0 of 5 | 5 of 5 |
+| The answer was correct: documents | 9 of 9 | 9 of 9 |
+| The answer was correct: both | 0 of 1 | 1 of 1 |
+| The answer was correct: neither | 1 of 1 | 1 of 1 |
+| Correct answers with a statement that has no citation | 0 of 9 | 0 of 15 |
+| Time for the whole answer | 3.9 seconds (median), 127.9 (longest) | 3.7 seconds (median), 100.5 (longest) |
+| Time until the citations appear | 4.7 seconds (median), 128.9 (longest) | 4.6 seconds (median), 101.6 (longest) |
+| Model calls per question | 5 (median), 7 (most) | 5 (median), 7 (most) |
+| Tokens per question | 2,992 (median), 5,397 (most) | 2,973 (median), 5,383 (most) |
+| Answers written again after the verifier rejected them | 0 of 16 | 0 of 16 |
+| Answers shown flagged by the verifier | 0 of 16 | 0 of 16 |
+| Where the models ran | gemma4:26b all on the graphics card; nomic-embed-text:latest all on the graphics card | gemma4:26b all on the graphics card; nomic-embed-text:latest all on the graphics card |
+| Graphics card memory in use, largest seen | 19.7 of 23.9 GiB, including other programs | 19.7 of 23.9 GiB, including other programs |
+| Follow-up turns answered correctly | 7 of 8 | 8 of 8 |
+| Conversations with every turn correct | 3 of 8 | 8 of 8 |
 
-No runs yet.
+| Measure | prompts v1 local-gpu |
+|---|---|
+| Seeded errors caught | 5 of 5 |
+| Seeded errors caught: wrong figure | 2 of 2 |
+| Seeded errors caught: unsupported claim | 2 of 2 |
+| Seeded errors caught: wrong source | 1 of 1 |
+| Errors caught on the statement that holds them | 5 of 5 |
+| Good answers rejected | 0 of 3 |
+| Time for each check | 0.5 seconds (median), 96.6 (longest) |
+| Where the models ran | gemma4:26b all on the graphics card |
+| Graphics card memory in use, largest seen | 19.1 of 23.9 GiB, including other programs |
 
 ## What went wrong
 
@@ -239,3 +272,12 @@ No runs yet.
 
 - **How much would Marcus Bell's bike cost to hire for a week?** Wrong tools, wrong arguments. Called search_documents(query: price list bike hire weekly cost): "To answer this, I need to find the price list for Ostlemere Cycle Hire.The cost to hire a bike for a week depends on the type of bike chosen. According to the price list, a Wren costs £40, a Heron costs £75, a Kestrel costs £150, and a Badger costs £180 for a week's hire."
 - **What is Owen Hughes's email address?** Wrong answer. Called no tools: "I cannot provide contact details such as email addresses, as the available data only includes customer IDs, towns, and join dates."
+
+### Tuning the agents: gemma4 26b multi-agent prompts v1
+
+- four-mixed-turns, turn 1: **Which bike did Kiran Holloway hire most recently?** Wrong answer. Called list_orders(customer_name: Kiran Holloway): "Kiran Holloway most recently hired a Kestrel on 19 October 2026, according to list_orders."
+- cancelled-station, turn 1: **Which station was Zara Fairbank's cancelled hire from?** Wrong answer. Called list_orders(customer_name: Zara Fairbank): "Zara Fairbank's cancelled hire was from Castle Gate, according to list_orders."
+- two-ticket-states, turn 1: **Does Theo Holloway have an open support ticket?** Wrong answer. Called list_tickets(customer_name: Theo Holloway, status: open): "Yes, Theo Holloway has one open support ticket, number 520, regarding being charged twice for one hire (list_tickets)."
+- two-ticket-states, turn 2: **And is any of his tickets waiting for a reply?** Wrong answer. Called list_tickets(customer_name: Theo Holloway): "Yes, Theo Holloway has one ticket (number 554) with a status of Waiting (list_tickets)."
+- range-of-latest-hire, turn 1: **How far can the bike from Alfie Quarry's latest hire go on one charge?** Wrong answer. Called list_orders(customer_name: Alfie Quarry), search_documents(query: Kestrel bike range single charge): "Alfie Quarry's latest hire was a Kestrel on 25 June 2026 (list_orders). A full battery for a Kestrel lasts for about 45 miles (bike-guide.pdf)."
+- parking-at-latest-station, turn 1: **Which station did Jack Ashworth's latest hire start from?** Wrong answer. Called list_orders(customer_name: Jack Ashworth): "Jack Ashworth's latest hire started from Castle Gate on 22 November 2026, according to list_orders."

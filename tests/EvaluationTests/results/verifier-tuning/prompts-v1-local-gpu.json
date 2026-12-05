@@ -1,0 +1,25 @@
+{
+  "name": "prompts v1 local-gpu",
+  "measures": {
+    "Seeded errors caught": "5 of 5",
+    "Seeded errors caught: wrong figure": "2 of 2",
+    "Seeded errors caught: unsupported claim": "2 of 2",
+    "Seeded errors caught: wrong source": "1 of 1",
+    "Errors caught on the statement that holds them": "5 of 5",
+    "Good answers rejected": "0 of 3",
+    "Time for each check": "0.5 seconds (median), 96.6 (longest)",
+    "Where the models ran": "gemma4:26b all on the graphics card",
+    "Graphics card memory in use, largest seen": "19.1 of 23.9 GiB, including other programs"
+  },
+  "settings": {
+    "Date of the run": "5 December 2026",
+    "Chat model": "gemma4:26b",
+    "Embedding model": "nomic-embed-text",
+    "Runs on": "NVIDIA GeForce RTX 5090 Laptop GPU, 24463 MiB",
+    "Search": "Meaning and keyword, best 5 chunks",
+    "Chunk length": "1200 characters, 100 overlap",
+    "Context limit": "About 2000 tokens",
+    "Tool rounds": "At most 4"
+  },
+  "mistakes": []
+}

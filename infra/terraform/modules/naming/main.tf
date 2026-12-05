@@ -64,6 +64,11 @@ output "sql_database" {
   value       = "sqldb-${local.suffix}"
 }
 
+output "cosmos_account" {
+  description = "Cosmos DB account name. It must be unique across Azure."
+  value       = "cosmos-${local.suffix}-${local.unique}"
+}
+
 output "storage_account" {
   description = "Storage account name. It allows 24 letters and digits, so the region and instance are left out."
   value       = "st${var.workload}${var.environment}${local.unique}"

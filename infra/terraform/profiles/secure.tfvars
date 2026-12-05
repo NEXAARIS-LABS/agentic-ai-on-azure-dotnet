@@ -9,3 +9,4 @@ document_intelligence_sku = "S0"
 storage_replication       = "GRS"
 public_network_access     = false
 sql_use_free_offer        = false
+cosmos_free_tier          = false

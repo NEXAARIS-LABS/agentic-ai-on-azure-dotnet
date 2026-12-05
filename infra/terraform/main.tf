@@ -72,3 +72,17 @@ module "sql" {
   use_free_offer        = var.sql_use_free_offer
   public_network_access = var.public_network_access
 }
+
+module "cosmos" {
+  source = "./modules/cosmos"
+
+  account_name          = module.naming.cosmos_account
+  resource_group_name   = azurerm_resource_group.main.name
+  location              = azurerm_resource_group.main.location
+  tags                  = module.tags.tags
+  free_tier             = var.cosmos_free_tier
+  public_network_access = var.public_network_access
+
+  # The API keeps the conversation memory and the checkpoints there. Nothing else needs it.
+  data_contributors = { api = azurerm_user_assigned_identity.app["api"].principal_id }
+}
