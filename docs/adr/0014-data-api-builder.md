@@ -18,6 +18,8 @@ The MCP server needs to read the business data without holding a database connec
 
 Data API builder 2.1.7 doesn't continue an incoming trace. The trace from the chat to the MCP server includes the HTTP call to Data API builder, but its SQL query is in a separate trace. The [fix](https://github.com/Azure/data-api-builder/pull/3823) is merged and is in the 2.2.0 release candidate. This repo moves to 2.2 when it is stable.
 
+Data API builder 2.1.7 also refuses to start when a variable that its configuration reads with `@env()` is missing. Aspire sets `OTEL_EXPORTER_OTLP_HEADERS` only when it has an OTLP key, which it doesn't on a CI runner, so the AppHost sets it to an empty value when Aspire hasn't.
+
 ## Consequences
 
 - The [data tests](../../tests/DataTests) start SQL Server, the migrator, Data API builder and the MCP server in containers, as the app does. They prove that the reader login can read the views and nothing else, and that Data API builder rejects writes.
