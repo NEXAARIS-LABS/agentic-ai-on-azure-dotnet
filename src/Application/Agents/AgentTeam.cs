@@ -137,24 +137,10 @@ internal sealed class AgentTeam
     }
 
     /// <summary>Checks each statement against the passages and rows, including every figure.</summary>
-    public async Task<IReadOnlyList<Verdict>> VerifyAsync(
-        RunState state, IReadOnlyList<string> statements, CancellationToken cancellationToken)
-    {
-        var prompt = _prompts.Render(PromptDefinition.Verifier, new Dictionary<string, string>());
-        var options = prompt.CreateOptions(_model);
-        options.ResponseFormat = ChatResponseFormat.ForJsonSchema(VerdictSchema(statements.Count), "verdicts");
-
-        var input = new JsonObject
-        {
-            ["question"] = state.Question,
-            ["statements"] = new JsonArray([.. statements.Select((text, index) => new JsonObject { ["number"] = index + 1, ["text"] = text })]),
-            ["evidence"] = Evidence.ToJson(state.Sources),
-        };
-        var response = await CreateAgent(Verifier, options, withTools: false).RunAsync(
-            [new(ChatRole.System, prompt.Text), new(ChatRole.User, input.ToJsonString(ChatUseCase.Json))],
-            cancellationToken: cancellationToken);
-        return ParseVerdicts(response.Text, statements);
-    }
+    public Task<IReadOnlyList<Verdict>> VerifyAsync(
+        RunState state, IReadOnlyList<string> statements, CancellationToken cancellationToken) =>
+        new AnswerVerifier(new UsageMeterChatClient(_client, Verifier, _usage), _prompts, _model)
+            .VerifyAsync(state.Question, statements, state.Sources, cancellationToken);
 
     /// <summary>The evidence and the question, as the answer was written from them. The quote check goes on from these.</summary>
     public static IReadOnlyList<ChatMessage> EvidenceMessages(RunState state)
@@ -222,13 +208,16 @@ internal sealed class AgentTeam
         return [.. statements.Select((text, index) => new Verdict(index + 1, text, given.GetValueOrDefault(index + 1, VerdictKind.Supported)))];
     }
 
-    private OpenTelemetryAgent CreateAgent(string name, ChatOptions options, bool withTools)
+    private OpenTelemetryAgent CreateAgent(string name, ChatOptions options, bool withTools) =>
+        CreateAgent(new UsageMeterChatClient(_client, name, _usage), name, options, withTools ? _limits.MaxToolRounds : null);
+
+    /// <param name="toolRounds">The most rounds of tool calls, for an agent with tools. Null for one without.</param>
+    internal static OpenTelemetryAgent CreateAgent(IChatClient client, string name, ChatOptions options, int? toolRounds)
     {
-        IChatClient client = new UsageMeterChatClient(_client, name, _usage);
-        if (withTools)
+        if (toolRounds is { } rounds)
         {
             // After the last round the tools are removed, so the specialist has to stop.
-            client = new FunctionInvokingChatClient(client) { MaximumIterationsPerRequest = _limits.MaxToolRounds };
+            client = new FunctionInvokingChatClient(client) { MaximumIterationsPerRequest = rounds };
         }
 
         var agent = new ChatClientAgent(client, new ChatClientAgentOptions
@@ -288,7 +277,7 @@ internal sealed class AgentTeam
         ["required"] = PlanFields,
     });
 
-    private static JsonElement VerdictSchema(int statements) => JsonSerializer.SerializeToElement(new Dictionary<string, object>
+    internal static JsonElement VerdictSchema(int statements) => JsonSerializer.SerializeToElement(new Dictionary<string, object>
     {
         ["type"] = "object",
         ["properties"] = new Dictionary<string, object>

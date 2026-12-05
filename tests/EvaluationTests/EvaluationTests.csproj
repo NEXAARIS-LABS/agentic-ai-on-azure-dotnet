@@ -6,6 +6,8 @@
 
   <ItemGroup>
     <ProjectReference Include="../../src/AppHost/AppHost.csproj" />
+    <!-- For the verifier check, which calls the verifier agent directly with the app's own model client. -->
+    <ProjectReference Include="../../src/Infrastructure/Infrastructure.csproj" />
   </ItemGroup>
 
 </Project>

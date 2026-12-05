@@ -36,14 +36,14 @@ public class ChatTests(ApiFactory factory) : IClassFixture<ApiFactory>
 
         var events = await ReadEventsAsync(await PostAsync(client));
 
-        Assert.Equal(["session", "tool", "message", "checking", "citations"], events.Select(item => item.EventType));
+        Assert.Equal(["session", "tool", "message", "usage", "checking", "citations"], events.Select(item => item.EventType));
         var tool = JsonSerializer.Deserialize<JsonElement>(events[1].Data);
         Assert.Equal("search_documents", tool.GetProperty("name").GetString());
         Assert.Equal("annual leave", tool.GetProperty("arguments").GetProperty("query").GetString());
         Assert.Equal(1, tool.GetProperty("rowCount").GetInt32());
         Assert.Equal("document-1.md", tool.GetProperty("sources")[0].GetProperty("source").GetString());
         Assert.Equal("You get 25 days.", events[2].Data);
-        var statement = Assert.Single(JsonSerializer.Deserialize<JsonElement[]>(events[4].Data)!);
+        var statement = Assert.Single(JsonSerializer.Deserialize<JsonElement[]>(events[5].Data)!);
         Assert.Equal("QuoteVerified", statement.GetProperty("support").GetString());
         Assert.Equal(1, statement.GetProperty("source").GetInt32());
     }
@@ -104,7 +104,7 @@ public class ChatTests(ApiFactory factory) : IClassFixture<ApiFactory>
 
         var events = await ReadEventsAsync(await PostAsync(client));
 
-        Assert.Equal(["session", "notice", "tool", "message", "checking", "citations"], events.Select(item => item.EventType));
+        Assert.Equal(["session", "notice", "tool", "message", "usage", "checking", "citations"], events.Select(item => item.EventType));
         Assert.Equal("data-unavailable", events[1].Data);
         var offered = model.Requests.First().GetProperty("tools").EnumerateArray()
             .Select(tool => tool.GetProperty("function").GetProperty("name").GetString());

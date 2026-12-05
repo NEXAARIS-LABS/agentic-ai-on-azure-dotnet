@@ -182,13 +182,12 @@ public class ChatUseCaseTests
         Assert.Equal(["Hi", "It costs £18."], client.Messages.Skip(1).SkipLast(1).Select(message => message.Text));
     }
 
-    // The function invoker runs the tools, as it does in the app.
+    // The use case adds the function invoker that runs the tools.
     private static async Task<List<ReplyPart>> ReplyAsync(
         FakeChatClient client, ModelOptions options, FakeDataTools? dataTools = null, FakeSearch? search = null, params Message[] history)
     {
-        using var invoker = new FunctionInvokingChatClient(client);
         var chat = new ChatUseCase(
-            invoker, PromptProvider.Load(), ToolDescriptionProvider.Load(), search ?? new FakeSearch(), dataTools ?? new FakeDataTools(), Options.Create(options));
+            client, PromptProvider.Load(), ToolDescriptionProvider.Load(), search ?? new FakeSearch(), dataTools ?? new FakeDataTools(), Options.Create(options));
         Assert.True(Conversation.TryCreate(
             [.. history, new(Speaker.User, "How much leave do I get?")], out var conversation, out _));
 

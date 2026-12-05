@@ -1,6 +1,5 @@
 using System.Diagnostics;
 using System.Text;
-using AgenticAi.Application.Citations;
 using AgenticAi.Application.Tools;
 using Microsoft.Agents.AI.Workflows;
 using Microsoft.Extensions.Logging;
@@ -164,7 +163,14 @@ internal static partial class AgentWorkflow
         }
 
         private static string Found(List<ToolCall> calls) =>
-            calls.Count == 0 ? "no tool calls" : string.Join("; ", calls.Select(call => call.RowCount is { } rows ? $"{call.Name}: {rows}" : $"{call.Name}: failed"));
+            calls.Count == 0 ? "no tool calls" : string.Join("; ", calls.Select(Describe));
+
+        private static string Describe(ToolCall call) => call.RowCount switch
+        {
+            null => $"{call.Name} failed",
+            var found when call.Name == DocumentSearchTool.Name => $"{call.Name}, {found} {(found == 1 ? "passage" : "passages")}",
+            var found => $"{call.Name}, {found} {(found == 1 ? "row" : "rows")}",
+        };
     }
 
     private sealed class AnswerExecutor(AgentTeam team) : Executor<RunState, RunState>("answer")
@@ -201,7 +207,7 @@ internal static partial class AgentWorkflow
         public override async ValueTask HandleAsync(RunState state, IWorkflowContext context, CancellationToken cancellationToken = default)
         {
             team.Restore(state);
-            var statements = Statements(state.Answer ?? "");
+            var statements = AnswerVerifier.Statements(state.Answer ?? "");
             IReadOnlyList<Verdict> verdicts = [];
             var isChecked = true;
             if (statements.Count > 0)
@@ -242,10 +248,6 @@ internal static partial class AgentWorkflow
                 new UsagePart(final.Usage));
             await context.YieldOutputAsync(final, cancellationToken);
         }
-
-        // The same statements that the quote check splits the answer into. A refusal needs no checking.
-        private static List<string> Statements(string answer) =>
-            [.. QuoteVerifier.Split(answer).Select(part => part.Trim()).Where(CitationUseCase.IsClaim)];
     }
 
     private static string Name(Specialist specialist) =>

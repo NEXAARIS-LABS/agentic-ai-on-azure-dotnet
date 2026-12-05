@@ -1,16 +1,19 @@
 # Evaluation
 
-This page is written by the evaluation itself, from the saved runs. It shows the last local run of each release and model, good or bad. Every question goes through the running app.
+This page is written by the evaluation itself, from the saved runs. It shows the last local run of each release and model, good or bad. Every question goes through the running app, except the verifier check, which calls the verifier agent directly.
+
+Since version 0.5.0, each release is run twice: once with the single agent, which is the stage 3 baseline, and once with the multi-agent path, in which an orchestrator plans, a retriever and a data agent look things up, and a verifier checks the answer. Model calls and tokens are counted for each question. They leave out the quote check, which both paths make once.
 
 These are simple text checks. They show whether the expected words appear, not how good the writing is.
 
 The `small` profile runs on any computer, and trades quality for portability. The `local-gpu` profile needs a graphics card with 24 GB of memory. The longest time includes loading the model. Each run records whether the models ran on the graphics card, as Ollama reports it, and the most memory in use on the card, as `nvidia-smi` reports it. A model that spills to the processor is much slower, so read the times next to these figures. Ollama's own sizes aren't shown, because version 0.34.4 reported `gemma4:26b` as 1.2 GB while the card showed about 19 GB in use.
 
-## Three sets of questions
+## The sets of questions
 
 - The **golden sets** below measure the app. Nothing is changed to make them pass.
-- The **held-out set** was added later, for the reason explained below. Nothing has been changed in response to it either.
-- The **tuning set** is for choosing models and changing prompts and tool descriptions. From version 0.4.0 on, prompts and tool descriptions are changed only in response to the tuning set, never the golden or held-out sets.
+- The **held-out set** was added in version 0.4.0, for the reason explained below. Nothing has been changed in response to it either.
+- The **multi-turn set** (12 conversations, 32 turns) and the **verifier set** (30 answers) were added in version 0.5.0. Both were written and committed before any agent prompt existed, and both are held out.
+- The **tuning sets** are for choosing models and changing prompts and tool descriptions: one for the tools, one for the agents and one for the verifier. From version 0.4.0 on, prompts and tool descriptions are changed only in response to a tuning set, never the golden or held-out sets.
 
 **A limitation of the version 0.4.0 golden results.** The first golden run on `local-gpu` (labelled "prompt v5") found that the model answered five staff policy questions in the documents set without searching. Version 6 of the chat prompt and version 2 of the search tool's description were written in response, and the topics they list match those five questions. The change was checked on new tuning questions, not on the golden ones, but it was prompted by golden failures. So the golden results since then are not a clean held-out measure, especially for the documents set. The held-out set was written after the change, to give one. [Decision 16](adr/0016-tool-calling-model.md) has the details.
 
@@ -64,6 +67,10 @@ One check is too loose. For the parking question it accepts any answer that cont
 | Where the models ran | gemma4:26b all on the graphics card; nomic-embed-text:latest all on the graphics card | llama3.2:3b all on the processor; nomic-embed-text:latest all on the processor |
 | Graphics card memory in use, largest seen | 19.7 of 23.9 GiB, including other programs | Not measured |
 
+## Single agent and multi-agent
+
+No release has been run on both paths yet.
+
 ## Documents only
 
 The [golden set for the documents](../tests/EvaluationTests/golden-set.json) is the one from stage 2. It has 20 questions that the sample documents answer and 5 that they don't. Up to version 0.3.1, the app always searched. Since version 0.4.0, the model chooses whether to search.
@@ -80,6 +87,18 @@ The [golden set for the documents](../tests/EvaluationTests/golden-set.json) is 
 | Time until the citations appear | 8 seconds (median), 26 (longest) | 1.5 seconds (median), 111.1 (longest) | 10.7 seconds (median), 27 (longest) | 2.8 seconds (median), 6.3 (longest) | 2.5 seconds (median), 5.2 (longest) | 26.5 seconds (median), 48 (longest) |
 | Where the models ran | Not measured | Not measured | Not measured | gemma4:26b all on the graphics card; nomic-embed-text:latest all on the graphics card | Not measured | llama3.2:3b all on the processor; nomic-embed-text:latest all on the processor |
 | Graphics card memory in use, largest seen | Not measured | Not measured | Not measured | 19.7 of 23.9 GiB, including other programs | Not measured | Not measured |
+
+## Multi-turn conversations
+
+The [multi-turn set](../tests/EvaluationTests/multi-turn-set.json) has 12 conversations of 2 to 3 turns. Each conversation has its own session, so a follow-up such as "How tall should a rider be for that bike?" only makes sense with the conversation memory. Every turn is checked like a question for the tools. A follow-up may look something up again, but doesn't have to. The set uses customers and facts that no other set uses.
+
+No runs yet.
+
+## The verifier
+
+The [verifier set](../tests/EvaluationTests/verifier-set.json) gives the verifier 20 answers with a known error and 10 good ones, each with the passages or rows it was written from: 7 with a wrong figure, 7 with a claim the sources don't make, and 6 that name the wrong source. An error counts as caught if the verifier rejects any statement of that answer, because then the answer is written again or flagged. The verifier runs on its own here, with the app's own model client and prompt.
+
+No runs yet.
 
 ## Settings
 
@@ -114,6 +133,14 @@ The models were compared on the [tuning set](../tests/EvaluationTests/tuning-set
 | Correct answers with a statement that has no citation | 1 of 11 | 1 of 14 | 1 of 11 | 3 of 6 | 0 of 8 | 0 of 11 |
 | Time for the whole answer | 1.7 seconds (median), 31.9 (longest) | 1.8 seconds (median), 2.7 (longest) | 1.8 seconds (median), 17 (longest) | 0.6 seconds (median), 6 (longest) | 0.6 seconds (median), 4.2 (longest) | 2.8 seconds (median), 17.2 (longest) |
 | Time until the citations appear | 3 seconds (median), 32.9 (longest) | 3.4 seconds (median), 4.9 (longest) | 3.5 seconds (median), 19.1 (longest) | 1.2 seconds (median), 6.4 (longest) | 1 seconds (median), 4.8 (longest) | 5.5 seconds (median), 18.8 (longest) |
+
+## Tuning the agents
+
+The agents' prompts are changed only for the [agents tuning set](../tests/EvaluationTests/tuning-set-agents.json) and the [verifier tuning set](../tests/EvaluationTests/verifier-tuning-set.json). Each run is labelled with the prompts it tried. [Prompt engineering](prompt-engineering.md) lists the changes and why they were made.
+
+No runs yet.
+
+No runs yet.
 
 ## What went wrong
 

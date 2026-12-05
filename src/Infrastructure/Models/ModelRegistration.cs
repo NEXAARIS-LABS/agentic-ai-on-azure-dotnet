@@ -30,7 +30,7 @@ public static class ModelRegistration
             .BindConfiguration(ModelOptions.Section).ValidateDataAnnotations().ValidateOnStart();
         services.AddProvider();
 
-        // The model without function calling, for the agents: each agent with tools adds its own, with its own limit.
+        // The model without function calling. The single agent and each agent with tools add their own, with their own limit.
         // Telemetry comes first, so retries count as one model call.
         services.AddKeyedChatClient(AgentClientKey, CreateClient)
             // Set explicitly, because an environment variable can otherwise add message content to the trace.
@@ -41,7 +41,7 @@ public static class ModelRegistration
                 provider.GetRequiredService<IOptions<ModelProviderOptions>>().Value.ResponseTimeout,
                 retryDelay: TimeSpan.FromSeconds(1)));
 
-        // The single agent's client. Function calling is outermost, so each round is its own model call in the trace.
+        // For the quote check and the summary. The single agent and the agents add function calling of their own.
         services.AddChatClient(provider => provider.GetRequiredKeyedService<IChatClient>(AgentClientKey))
             .Use((inner, provider) => new FunctionInvokingChatClient(inner, provider.GetService<ILoggerFactory>(), provider)
             {
@@ -56,7 +56,9 @@ public static class ModelRegistration
 
         services.AddSingleton<IPromptProvider>(PromptProvider.Load());
         services.AddSingleton<IToolDescriptions>(ToolDescriptionProvider.Load());
-        return services.AddSingleton<ChatUseCase>().AddSingleton<CitationUseCase>().AddSingleton<SummaryUseCase>();
+        services.AddSingleton(provider => ActivatorUtilities.CreateInstance<ChatUseCase>(
+            provider, provider.GetRequiredKeyedService<IChatClient>(AgentClientKey)));
+        return services.AddSingleton<CitationUseCase>().AddSingleton<SummaryUseCase>();
     }
 
     /// <summary>Registers the configured embedding model.</summary>

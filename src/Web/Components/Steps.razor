@@ -84,6 +84,8 @@
         ("verify", "flagged") => $"flagged the answer: {step.Detail}",
         ("verify", "failed") => "couldn't check the answer",
         ("verify", _) => step.Detail ?? "checked the answer",
+        ("search", "done") => $"searched the documents: {step.Detail}",
+        ("look up", "done") => $"looked up the data: {step.Detail}",
         (_, "skipped") => $"skipped ({step.Detail})",
         (_, "timed out") => "took too long and was stopped",
         (_, "failed") => $"failed ({step.Detail})",

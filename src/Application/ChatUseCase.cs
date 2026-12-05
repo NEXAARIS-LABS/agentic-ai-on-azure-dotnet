@@ -1,6 +1,7 @@
 using System.Runtime.CompilerServices;
 using System.Text.Encodings.Web;
 using System.Text.Json;
+using AgenticAi.Application.Agents;
 using AgenticAi.Application.Knowledge;
 using AgenticAi.Application.Prompts;
 using AgenticAi.Application.Tools;
@@ -13,7 +14,11 @@ namespace AgenticAi.Application;
 /// <summary>A source that the reply can cite: a passage from a document, or the rows a data tool returned.</summary>
 public sealed record Citation(int Number, string Source, string? Section, int? Page, string Text);
 
-/// <summary>Answers questions with the tools: document search, and the data tools when they are available.</summary>
+/// <summary>
+/// The single agent, the stage 3 baseline: one model with every tool. Answers questions with document search, and the
+/// data tools when they are available.
+/// </summary>
+/// <param name="client">The model, without function calling. Each reply adds its own, so its model calls can be counted.</param>
 public sealed class ChatUseCase(
     IChatClient client,
     IPromptProvider prompts,
@@ -24,6 +29,9 @@ public sealed class ChatUseCase(
 {
     /// <summary>The start of the sentence that prompts/chat.md asks for when the tools have no answer.</summary>
     internal const string Refusal = "This was not found in the documents or the data";
+
+    /// <summary>The single agent's name in the usage.</summary>
+    internal const string Agent = "chat";
 
     // Quotes are still escaped, so a passage can't break out of its JSON string.
     internal static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web)
@@ -44,7 +52,14 @@ public sealed class ChatUseCase(
         ];
 
         var messages = CreateMessages(prompt, conversation);
-        reply.Parts = GenerateAsync(prompt, messages, tools, reply, cancellationToken);
+
+        // Counted like the agents' calls, so that the two paths can be compared. The quote check isn't counted on either.
+        var usage = new RunUsage([]);
+        var invoker = new FunctionInvokingChatClient(new UsageMeterChatClient(client, Agent, usage))
+        {
+            MaximumIterationsPerRequest = options.Value.MaxToolRounds,
+        };
+        reply.Parts = GenerateAsync(invoker, prompt, messages, tools, reply, usage, cancellationToken);
         return reply;
     }
 
@@ -60,10 +75,12 @@ public sealed class ChatUseCase(
     }
 
     private async IAsyncEnumerable<ReplyPart> GenerateAsync(
+        FunctionInvokingChatClient invoker,
         Prompt prompt,
         List<ChatMessage> messages,
         AITool[] tools,
         ChatReply reply,
+        RunUsage usage,
         [EnumeratorCancellation] CancellationToken cancellationToken)
     {
         using var step = KnowledgeTelemetry.Start("generate");
@@ -72,7 +89,7 @@ public sealed class ChatUseCase(
 
         // The tools run inside the stream, and each call is passed on as soon as it has finished.
         var updates = new List<ChatResponseUpdate>();
-        await foreach (var update in client.GetStreamingResponseAsync(messages, chatOptions, cancellationToken))
+        await foreach (var update in invoker.GetStreamingResponseAsync(messages, chatOptions, cancellationToken))
         {
             updates.Add(update);
             foreach (var part in reply.TakeParts())
@@ -92,6 +109,7 @@ public sealed class ChatUseCase(
         }
 
         step?.SetTag(KnowledgeTelemetry.ChunkCount, reply.Sources.Count);
+        yield return new UsagePart(usage.Snapshot());
 
         // The quote check goes on with the same conversation, including the tool calls and their results.
         reply.Messages =
