@@ -1,0 +1,30 @@
+{
+  "name": "gemma4 26b",
+  "measures": {
+    "The right tools were called": "13 of 13",
+    "The right tools were called: data": "5 of 5",
+    "The right tools were called: documents": "3 of 3",
+    "The right tools were called: both": "3 of 3",
+    "The right tools were called: neither": "2 of 2",
+    "The arguments were right": "6 of 6",
+    "The answer was correct": "13 of 13",
+    "The answer was correct: data": "5 of 5",
+    "The answer was correct: documents": "3 of 3",
+    "The answer was correct: both": "3 of 3",
+    "The answer was correct: neither": "2 of 2",
+    "Correct answers with a statement that has no citation": "1 of 11",
+    "Time for the whole answer": "1.7 seconds (median), 31.9 (longest)",
+    "Time until the citations appear": "3 seconds (median), 32.9 (longest)"
+  },
+  "settings": {
+    "Date of the run": "5 December 2026",
+    "Chat model": "gemma4:26b",
+    "Embedding model": "nomic-embed-text",
+    "Runs on": "An existing Ollama, hardware unknown",
+    "Search": "Meaning and keyword, best 5 chunks",
+    "Chunk length": "1200 characters, 100 overlap",
+    "Context limit": "About 2000 tokens",
+    "Tool rounds": "At most 4"
+  },
+  "mistakes": []
+}

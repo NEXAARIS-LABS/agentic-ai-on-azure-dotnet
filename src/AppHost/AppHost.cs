@@ -14,9 +14,13 @@ var indexer = builder.AddDotnetProject("indexer", "../Indexer/Indexer.csproj")
     .WithReference(knowledge).WaitFor(knowledge)
     .WithSampleDocuments(blobs, Path.Combine(builder.AppHostDirectory, "../../samples/documents"));
 
+// The API doesn't wait for the data tools, so that document questions work even when they are down.
+var dataTools = builder.AddBusinessData();
+
 var api = builder.AddDotnetProject("api", "../ApiService/ApiService.csproj")
     .WithHttpHealthCheck("/health")
     .WithReference(knowledge)
+    .WithReference(dataTools)
     .WaitForCompletion(indexer);
 
 if (builder.Configuration["ModelProvider:Provider"] == "Foundry")

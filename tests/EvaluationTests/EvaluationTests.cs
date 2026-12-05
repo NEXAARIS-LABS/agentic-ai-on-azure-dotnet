@@ -18,51 +18,142 @@ public class EvaluationTests
 {
     private static CancellationToken Cancellation => TestContext.Current.CancellationToken;
 
+    private const string GoldenToolSet = "golden-set-tools.json";
+
+    private const string HeldOutSet = "held-out-set-tools.json";
+
+    private const string TuningSet = "tuning-set-tools.json";
+
+    private static string Results => Path.Combine(ProjectFolder(), "results");
+
+    private static string PagePath => Path.Combine(ProjectFolder(), "../../docs/evaluation.md");
+
     [Fact]
-    public async Task Answer_the_golden_set()
+    public async Task Answer_the_golden_sets()
     {
         var release = Environment.GetEnvironmentVariable("RUN_EVALUATION") ?? "";
         Assert.SkipUnless(
             release.Length > 0,
             "Set RUN_EVALUATION to a release name to run the evaluation. It needs Docker and takes several minutes.");
 
-        var host = await DistributedApplicationTestingBuilder.CreateAsync(typeof(SampleDocuments), Cancellation);
-        await using var app = await host.BuildAsync(Cancellation);
-        await app.StartAsync(Cancellation);
-        await app.Services.GetRequiredService<ResourceNotificationService>()
-            .WaitForResourceHealthyAsync("api", Cancellation);
-        using var api = app.CreateHttpClient("api");
-        api.Timeout = TimeSpan.FromMinutes(5);
-
-        var results = new List<Result>();
-        foreach (var question in GoldenQuestion.Load(ProjectFolder()))
+        await using var app = await StartAsync();
+        var tools = new List<ToolResult>();
+        foreach (var question in ToolQuestion.Load(ProjectFolder(), GoldenToolSet))
         {
-            results.Add(await AskAsync(api, question));
+            tools.Add(new ToolResult(question, await AskAsync(app, question.Question)));
         }
 
-        var settings = OllamaSettings.Read(host.Configuration);
-        var folder = Path.Combine(ProjectFolder(), "results");
-        EvaluationReport.Save($"{release} {settings.Profile}", results, DescribeSettings(settings), folder);
-        await File.WriteAllTextAsync(
-            Path.Combine(ProjectFolder(), "../../docs/evaluation.md"),
-            EvaluationReport.Write(GoldenQuestion.Load(ProjectFolder()), folder),
-            Cancellation);
-        Assert.All(results, result => Assert.NotEmpty(result.Reply));
+        var heldOut = new List<ToolResult>();
+        foreach (var question in ToolQuestion.Load(ProjectFolder(), HeldOutSet))
+        {
+            heldOut.Add(new ToolResult(question, await AskAsync(app, question.Question)));
+        }
+
+        var documents = new List<Result>();
+        foreach (var question in GoldenQuestion.Load(ProjectFolder()))
+        {
+            documents.Add(new Result(question, await AskAsync(app, question.Question)));
+        }
+
+        var name = $"{release} {app.Settings.Profile}";
+        var settings = DescribeSettings(app.Settings);
+        var memory = app.Memory.Describe();
+        EvaluationReport.Save(Path.Combine(Results, "tools"), name, EvaluationReport.Measure(tools, memory), settings, EvaluationReport.DescribeMistakes(tools));
+        EvaluationReport.Save(Path.Combine(Results, "held-out"), name, EvaluationReport.Measure(heldOut, memory), settings, EvaluationReport.DescribeMistakes(heldOut));
+        EvaluationReport.Save(Path.Combine(Results, "documents"), name, EvaluationReport.Measure(documents, memory), settings, EvaluationReport.DescribeMistakes(documents));
+        await WritePageAsync();
+        Assert.All(tools.Concat(heldOut), result => Assert.NotEmpty(result.Answer.Reply));
     }
 
-    private static async Task<Result> AskAsync(HttpClient api, GoldenQuestion question)
+    /// <summary>Compares models on questions that are kept apart from the golden sets, so that choosing one doesn't fit it to them.</summary>
+    [Fact]
+    public async Task Answer_the_tuning_set()
+    {
+        Assert.SkipUnless(
+            Environment.GetEnvironmentVariable("RUN_TUNING") is not null,
+            "Set RUN_TUNING to compare models on the tuning set. It needs Docker.");
+
+        await using var app = await StartAsync();
+        var results = new List<ToolResult>();
+        foreach (var question in ToolQuestion.Load(ProjectFolder(), TuningSet))
+        {
+            results.Add(new ToolResult(question, await AskAsync(app, question.Question)));
+        }
+
+        var settings = DescribeSettings(app.Settings);
+        EvaluationReport.Save(
+            Path.Combine(Results, "tuning"),
+            app.Settings.Models.Chat.Replace(':', ' '),
+            EvaluationReport.Measure(results, app.Memory.Describe()),
+            settings,
+            EvaluationReport.DescribeMistakes(results));
+        await WritePageAsync();
+    }
+
+    /// <summary>
+    /// Checks that the page shows the saved runs, so that it is never edited by hand. Set WRITE_EVALUATION_PAGE to
+    /// write it again from the saved runs, without asking the models anything.
+    /// </summary>
+    [Fact]
+    public async Task The_page_shows_the_saved_runs()
+    {
+        if (Environment.GetEnvironmentVariable("WRITE_EVALUATION_PAGE") is not null)
+        {
+            await WritePageAsync();
+        }
+
+        Assert.Equal(WritePage(), (await File.ReadAllTextAsync(PagePath, Cancellation)).ReplaceLineEndings("\n"));
+    }
+
+    private static async Task<RunningApp> StartAsync()
+    {
+        var host = await DistributedApplicationTestingBuilder.CreateAsync(typeof(SampleDocuments), Cancellation);
+        var app = await host.BuildAsync(Cancellation);
+        await app.StartAsync(Cancellation);
+        var notifications = app.Services.GetRequiredService<ResourceNotificationService>();
+        await notifications.WaitForResourceHealthyAsync("api", Cancellation);
+        await notifications.WaitForResourceHealthyAsync("mcp", Cancellation);
+        var api = app.CreateHttpClient("api");
+        api.Timeout = TimeSpan.FromMinutes(5);
+
+        var settings = OllamaSettings.Read(host.Configuration);
+        var ollama = new HttpClient
+        {
+            BaseAddress = settings.Mode is OllamaMode.Existing ? new Uri(settings.Endpoint) : app.GetEndpoint("ollama", "http"),
+        };
+        return new RunningApp(app, api, ollama, settings, new ModelMemory(ollama, settings.Mode is OllamaMode.Gpu));
+    }
+
+    private static string WritePage() =>
+        EvaluationReport.Write(
+            GoldenQuestion.Load(ProjectFolder()),
+            ToolQuestion.Load(ProjectFolder(), GoldenToolSet),
+            ToolQuestion.Load(ProjectFolder(), HeldOutSet),
+            ToolQuestion.Load(ProjectFolder(), TuningSet),
+            Results);
+
+    private static async Task WritePageAsync() => await File.WriteAllTextAsync(PagePath, WritePage(), Cancellation);
+
+    private static async Task<Answer> AskAsync(RunningApp app, string question)
+    {
+        var answer = await AskAsync(app.Api, question);
+        await app.Memory.SampleAsync(Cancellation);
+        return answer;
+    }
+
+    private static async Task<Answer> AskAsync(HttpClient api, string question)
     {
         var clock = Stopwatch.StartNew();
         using var request = new HttpRequestMessage(HttpMethod.Post, "/chat")
         {
-            Content = JsonContent.Create(new { messages = new[] { new { speaker = "user", text = question.Question } } }),
+            Content = JsonContent.Create(new { messages = new[] { new { speaker = "user", text = question } } }),
         };
 
         // Reads the reply as it arrives, so that the times are the ones a user would see.
         using var response = await api.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, Cancellation);
         response.EnsureSuccessStatusCode();
 
-        IReadOnlyList<Passage> passages = [];
+        var tools = new List<ToolCall>();
         IReadOnlyList<Statement> statements = [];
         var answered = TimeSpan.Zero;
         var reply = "";
@@ -71,8 +162,10 @@ public class EvaluationTests
         {
             switch (item.EventType)
             {
-                case "sources":
-                    passages = JsonSerializer.Deserialize<Passage[]>(item.Data, JsonSerializerOptions.Web)!;
+                case "tool":
+                    tools.Add(JsonSerializer.Deserialize<ToolCall>(item.Data, JsonSerializerOptions.Web)!);
+                    break;
+                case "notice":
                     break;
                 case "checking":
                     answered = clock.Elapsed;
@@ -86,7 +179,7 @@ public class EvaluationTests
             }
         }
 
-        return new Result(question, reply, passages, statements, answered, clock.Elapsed);
+        return new Answer(reply, tools, statements, answered, clock.Elapsed);
     }
 
     private static Dictionary<string, string> DescribeSettings(OllamaSettings ollama)
@@ -111,6 +204,7 @@ public class EvaluationTests
             ["Search"] = $"Meaning and keyword, best {settings["KnowledgeStore:Top"]} chunks",
             ["Chunk length"] = $"{settings["Indexing:ChunkLength"]} characters, {settings["Indexing:OverlapLength"]} overlap",
             ["Context limit"] = $"About {settings["Model:MaxContextTokens"]} tokens",
+            ["Tool rounds"] = $"At most {settings["Model:MaxToolRounds"]}",
         };
     }
 
@@ -124,4 +218,15 @@ public class EvaluationTests
     }
 
     private static string ProjectFolder([CallerFilePath] string path = "") => Path.GetDirectoryName(path)!;
+
+    private sealed record RunningApp(
+        DistributedApplication App, HttpClient Api, HttpClient Ollama, OllamaSettings Settings, ModelMemory Memory) : IAsyncDisposable
+    {
+        public async ValueTask DisposeAsync()
+        {
+            Api.Dispose();
+            Ollama.Dispose();
+            await App.DisposeAsync();
+        }
+    }
 }

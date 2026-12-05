@@ -36,6 +36,8 @@ public static class ServiceDefaultsExtensions
                 .AddMeter(OwnTelemetry))
             .WithTracing(tracing => tracing
                 .AddSource(OwnTelemetry)
+                // The MCP SDK records tool names and methods, never arguments or results.
+                .AddSource("Experimental.ModelContextProtocol")
                 .AddAspNetCoreInstrumentation(options => options.Filter = context =>
                     !context.Request.Path.StartsWithSegments(ReadinessPath)
                     && !context.Request.Path.StartsWithSegments(LivenessPath))

@@ -4,6 +4,7 @@ using System.Text;
 using System.Text.Json;
 using AgenticAi.Application;
 using AgenticAi.Application.Citations;
+using AgenticAi.Application.Tools;
 using AgenticAi.Domain;
 using Microsoft.AspNetCore.Http.HttpResults;
 
@@ -19,7 +20,10 @@ internal static class ChatEndpoint
         routes.MapPost("/chat/summary", SummariseAsync);
     }
 
-    /// <summary>Streams the reply as server-sent events: "sources", the text, "checking", then "citations".</summary>
+    /// <summary>
+    /// Streams the reply as server-sent events: a "tool" event for each tool call and a "notice" if the data is
+    /// unavailable, the text, then "checking" and "citations".
+    /// </summary>
     private static async Task<Results<ServerSentEventsResult<string>, ProblemHttpResult>> ReplyAsync(
         ChatRequest request, ChatUseCase chat, CitationUseCase citations, CancellationToken cancellationToken) =>
         Conversation.TryCreate(request.Messages, out var conversation, out var error)
@@ -30,11 +34,21 @@ internal static class ChatEndpoint
         CitationUseCase citations, ChatReply reply, [EnumeratorCancellation] CancellationToken cancellationToken)
     {
         var answer = new StringBuilder();
-        yield return new SseItem<string>(JsonSerializer.Serialize(reply.Sources, JsonSerializerOptions.Web), "sources");
-        await foreach (var text in reply.Text.WithCancellation(cancellationToken))
+        await foreach (var part in reply.Parts.WithCancellation(cancellationToken))
         {
-            answer.Append(text);
-            yield return new SseItem<string>(text);
+            switch (part)
+            {
+                case TextPart text:
+                    answer.Append(text.Text);
+                    yield return new SseItem<string>(text.Text);
+                    break;
+                case ToolPart tool:
+                    yield return new SseItem<string>(JsonSerializer.Serialize(tool.Call, JsonSerializerOptions.Web), "tool");
+                    break;
+                case NoticePart notice:
+                    yield return new SseItem<string>(notice.Notice, "notice");
+                    break;
+            }
         }
 
         yield return new SseItem<string>("", "checking");

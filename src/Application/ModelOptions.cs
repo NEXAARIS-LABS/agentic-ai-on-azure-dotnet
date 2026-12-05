@@ -21,4 +21,8 @@ public sealed class ModelOptions
     /// <summary>Roughly how much text from the documents to send. The lowest-ranked chunks are left out.</summary>
     [Range(1, 1_000_000)]
     public int MaxContextTokens { get; set; } = 2_000;
+
+    /// <summary>How many rounds of tool calls the model can make. After the last one, it has to answer.</summary>
+    [Range(1, 10)]
+    public int MaxToolRounds { get; set; } = 4;
 }

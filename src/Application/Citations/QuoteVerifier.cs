@@ -18,12 +18,21 @@ internal static partial class QuoteVerifier
     public static Citation? FindSource(string statement, string quote, IReadOnlyList<Citation> sources)
     {
         var lines = Lines(quote);
-        return lines.Sum(line => line.Split(' ').Length) < MinimumWords
+        var isLongEnough = lines.Sum(line => line.Split(' ').Length) >= MinimumWords;
+        return lines.Count == 0
             ? null
             : sources.FirstOrDefault(source =>
-                FindHeaders(lines, source.Text) is { } headers
+                (isLongEnough || IsWholeRows(lines, source.Text))
+                && FindHeaders(lines, source.Text) is { } headers
                 // From the source, because the model can write £1.50 as £1,50.
                 && Figures(statement).IsSubsetOf(Figures($"{CopyFrom(source.Text, quote)}\n{headers}")));
+    }
+
+    // A short row such as "| Closed | 54 |" means something with its header, but only if it is the whole row.
+    private static bool IsWholeRows(IReadOnlyList<string> lines, string text)
+    {
+        var rows = text.Split('\n').Where(row => row.StartsWith('|')).Select(Normalise).ToHashSet();
+        return lines.All(rows.Contains);
     }
 
     /// <summary>Copies the quoted text from the source, because the model can change its case or add characters.</summary>

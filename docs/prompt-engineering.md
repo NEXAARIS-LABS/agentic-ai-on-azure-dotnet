@@ -31,11 +31,25 @@ This lowers the risk of prompt injection but does not remove it. With `llama3.2:
 
 ## Grounded answers
 
-The chat answers only from the documents. The app finds the best passages and sends them with the question. If the documents have no answer, the model says so.
+The chat answers only from the documents and the business data. Since stage 3, the model chooses: it gets document search and the data tools, and calls the ones it needs. If neither has the answer, it says so.
 
 A second call then asks the model for one quote for each statement, and [code](../src/Application/Citations/QuoteVerifier.cs) finds the passage that holds the quote. The model doesn't choose the source, because small models often choose the wrong one. [This decision](adr/0011-quote-verified-citations.md) has the details.
 
 The [evaluation](evaluation.md) shows how well this works, and [this decision](adr/0012-local-model-profiles.md) compares the local models.
+
+## Tool descriptions
+
+The model chooses tools from their names and descriptions, so these are prompts too. Each tool has a file in [prompts/tools](../prompts/tools), with an `id`, a `version`, a `purpose`, an `owner`, and a description for each parameter. The MCP server and the chat read them at start-up, and the MCP server refuses to start if a tool's parameters don't match its file.
+
+- Name tools after what they do, in lower case with underscores, such as `list_orders`.
+- Say what a tool returns and when to use it, in one or two sentences.
+- Say when text in the results comes from customers, so the model treats it as data.
+
+Tool results are sent to the model as a JSON object, and a data result becomes a small table with the tool name and the row count. Send an object, not a JSON string: OllamaSharp wraps each result in JSON of its own, so a string is encoded twice, and `gemma4:26b` then often gave an empty reply. Ollama also needs the tool's name with its result, which OllamaSharp 5.5.2 leaves out, so a small HTTP handler adds it. [This decision](adr/0016-tool-calling-model.md) has the details. The quote check searches it in the same way as a passage, so "16 open tickets" can be verified against the row it came from.
+
+The model gets at most `Model:MaxToolRounds` rounds of tools, four by default. After the last one, the tools are taken away, so it has to answer.
+
+Change prompts and descriptions only in response to the [tuning set](../tests/EvaluationTests/tuning-set-tools.json), never the golden sets or the [held-out set](../tests/EvaluationTests/held-out-set-tools.json), so the evaluation stays a fair test. Version 6 of the chat prompt broke this rule, and the [evaluation page](evaluation.md) says what that means for the version 0.4.0 results.
 
 ## Token budget
 
@@ -45,7 +59,7 @@ Only the newest messages that fit `Model:MaxHistoryTokens` are sent, and the lat
 
 ## Traces
 
-Each model call records `gen_ai.prompt.name` and `gen_ai.prompt.version`. Message content is never recorded.
+Each model call records `gen_ai.prompt.name` and `gen_ai.prompt.version`. Each tool call records the tool name, and the MCP server adds `agenticai.tool.version`, the version of the description. Message content, tool arguments and tool results are never recorded.
 
 ## Add or change a prompt
 
@@ -66,11 +80,21 @@ docker exec ollama ollama pull llama3.2:3b
 dotnet test --project tests/IntegrationTests
 ```
 
-**The evaluation** starts the whole app and asks 25 questions about the sample documents. It takes three to eight minutes and adds a column to [evaluation.md](evaluation.md). Give it the name of the release, and choose a profile in the same way as for the app:
+**The evaluation** starts the whole app and asks the golden set for the tools, the held-out set, then the 25 questions about the documents. It takes 5 to 20 minutes and adds a column to [evaluation.md](evaluation.md). Give it the name of the release, and choose a profile in the same way as for the app:
 
 ```shell
-RUN_EVALUATION=v0.3.1 dotnet test --project tests/EvaluationTests
-Ollama__Mode=Gpu Ollama__Profile=local-gpu RUN_EVALUATION=v0.3.1 dotnet test --project tests/EvaluationTests
+RUN_EVALUATION=v0.4.0 dotnet test --project tests/EvaluationTests
+Ollama__Mode=Gpu Ollama__Profile=local-gpu RUN_EVALUATION=v0.4.0 dotnet test --project tests/EvaluationTests
+```
+
+It asks the golden sets and the held-out set, and records whether the models ran on the graphics card and how much of its memory was in use.
+
+To compare models, set `RUN_TUNING=1` instead. It asks the tuning set, and adds the model to the comparison on the same page.
+
+The page is always written from the saved runs in `tests/EvaluationTests/results`, never by hand. A test fails if it doesn't match them. To write it again without asking the models anything, run:
+
+```shell
+WRITE_EVALUATION_PAGE=1 dotnet test --project tests/EvaluationTests
 ```
 
 Replies vary, so run it a few times before you trust a change. A failure usually means the prompt needs work, not the test.

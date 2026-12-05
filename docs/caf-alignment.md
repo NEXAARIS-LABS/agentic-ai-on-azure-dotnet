@@ -30,6 +30,8 @@ The [list of tag names](../infra/terraform/modules/tags/mandatory-tags.json) is 
 
 Each app has its own managed identity, with [only the roles it needs](../infra/terraform/access.tf). The API can only read the search index. The indexer can read the documents, fill the index and extract text. Keys are turned off on every service.
 
+The SQL server accepts Entra ID sign-in only, and an Entra ID group administers it. Data API builder's identity has no Azure role. [This script](../infra/sql/managed-identity-user.sql) makes it a database user that can only read the reporting views. The demo profile uses the [free Azure SQL offer](adr/0015-free-azure-sql.md).
+
 ## Policy
 
 The [policy initiative](../infra/policy/main.tf) uses Azure's built-in definitions.
@@ -40,4 +42,7 @@ The [policy initiative](../infra/policy/main.tf) uses Azure's built-in definitio
 | Resources and resource groups are in UK South or UK West | Deny |
 | Storage accounts do not allow public blob access | Deny |
 | Storage accounts do not allow shared key access | Deny |
+| SQL servers have Microsoft Entra-only authentication | Deny |
+| SQL servers are created with Microsoft Entra-only authentication | Deny |
+| SQL servers do not allow public network access | Audit, until stage 6 adds private endpoints |
 | Selected resource types have diagnostic settings | Audit |

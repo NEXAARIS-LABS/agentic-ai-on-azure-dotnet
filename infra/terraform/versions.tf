@@ -6,6 +6,11 @@ terraform {
       source  = "hashicorp/azurerm"
       version = "~> 5.16"
     }
+    # For the free SQL offer, which azurerm has no setting for.
+    azapi = {
+      source  = "Azure/azapi"
+      version = "~> 2.14"
+    }
   }
 
   # Settings come from backend.hcl. See backend.hcl.example.
@@ -18,3 +23,5 @@ provider "azurerm" {
 
   features {}
 }
+
+provider "azapi" {}

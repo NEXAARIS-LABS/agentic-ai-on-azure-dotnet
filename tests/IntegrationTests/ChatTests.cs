@@ -2,6 +2,8 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Net.ServerSentEvents;
 using System.Text.Json;
+using AgenticAi.Application.Tools;
+using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
@@ -26,22 +28,87 @@ public class ChatTests(ApiFactory factory) : IClassFixture<ApiFactory>
     }
 
     [Fact]
-    public async Task Sends_the_sources_then_the_text_then_the_citations()
+    public async Task Sends_each_tool_call_then_the_text_then_the_citations()
     {
         await using var model = await FakeModel.StartAsync(
-            "You get 25 days.", """{"quotes":["You get 25 days of annual leave a year"]}""");
-        using var configured = factory.WithWebHostBuilder(host => host.UseSetting("ModelProvider:Endpoint", model.Endpoint));
-        using var client = configured.CreateClient();
+            "You get 25 days.", """{"quotes":["You get 25 days of annual leave a year"]}""", ToolRequest.Search("annual leave"));
+        using var client = CreateClient(model);
 
-        using var response = await PostAsync(client, "user");
-        await using var stream = await response.Content.ReadAsStreamAsync(Cancellation);
-        var events = await SseParser.Create(stream).EnumerateAsync(Cancellation).ToListAsync(Cancellation);
+        var events = await ReadEventsAsync(await PostAsync(client, "user"));
 
-        Assert.Equal(["sources", "message", "checking", "citations"], events.Select(item => item.EventType));
+        Assert.Equal(["tool", "message", "checking", "citations"], events.Select(item => item.EventType));
+        var tool = JsonSerializer.Deserialize<JsonElement>(events[0].Data);
+        Assert.Equal("search_documents", tool.GetProperty("name").GetString());
+        Assert.Equal("annual leave", tool.GetProperty("arguments").GetProperty("query").GetString());
+        Assert.Equal(1, tool.GetProperty("rowCount").GetInt32());
+        Assert.Equal("document-1.md", tool.GetProperty("sources")[0].GetProperty("source").GetString());
         Assert.Equal("You get 25 days.", events[1].Data);
         var statement = Assert.Single(JsonSerializer.Deserialize<JsonElement[]>(events[3].Data)!);
         Assert.Equal("QuoteVerified", statement.GetProperty("support").GetString());
         Assert.Equal(1, statement.GetProperty("source").GetInt32());
+    }
+
+    [Fact]
+    public async Task Shows_the_arguments_and_row_count_of_a_data_tool_and_checks_quotes_against_its_rows()
+    {
+        await using var model = await FakeModel.StartAsync(
+            "Anna Cole has 2 open tickets.",
+            """{"quotes":["list_tickets returned 2 rows."]}""",
+            new ToolRequest("list_tickets", new() { ["customer_name"] = "Anna Cole" }));
+        using var client = CreateClient(model);
+
+        var events = await ReadEventsAsync(await PostAsync(client, "user"));
+
+        var tool = JsonSerializer.Deserialize<JsonElement>(events[0].Data);
+        Assert.Equal("list_tickets", tool.GetProperty("name").GetString());
+        Assert.Equal("Anna Cole", tool.GetProperty("arguments").GetProperty("customer_name").GetString());
+        Assert.Equal(2, tool.GetProperty("rowCount").GetInt32());
+        Assert.Contains("| 538 | Anna Cole | Open | Gears slip on a Kestrel |", tool.GetProperty("sources")[0].GetProperty("text").GetString(), StringComparison.Ordinal);
+        var statement = Assert.Single(JsonSerializer.Deserialize<JsonElement[]>(events[^1].Data)!);
+        Assert.Equal("QuoteVerified", statement.GetProperty("support").GetString());
+
+        // Ollama gets the tool's name with its result, and the result once encoded, not as a JSON string.
+        var result = model.Requests.SelectMany(request => request.GetProperty("messages").EnumerateArray())
+            .First(message => message.GetProperty("role").GetString() == "tool");
+        Assert.Equal("list_tickets", result.GetProperty("tool_name").GetString());
+        using var content = JsonDocument.Parse(result.GetProperty("content").GetString()!);
+        Assert.Equal(JsonValueKind.Object, content.RootElement.GetProperty("Result").ValueKind);
+    }
+
+    [Fact]
+    public async Task Stops_offering_tools_after_the_last_round_so_the_model_has_to_answer()
+    {
+        // The model would keep searching for ever.
+        await using var model = await FakeModel.StartAsync(
+            "You get 25 days.", """{"quotes":[]}""", [.. Enumerable.Repeat(ToolRequest.Search("leave"), 20)]);
+        using var client = CreateClient(model, ("Model:MaxToolRounds", "3"));
+
+        var events = await ReadEventsAsync(await PostAsync(client, "user"));
+
+        Assert.Equal(3, events.Count(item => item.EventType == "tool"));
+        Assert.Contains(events, item => item.EventType == "message" && item.Data == "You get 25 days.");
+        var chat = model.Requests.Where(request => !request.TryGetProperty("format", out var format) || format.ValueKind is not JsonValueKind.Object).ToList();
+        Assert.Equal(4, chat.Count);
+        Assert.False(chat[^1].TryGetProperty("tools", out var tools) && tools.GetArrayLength() > 0);
+    }
+
+    [Fact]
+    public async Task Says_when_the_data_is_unavailable_and_still_answers_from_the_documents()
+    {
+        await using var model = await FakeModel.StartAsync(
+            "You get 25 days.", """{"quotes":["You get 25 days of annual leave a year"]}""", ToolRequest.Search("annual leave"));
+        using var configured = factory.WithWebHostBuilder(host => host
+            .UseSetting("ModelProvider:Endpoint", model.Endpoint)
+            .ConfigureTestServices(services => services.AddSingleton<IDataTools>(new FixedDataTools(available: false))));
+        using var client = configured.CreateClient();
+
+        var events = await ReadEventsAsync(await PostAsync(client, "user"));
+
+        Assert.Equal(["notice", "tool", "message", "checking", "citations"], events.Select(item => item.EventType));
+        Assert.Equal("data-unavailable", events[0].Data);
+        var offered = model.Requests.First().GetProperty("tools").EnumerateArray()
+            .Select(tool => tool.GetProperty("function").GetProperty("name").GetString());
+        Assert.Equal(["search_documents"], offered);
     }
 
     [Theory]
@@ -76,6 +143,28 @@ public class ChatTests(ApiFactory factory) : IClassFixture<ApiFactory>
         using var invalid = factory.WithWebHostBuilder(host => host.UseSetting(setting, value));
 
         Assert.Throws<OptionsValidationException>(invalid.CreateClient);
+    }
+
+    private HttpClient CreateClient(FakeModel model, params (string Key, string Value)[] settings)
+    {
+        var configured = factory.WithWebHostBuilder(host =>
+        {
+            host.UseSetting("ModelProvider:Endpoint", model.Endpoint);
+            foreach (var (key, value) in settings)
+            {
+                host.UseSetting(key, value);
+            }
+        });
+        return configured.CreateClient();
+    }
+
+    private static async Task<List<SseItem<string>>> ReadEventsAsync(HttpResponseMessage response)
+    {
+        using (response)
+        {
+            await using var stream = await response.Content.ReadAsStreamAsync(Cancellation);
+            return await SseParser.Create(stream).EnumerateAsync(Cancellation).ToListAsync(Cancellation);
+        }
     }
 
     private static Task<HttpResponseMessage> PostAsync(HttpClient client, string speaker) =>

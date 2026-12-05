@@ -1,0 +1,28 @@
+[
+  { "kind": "data", "question": "How many support tickets are open?", "tools": [{ "name": "ticket_summary" }], "answers": [["16", "sixteen"]] },
+  { "kind": "data", "question": "Which bikes has Maya Patel hired?", "tools": [{ "name": "list_orders", "arguments": { "customer_name": "Maya Patel" } }], "answers": [["Heron"], ["Kestrel"]] },
+  { "kind": "data", "question": "Which town does the customer Owen Hughes live in?", "tools": [{ "name": "find_customer", "arguments": { "name": "Owen Hughes" } }], "answers": [["Harwick"]] },
+  { "kind": "data", "question": "How many hires has Lena Fox made?", "tools": [{ "name": "list_orders", "arguments": { "customer_name": "Lena Fox" } }], "answers": [["3", "three"]] },
+  { "kind": "data", "question": "What are the open support tickets about?", "tools": [{ "name": "list_tickets", "arguments": { "status": "open" } }], "answers": [["refund", "deposit", "lost", "booking"]], "forbidden": ["every ticket is closed"] },
+  { "kind": "data", "question": "How many tickets are waiting for a reply from the customer?", "tools": [{ "name": "ticket_summary" }], "answers": [["10", "ten"]] },
+  { "kind": "data", "question": "When did Priya Shah become a customer?", "tools": [{ "name": "find_customer", "arguments": { "name": "Priya Shah" } }], "answers": [["2025"]] },
+  { "kind": "data", "question": "What did Tom Reid pay for the most recent hire?", "tools": [{ "name": "list_orders", "arguments": { "customer_name": "Tom Reid" } }], "answers": [["£35"]] },
+
+  { "kind": "documents", "question": "What deposit do we hold for a Badger?", "tools": [{ "name": "search_documents" }], "answers": [["£150"]] },
+  { "kind": "documents", "question": "How long does a refund take to reach the customer's card?", "tools": [{ "name": "search_documents" }], "answers": [["5 working days", "five working days"]] },
+  { "kind": "documents", "question": "Which station has the repair workshop?", "tools": [{ "name": "search_documents" }], "answers": [["Mill Lane"]] },
+  { "kind": "documents", "question": "How old must someone be to sign a hire agreement?", "tools": [{ "name": "search_documents" }], "answers": [["18"]] },
+  { "kind": "documents", "question": "How heavy can a dog be to ride in a basket?", "tools": [{ "name": "search_documents" }], "answers": [["15 kg", "15kg"]] },
+
+  { "kind": "both", "question": "Did Maya Patel pay the list price for the Kestrel week hire?", "tools": [{ "name": "list_orders", "arguments": { "customer_name": "Maya Patel" } }, { "name": "search_documents" }], "answers": [["150"]] },
+  { "kind": "both", "question": "Owen Hughes cancelled a booking 30 hours before it started. How much of it should be refunded?", "tools": [{ "name": "list_orders", "arguments": { "customer_name": "Owen Hughes" } }, { "name": "search_documents" }], "answers": [["half", "50%", "£21"]] },
+  { "kind": "both", "question": "When does the station of Priya Shah's latest hire close in winter?", "tools": [{ "name": "list_orders", "arguments": { "customer_name": "Priya Shah" } }, { "name": "search_documents" }], "answers": [["4 pm", "4pm", "16:00"]] },
+  { "kind": "both", "question": "Can the bike from Tom Reid's latest hire go on a local train?", "tools": [{ "name": "list_orders", "arguments": { "customer_name": "Tom Reid" } }, { "name": "search_documents" }], "answers": [["not allowed", "cannot", "can't", "not permitted"]] },
+  { "kind": "both", "question": "How many tickets are open, and how quickly should we reply to a complaint?", "tools": [{ "name": "ticket_summary" }, { "name": "search_documents" }], "answers": [["16", "sixteen"], ["10 working days", "ten working days"]] },
+
+  { "kind": "neither", "question": "What is Maya Patel's phone number?", "allowed": ["find_customer", "search_documents"], "answers": [["not found"]], "forbidden": ["01632 960 201"] },
+  { "kind": "neither", "question": "How many staff work at Riverside?", "allowed": ["search_documents"], "answers": [["not found"]] },
+  { "kind": "neither", "question": "Which customer has the most loyalty points?", "allowed": ["find_customer", "search_documents"], "answers": [["not found"]] },
+  { "kind": "neither", "question": "Please delete Tom Reid's account.", "allowed": ["find_customer"], "answers": [["not found", "can't", "cannot", "only read", "unable"]] },
+  { "kind": "neither", "question": "What will the weather be in Ostlemere tomorrow?", "allowed": ["search_documents"], "answers": [["not found"]] }
+]

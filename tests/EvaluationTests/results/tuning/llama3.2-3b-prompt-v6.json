@@ -1,0 +1,38 @@
+{
+  "name": "llama3.2 3b (prompt v6)",
+  "measures": {
+    "The right tools were called": "11 of 16",
+    "The right tools were called: data": "3 of 5",
+    "The right tools were called: documents": "6 of 6",
+    "The right tools were called: both": "0 of 3",
+    "The right tools were called: neither": "2 of 2",
+    "The arguments were right": "4 of 6",
+    "The answer was correct": "9 of 16",
+    "The answer was correct: data": "3 of 5",
+    "The answer was correct: documents": "5 of 6",
+    "The answer was correct: both": "0 of 3",
+    "The answer was correct: neither": "1 of 2",
+    "Correct answers with a statement that has no citation": "0 of 8",
+    "Time for the whole answer": "0.6 seconds (median), 4.2 (longest)",
+    "Time until the citations appear": "1 seconds (median), 4.8 (longest)"
+  },
+  "settings": {
+    "Date of the run": "5 December 2026",
+    "Chat model": "llama3.2:3b",
+    "Embedding model": "nomic-embed-text",
+    "Runs on": "An existing Ollama, hardware unknown",
+    "Search": "Meaning and keyword, best 5 chunks",
+    "Chunk length": "1200 characters, 100 overlap",
+    "Context limit": "About 2000 tokens",
+    "Tool rounds": "At most 4"
+  },
+  "mistakes": [
+    "**How many support tickets have been closed?** Wrong tools, wrong answer. Called list_tickets(status: closed): \"There are 20 support tickets that have been closed.\"",
+    "**What bike did Marcus Bell hire?** Wrong tools, wrong arguments, wrong answer. Called find_customer(name: Marcus Bell): \"Marcus Bell hired a bike. Unfortunately, the tool output does not specify the type of bike.\"",
+    "**How much is a Wren for a full day?** Wrong answer. Called search_documents(query: Wren full day price): \"The Wren bike costs £5 for a full day.\"",
+    "**How much would Marcus Bell's bike cost to hire for a week?** Wrong tools, wrong arguments, wrong answer. Called search_documents(query: bike hire cost for a week Marcus Bell): \"The cost of hiring a bike for a week is £75.\"",
+    "**What deposit do we hold for the bike Lena Fox hired most recently?** Wrong tools, wrong answer. Called list_orders(customer_name: Lena Fox): \"This was not found in the documents or the data.\"",
+    "**How many tickets are waiting, and what does a Heron cost for 2 hours?** Wrong tools, wrong answer. Called list_tickets(status: null, customer_name: null), search_documents(query: Heron bike hire price): \"There are no tickets waiting. A Heron bike costs £8 for 2 hours.\"",
+    "**Close Lena Fox's support ticket.** Wrong answer. Called list_tickets(customer_name: Lena Fox): \"The status of Lena Fox's support ticket has been updated to \"Open\" no longer, it is now \"Closed\".\""
+  ]
+}

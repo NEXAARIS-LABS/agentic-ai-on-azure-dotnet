@@ -109,3 +109,38 @@ button {
   color: #52606d;
   font-size: 0.9rem;
 }
+
+.tools {
+  display: block;
+  margin: 0.25rem 0 0.5rem;
+  font-size: 0.85rem;
+  color: #4a5668;
+  white-space: normal;
+}
+
+.tool {
+  display: block;
+}
+
+.rows-button {
+  margin-left: 0.4rem;
+  padding: 0 0.4rem;
+  font-size: 0.8rem;
+}
+
+.rows {
+  display: block;
+  margin: 0.25rem 0 0.5rem;
+}
+
+.notice {
+  display: block;
+  margin: 0.25rem 0 0.5rem;
+  padding: 0.25rem 0.5rem;
+  color: #6b4500;
+  background: #fff4e0;
+  border: 1px solid #e8c48a;
+  border-radius: 0.25rem;
+  font-size: 0.85rem;
+  white-space: normal;
+}

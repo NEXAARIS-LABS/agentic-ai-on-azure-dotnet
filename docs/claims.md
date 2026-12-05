@@ -11,7 +11,7 @@ Each row is a statement from the LinkedIn post. **Proven** means the linked code
 | An orchestrator agent, built on Microsoft Agent Framework, works out a plan and hands the job to three specialists | 4 | Planned | |
 | The retriever searches Foundry IQ | 2, 4 | Planned: the search adapter is built, but not tested against Azure | [Azure AI Search adapter](../src/Infrastructure/Knowledge/AzureSearchKnowledgeSearch.cs) |
 | A .NET pipeline chunks the documents and stores their embeddings | 2 | Proven: locally | [Indexing use case](../src/Application/Knowledge/IndexingUseCase.cs), [test](../tests/UnitTests/IndexingUseCaseTests.cs) |
-| The data agent gets to Azure SQL through MCP tools and Data API builder, never directly | 3, 4 | Planned | |
+| The data agent gets to Azure SQL through MCP tools and Data API builder, never directly | 3, 4 | Proven: locally, with SQL Server in a container. The chat model calls the tools until the data agent arrives in stage 4. | [MCP server](../src/McpServer/DataTools.cs), [Data API builder client](../src/Infrastructure/BusinessData/DataApiBuilderClient.cs), [test](../tests/DataTests/DataToolTests.cs) |
 | The verifier checks that the answer is backed by its sources | 4 | Planned | |
 | Conversation memory and checkpoints sit in Cosmos DB | 4 | Planned | |
 | Foundry Models write the answer | 1 | Planned: the client is built, but not tested against Azure | [Model registration](../src/Infrastructure/Models/ModelRegistration.cs) |
@@ -27,7 +27,7 @@ Each row is a statement from the LinkedIn post. **Proven** means the linked code
 | Built with Blazor | 1 | Proven | [Chat page](../src/Web/Components/Pages/Home.razor) |
 | Built with Microsoft Agent Framework | 4 | Planned | |
 | Built with Microsoft.Extensions.AI | 1 | Proven | [Chat use case](../src/Application/ChatUseCase.cs), [test](../tests/UnitTests/ChatUseCaseTests.cs) |
-| Built with the MCP C# SDK | 3 | Planned | |
+| Built with the MCP C# SDK | 3 | Proven | [MCP server](../src/McpServer/Program.cs), [MCP client](../src/Infrastructure/BusinessData/McpDataTools.cs), [test](../tests/DataTests/McpServerTests.cs) |
 
 ## Beyond the post
 
@@ -41,6 +41,14 @@ Each row is a statement from the LinkedIn post. **Proven** means the linked code
 | Only changed documents are indexed again, and deleted ones are removed | 2 | Proven | [Test](../tests/UnitTests/IndexingUseCaseTests.cs) |
 | Tables are kept whole | 2 | Proven | [Test](../tests/UnitTests/StructuredChunkingTests.cs) |
 | Answers come from the documents | 2 | Proven: locally | [Evaluation](evaluation.md) |
+| The model chooses between the documents and the data, with a limit on tool rounds | 3 | Proven | [Chat use case](../src/Application/ChatUseCase.cs), [test](../tests/IntegrationTests/ChatTests.cs), [evaluation](evaluation.md) |
+| The data tools are narrow and read-only, check their input and cap their results | 3 | Proven | [Use case](../src/Application/BusinessData/BusinessDataUseCase.cs), [test](../tests/UnitTests/BusinessDataUseCaseTests.cs) |
+| Tool names and descriptions are versioned files | 3 | Proven | [Tool descriptions](../prompts/tools), [test](../tests/DataTests/McpServerTests.cs) |
+| The database login can read the views and nothing else | 3 | Proven: locally and in CI | [Roles](../src/DatabaseMigrator/Scripts/0004-reader-role.sql), [test](../tests/DataTests/SecurityTests.cs) |
+| An answer from the data shows the tool, its arguments and the rows it returned | 3 | Proven | [Tool calls](../src/Web/Components/ToolCalls.razor), [test](../tests/IntegrationTests/ChatTests.cs) |
+| Tool results are sent as data, so instructions in a ticket are not followed | 3 | Proven: the rows stay inside a JSON string. Full defences arrive in stage 5. | [Test](../tests/UnitTests/ChatUseCaseTests.cs), [golden set](../tests/IntegrationTests/golden-set.json) |
+| When the data is unavailable, document questions still work and the page says so | 3 | Proven | [Test](../tests/IntegrationTests/ChatTests.cs), [retry test](../tests/UnitTests/McpDataToolsTests.cs) |
+| Tool arguments and results stay out of the traces | 3 | Proven: Data API builder's tracing is off, so the SQL query isn't traced. | [MCP test](../tests/DataTests/McpServerTests.cs), [Data API builder tests](../tests/DataTests/DataToolTests.cs) and [config check](../tests/DataTests/SecurityTests.cs), [model test](../tests/IntegrationTests/PromptTelemetryTests.cs) |
 | Citations are quote-verified: code finds each quote in a source, and marks statements without one | 2 | Proven: locally. A matching quote doesn't prove the statement. | [Quote verifier](../src/Application/Citations/QuoteVerifier.cs), [test](../tests/UnitTests/QuoteVerifierTests.cs) |
 | Retrieved text is sent as data, not as instructions | 2 | Proven | [Test](../tests/UnitTests/ChatUseCaseTests.cs) |
 | Prompts are tested against a real model | 1 | Proven: locally, skipped in CI | [Golden set](../tests/IntegrationTests/golden-set.json), [test](../tests/IntegrationTests/GoldenSetTests.cs) |

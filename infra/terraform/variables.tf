@@ -53,3 +53,16 @@ variable "public_network_access" {
   description = "Whether the services can be reached from the internet. They always need an Entra ID role."
   type        = bool
 }
+
+variable "sql_administrator" {
+  description = "The Entra ID group that administers the SQL server: its display name and object id."
+  type = object({
+    name      = string
+    object_id = string
+  })
+}
+
+variable "sql_use_free_offer" {
+  description = "Whether the database uses the Azure SQL free offer. Each subscription can have a limited number of free databases."
+  type        = bool
+}

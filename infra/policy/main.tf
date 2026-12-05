@@ -53,6 +53,20 @@ locals {
       id         = "8c6a50c6-9ffd-4ae7-986f-5fa6111f9a54"
       parameters = { effect = { value = "Deny" } }
     }
+    # SQL servers sign in with Entra ID only, from the moment they are created.
+    deny-sql-without-entra-only-auth = {
+      id         = "b3a22bc9-66de-45fb-98fa-00f5df42f41a"
+      parameters = { effect = { value = "Deny" } }
+    }
+    deny-sql-created-without-entra-only-auth = {
+      id         = "abda6d70-9778-44e7-84a8-06713e6db027"
+      parameters = { effect = { value = "Deny" } }
+    }
+    # Audit, not deny, because the demo profile allows public access until stage 6 adds private endpoints.
+    audit-sql-public-network-access = {
+      id         = "1b8ca024-1d5c-4dec-8995-b1a932b41780"
+      parameters = { effect = { value = "Audit" } }
+    }
     audit-diagnostic-settings = {
       id = "7f89b1eb-583c-429a-8828-af049802c1d9"
       parameters = {
@@ -67,7 +81,7 @@ locals {
 resource "azurerm_policy_set_definition" "baseline" {
   name         = "agenticai-baseline"
   display_name = "Agentic AI baseline"
-  description  = "Mandatory tags, UK regions, no public blob access, no storage keys, and an audit for missing diagnostic settings."
+  description  = "Mandatory tags, UK regions, no public blob access, no storage keys, Entra-only SQL sign-in, and audits for public SQL access and missing diagnostic settings."
   policy_type  = "Custom"
 
   # for_each over maps of different shapes needs JSON-encoded parameters.

@@ -8,6 +8,7 @@ using AgenticAi.Infrastructure.Prompts;
 using Azure.Identity;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using OllamaSharp;
 using OllamaSharp.Models;
@@ -24,8 +25,13 @@ public static class ModelRegistration
             .BindConfiguration(ModelOptions.Section).ValidateDataAnnotations().ValidateOnStart();
         services.AddProvider();
 
-        // Telemetry is outermost, so retries count as one model call.
+        // Function calling is outermost, so each round is its own model call in the trace. Telemetry comes next, so
+        // retries count as one model call.
         services.AddChatClient(CreateClient)
+            .Use((inner, provider) => new FunctionInvokingChatClient(inner, provider.GetService<ILoggerFactory>(), provider)
+            {
+                MaximumIterationsPerRequest = provider.GetRequiredService<IOptions<ModelOptions>>().Value.MaxToolRounds,
+            })
             // Set explicitly, because an environment variable can otherwise add message content to the trace.
             .UseOpenTelemetry(sourceName: "AgenticAi.Models", configure: telemetry => telemetry.EnableSensitiveData = false)
             .Use(inner => new PromptTelemetryChatClient(inner))
@@ -35,6 +41,7 @@ public static class ModelRegistration
                 retryDelay: TimeSpan.FromSeconds(1)));
 
         services.AddSingleton<IPromptProvider>(PromptProvider.Load());
+        services.AddSingleton<IToolDescriptions>(ToolDescriptionProvider.Load());
         return services.AddSingleton<ChatUseCase>().AddSingleton<CitationUseCase>().AddSingleton<SummaryUseCase>();
     }
 
@@ -86,7 +93,13 @@ public static class ModelRegistration
     // ResilientChatClient handles timeouts, so the HTTP client must not have its own.
     private static IChatClient CreateOllamaClient(ModelProviderOptions provider, string model) =>
         new ChatClientBuilder(
-            new OllamaApiClient(new HttpClient { BaseAddress = provider.Endpoint, Timeout = Timeout.InfiniteTimeSpan }, model))
+            new OllamaApiClient(
+                new HttpClient(new OllamaToolNameHandler { InnerHandler = new HttpClientHandler() })
+                {
+                    BaseAddress = provider.Endpoint,
+                    Timeout = Timeout.InfiniteTimeSpan,
+                },
+                model))
             .ConfigureOptions(options => options
                 .AddOllamaOption(OllamaOption.NumCtx, provider.ContextLength)
                 // Reasoning delays the first word, and the local models do as well without it. See ADR 12.
