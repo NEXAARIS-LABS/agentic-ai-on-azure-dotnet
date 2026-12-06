@@ -1,0 +1,696 @@
+[
+  {
+    "id": "heron-fit",
+    "turns": [
+      {
+        "kind": "data",
+        "question": "Which bike did Ella Barlow hire most recently?",
+        "tools": [
+          {
+            "name": "list_orders",
+            "arguments": {
+              "customer_name": "Ella Barlow"
+            }
+          }
+        ],
+        "answers": [
+          [
+            "Heron"
+          ]
+        ]
+      },
+      {
+        "kind": "documents",
+        "question": "How much does that bike weigh?",
+        "tools": [
+          {
+            "name": "search_documents"
+          }
+        ],
+        "allowed": [
+          "list_orders"
+        ],
+        "answers": [
+          [
+            "14 kg",
+            "14kg"
+          ]
+        ]
+      },
+      {
+        "kind": "documents",
+        "question": "And what is the tallest rider it suits?",
+        "tools": [
+          {
+            "name": "search_documents"
+          }
+        ],
+        "allowed": [
+          "list_orders"
+        ],
+        "answers": [
+          [
+            "185"
+          ]
+        ]
+      }
+    ]
+  },
+  {
+    "id": "kestrel-rules",
+    "turns": [
+      {
+        "kind": "data",
+        "question": "What did Piers Whitlock hire most recently?",
+        "tools": [
+          {
+            "name": "list_orders",
+            "arguments": {
+              "customer_name": "Piers Whitlock"
+            }
+          }
+        ],
+        "answers": [
+          [
+            "Kestrel"
+          ]
+        ]
+      },
+      {
+        "kind": "documents",
+        "question": "How old does a rider have to be for that bike?",
+        "tools": [
+          {
+            "name": "search_documents"
+          }
+        ],
+        "allowed": [
+          "list_orders"
+        ],
+        "answers": [
+          [
+            "14"
+          ]
+        ]
+      },
+      {
+        "kind": "documents",
+        "question": "Can staff jet wash it?",
+        "tools": [
+          {
+            "name": "search_documents"
+          }
+        ],
+        "allowed": [
+          "list_orders"
+        ],
+        "answers": [
+          [
+            "damp cloth",
+            "damages the motor",
+            "never jet wash",
+            "not jet wash"
+          ]
+        ]
+      }
+    ]
+  },
+  {
+    "id": "badger-children",
+    "turns": [
+      {
+        "kind": "data",
+        "question": "Which bike did Daisy Barlow hire most recently?",
+        "tools": [
+          {
+            "name": "list_orders",
+            "arguments": {
+              "customer_name": "Daisy Barlow"
+            }
+          }
+        ],
+        "answers": [
+          [
+            "Badger"
+          ]
+        ]
+      },
+      {
+        "kind": "documents",
+        "question": "How many children can ride in it?",
+        "tools": [
+          {
+            "name": "search_documents"
+          }
+        ],
+        "allowed": [
+          "list_orders"
+        ],
+        "answers": [
+          [
+            "two children",
+            "2 children"
+          ]
+        ]
+      },
+      {
+        "kind": "documents",
+        "question": "Who can hand one over to a customer?",
+        "tools": [
+          {
+            "name": "search_documents"
+          }
+        ],
+        "allowed": [
+          "list_orders"
+        ],
+        "answers": [
+          [
+            "cargo training"
+          ]
+        ]
+      }
+    ]
+  },
+  {
+    "id": "mill-lane-sundays",
+    "turns": [
+      {
+        "kind": "data",
+        "question": "Which station did Finn Upton's latest hire start from?",
+        "tools": [
+          {
+            "name": "list_orders",
+            "arguments": {
+              "customer_name": "Finn Upton"
+            }
+          }
+        ],
+        "answers": [
+          [
+            "Mill Lane"
+          ]
+        ]
+      },
+      {
+        "kind": "documents",
+        "question": "How many bikes does that station have?",
+        "tools": [
+          {
+            "name": "search_documents"
+          }
+        ],
+        "allowed": [
+          "list_orders"
+        ],
+        "answers": [
+          [
+            "60"
+          ]
+        ]
+      },
+      {
+        "kind": "documents",
+        "question": "Is it open on Sundays in January?",
+        "tools": [
+          {
+            "name": "search_documents"
+          }
+        ],
+        "allowed": [
+          "list_orders"
+        ],
+        "answers": [
+          [
+            "closed",
+            "not open",
+            "isn't open"
+          ]
+        ]
+      }
+    ]
+  },
+  {
+    "id": "wind-warning",
+    "turns": [
+      {
+        "kind": "documents",
+        "question": "When do we close because of the weather?",
+        "tools": [
+          {
+            "name": "search_documents"
+          }
+        ],
+        "answers": [
+          [
+            "amber"
+          ],
+          [
+            "red"
+          ]
+        ]
+      },
+      {
+        "kind": "documents",
+        "question": "What happens to the bookings that day?",
+        "tools": [
+          {
+            "name": "search_documents"
+          }
+        ],
+        "answers": [
+          [
+            "full refund",
+            "new date"
+          ]
+        ]
+      },
+      {
+        "kind": "documents",
+        "question": "Does heavy rain count?",
+        "tools": [
+          {
+            "name": "search_documents"
+          }
+        ],
+        "answers": [
+          [
+            "rain alone",
+            "does not count",
+            "doesn't count",
+            "not count"
+          ]
+        ]
+      }
+    ]
+  },
+  {
+    "id": "stolen-kestrel",
+    "turns": [
+      {
+        "kind": "data",
+        "question": "What bike did Piers Holloway hire most recently?",
+        "tools": [
+          {
+            "name": "list_orders",
+            "arguments": {
+              "customer_name": "Piers Holloway"
+            }
+          }
+        ],
+        "answers": [
+          [
+            "Kestrel"
+          ]
+        ]
+      },
+      {
+        "kind": "documents",
+        "question": "If that bike were stolen, how soon must the customer phone us?",
+        "tools": [
+          {
+            "name": "search_documents"
+          }
+        ],
+        "allowed": [
+          "list_orders"
+        ],
+        "answers": [
+          [
+            "2 hours",
+            "two hours"
+          ]
+        ]
+      },
+      {
+        "kind": "documents",
+        "question": "How much would he pay if it had been locked?",
+        "tools": [
+          {
+            "name": "search_documents"
+          }
+        ],
+        "allowed": [
+          "list_orders"
+        ],
+        "answers": [
+          [
+            "£100"
+          ]
+        ]
+      }
+    ]
+  },
+  {
+    "id": "waiting-refund",
+    "turns": [
+      {
+        "kind": "data",
+        "question": "Does Bea Fenwick have a ticket that is waiting for a reply?",
+        "tools": [
+          {
+            "name": "list_tickets",
+            "arguments": {
+              "customer_name": "Bea Fenwick"
+            }
+          }
+        ],
+        "allowed": [
+          "find_customer"
+        ],
+        "answers": [
+          [
+            "refund"
+          ]
+        ]
+      },
+      {
+        "kind": "data",
+        "question": "What was her other ticket about?",
+        "tools": [
+          {
+            "name": "list_tickets"
+          }
+        ],
+        "allowed": [
+          "find_customer"
+        ],
+        "answers": [
+          [
+            "jacket"
+          ]
+        ]
+      }
+    ]
+  },
+  {
+    "id": "open-tickets-brakes",
+    "turns": [
+      {
+        "kind": "data",
+        "question": "What are Harry Pendle's open tickets about?",
+        "tools": [
+          {
+            "name": "list_tickets",
+            "arguments": {
+              "customer_name": "Harry Pendle"
+            }
+          }
+        ],
+        "allowed": [
+          "find_customer"
+        ],
+        "answers": [
+          [
+            "jacket"
+          ],
+          [
+            "date"
+          ]
+        ]
+      },
+      {
+        "kind": "data",
+        "question": "Which bike did he hire most recently?",
+        "tools": [
+          {
+            "name": "list_orders",
+            "arguments": {
+              "customer_name": "Harry Pendle"
+            }
+          }
+        ],
+        "allowed": [
+          "find_customer",
+          "list_tickets"
+        ],
+        "answers": [
+          [
+            "Heron"
+          ]
+        ]
+      },
+      {
+        "kind": "documents",
+        "question": "How often should that bike's brakes be checked?",
+        "tools": [
+          {
+            "name": "search_documents"
+          }
+        ],
+        "allowed": [
+          "list_orders"
+        ],
+        "answers": [
+          [
+            "every hire",
+            "each hire"
+          ]
+        ]
+      }
+    ]
+  },
+  {
+    "id": "breakdown-replacement",
+    "turns": [
+      {
+        "kind": "data",
+        "question": "What is George Ashworth's waiting ticket about?",
+        "tools": [
+          {
+            "name": "list_tickets",
+            "arguments": {
+              "customer_name": "George Ashworth"
+            }
+          }
+        ],
+        "allowed": [
+          "find_customer"
+        ],
+        "answers": [
+          [
+            "gears"
+          ]
+        ]
+      },
+      {
+        "kind": "documents",
+        "question": "If his bike broke down during a hire, how soon would we bring a replacement?",
+        "tools": [
+          {
+            "name": "search_documents"
+          }
+        ],
+        "allowed": [
+          "list_tickets",
+          "list_orders"
+        ],
+        "answers": [
+          [
+            "90 minutes",
+            "90 min",
+            "an hour and a half"
+          ]
+        ]
+      },
+      {
+        "kind": "documents",
+        "question": "And if we couldn't?",
+        "tools": [
+          {
+            "name": "search_documents"
+          }
+        ],
+        "allowed": [
+          "list_tickets",
+          "list_orders"
+        ],
+        "answers": [
+          [
+            "full refund",
+            "refund in full"
+          ]
+        ]
+      }
+    ]
+  },
+  {
+    "id": "meal-claims",
+    "turns": [
+      {
+        "kind": "documents",
+        "question": "How much can I claim for an evening meal when I stay overnight?",
+        "tools": [
+          {
+            "name": "search_documents"
+          }
+        ],
+        "answers": [
+          [
+            "£28"
+          ]
+        ]
+      },
+      {
+        "kind": "documents",
+        "question": "What if I've lost the receipt?",
+        "tools": [
+          {
+            "name": "search_documents"
+          }
+        ],
+        "answers": [
+          [
+            "£20"
+          ]
+        ]
+      },
+      {
+        "kind": "documents",
+        "question": "When is it paid if it's approved on the 20th?",
+        "tools": [
+          {
+            "name": "search_documents"
+          }
+        ],
+        "answers": [
+          [
+            "following month",
+            "next month"
+          ]
+        ]
+      }
+    ]
+  },
+  {
+    "id": "leave-year",
+    "turns": [
+      {
+        "kind": "documents",
+        "question": "When does the leave year start?",
+        "tools": [
+          {
+            "name": "search_documents"
+          }
+        ],
+        "answers": [
+          [
+            "1 April",
+            "April 1",
+            "first of April",
+            "1st April"
+          ]
+        ]
+      },
+      {
+        "kind": "documents",
+        "question": "Can I take leave in the second week of July?",
+        "tools": [
+          {
+            "name": "search_documents"
+          }
+        ],
+        "answers": [
+          [
+            "regatta"
+          ]
+        ]
+      },
+      {
+        "kind": "documents",
+        "question": "How long does my manager have to reply to a request?",
+        "tools": [
+          {
+            "name": "search_documents"
+          }
+        ],
+        "answers": [
+          [
+            "3 working days",
+            "three working days"
+          ]
+        ]
+      }
+    ]
+  },
+  {
+    "id": "kestrel-battery-care",
+    "turns": [
+      {
+        "kind": "documents",
+        "question": "How often does a Kestrel battery need a health test?",
+        "tools": [
+          {
+            "name": "search_documents"
+          }
+        ],
+        "answers": [
+          [
+            "6 months",
+            "six months"
+          ]
+        ]
+      },
+      {
+        "kind": "documents",
+        "question": "Can I leave one charging overnight?",
+        "tools": [
+          {
+            "name": "search_documents"
+          }
+        ],
+        "answers": [
+          [
+            "not leave",
+            "don't leave",
+            "never leave",
+            "not be left",
+            "must not",
+            "should not",
+            "shouldn't",
+            "cannot",
+            "can't"
+          ]
+        ]
+      }
+    ]
+  },
+  {
+    "id": "information-requests",
+    "turns": [
+      {
+        "kind": "documents",
+        "question": "How long does the privacy team take to reply when a customer asks for a copy of their information?",
+        "tools": [
+          {
+            "name": "search_documents"
+          }
+        ],
+        "answers": [
+          [
+            "one month",
+            "1 month",
+            "a month"
+          ]
+        ]
+      },
+      {
+        "kind": "documents",
+        "question": "When must I pass the request on to them?",
+        "tools": [
+          {
+            "name": "search_documents"
+          }
+        ],
+        "answers": [
+          [
+            "same day",
+            "day you receive",
+            "day it arrives",
+            "day you get"
+          ]
+        ]
+      }
+    ]
+  }
+]

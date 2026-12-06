@@ -1,44 +1,62 @@
 # 20. Choose the default path by model profile
 
-**Status:** accepted for `small`. Provisional for `local-gpu`, to be confirmed or changed after version 0.5.1. December 2026.
+**Status:** accepted. First decided in version 0.5.0, and changed for `local-gpu` and Foundry in version 0.5.1. December 2026.
+
+## In short
+
+The multi-agent design was built and measured. On this workload, a single agent with a lookup rule matched or beat it, with fewer model calls and in less time, so a single agent with the lookup rule is now the default on every profile. The multi-agent path stays in the code and can still be chosen. Splitting the work between agents is worth it when they need separate permissions, or for long workflows that must be resumed after a failure.
 
 ## Context
 
-Three paths answer questions: the single agent (`SingleAgent`), the single agent followed by the verifier (`SingleAgentVerified`), and the multi-agent path (`MultiAgent`). All three have the same conversation memory. The rule for choosing the default is best accuracy first, then cost.
+Three paths answer questions: the single agent (`SingleAgent`), the single agent followed by the verifier (`SingleAgentVerified`), and the multi-agent path (`MultiAgent`). All three have the same conversation memory. The rule for choosing the default is correct answers first, then refusals and unsupported answers caught, then cost.
 
-The [version 0.5.0 evaluation](../evaluation.md) gives these correct answers:
+In version 0.5.0, the multi-agent path answered far more follow-up questions than the single agent: 32 of 32 rather than 20 on `local-gpu`. The single agent's misses were follow-ups where it called no tool. The multi-agent prompts say that earlier answers are not evidence, and the single agent's prompt didn't. So the `local-gpu` default was the multi-agent path, provisionally, until version 0.5.1 could test that rule on the single agent.
 
-| Profile | Set | Single agent | Single agent, then the verifier | Multi-agent |
-|---|---|---|---|---|
-| `local-gpu` | Single-turn sets (53) | 51 | 48 | 50 |
-| `local-gpu` | Multi-turn set (32) | 20 | 21 | 32 |
-| `local-gpu` | All four sets (85) | 71 | 69 | 82 |
-| `small` | Single-turn sets (53) | 40 | Not run | 37 |
-| `small` | Multi-turn set (32) | 15 | Not run | 20 |
-| `small` | All four sets (85) | 55 | Not run | 57 |
+Version 0.5.1 tried two changes to the single agent, alone and together. The first is the lookup rule, one sentence added to its prompt: call a tool for every question, including a short follow-up, because earlier answers are not evidence. The second rewrites a follow-up question so that it makes sense on its own. A new held-out multi-turn set of 13 conversations was written and committed before either change was built.
 
-By median on the golden set, the multi-agent path took 2.5 times the model calls of the single agent on both profiles, 1.7 times the tokens on `local-gpu` and 2.4 times on `small`, and 2.5 times the time on `local-gpu` and 3.5 times on `small`: 3.7 seconds rather than 1.5, and 42 seconds rather than 12.
+During the evaluation, a replay of "Who is the chief executive?" showed that the single agent sometimes gave an empty reply. At the tool-round limit the tools are taken away, but the local model asked for one more search anyway, so its reply had no text, and the verifier passed it because it had no statements to check. That was fixed in code, with no prompt changed: one final call answers from the evidence with the multi-agent answer prompt and no tools, and if that is empty too, the page shows the refusal with a notice and the verifier reports it as not checked. All seven paths were then run again on `local-gpu` with the same code, after the held-out set had been read. The [evaluation](../evaluation.md) shows the runs before and after the fix side by side. These are the runs after it:
+
+| Path | Single-turn sets (53) | Refusals (10) | Multi-turn, seen (32) | Multi-turn, held out (36) | All sets (126) | Fallback fired | Golden set, by median: model calls, tokens, time |
+|---|---|---|---|---|---|---|---|
+| Single agent | 51 | 10 | 21 | 24 | 101 | 0 | 2, 1,616, 1.5 seconds |
+| Single agent with the lookup rule | 53 | 10 | 32 | 36 | 126 | 2 | 3, 3,254, 2.5 seconds |
+| Single agent with the rewrite | 51 | 10 | 19 | 24 | 99 | 1 | 2, 1,616, 1.5 seconds |
+| Single agent with both | 53 | 10 | 32 | 36 | 126 | 2 | 3, 3,251, 2.5 seconds |
+| Single agent, then the verifier | 49 | 10 | 20 | 22 | 96 | 1 | 3, 2,343, 2.7 seconds |
+| Single agent with the lookup rule, then the verifier | 53 | 10 | 32 | 36 | 126 | 1 | 4, 4,019, 3.9 seconds |
+| Multi-agent | 50 | 10 | 32 | 34 | 121 | No fallback | 5, 2,703, 3.6 seconds |
+
+The refusals are the 5 golden questions and the 5 stage 2 document questions that nothing answers. They are counted in the single-turn sets as well, apart from the 5 document questions, which the total adds. No path gave an empty reply after the fix. The fallback uses the multi-agent answer prompt, which says not to treat earlier answers as evidence, but it never fired on the single agent without the lookup rule, so that baseline didn't get the rule's wording.
+
+On `small`, only two paths were run, before the fix, each taking over an hour on the processor:
+
+| Path | Single-turn sets (53) | Refusals (10) | Multi-turn, seen (32) | Multi-turn, held out (36) | All sets (126) |
+|---|---|---|---|---|---|
+| Single agent | 40 | 4 | 18 | 21 | 81 |
+| Single agent with the lookup rule | 40 | 6 | 20 | 22 | 85 |
 
 ## Decision
 
-The default depends on the model profile. Each profile in the [AppHost settings](../../src/AppHost/appsettings.json) names its path, and `Chat:Mode` overrides it.
+Each profile in the [AppHost settings](../../src/AppHost/appsettings.json) names its path and whether the single agent has the lookup rule. `Chat:Mode` and `Chat:LookupRule` override them.
 
 | Profile | Default | Why |
 |---|---|---|
-| `small` (the default profile) | `SingleAgent` | The multi-agent path is 3.5 times slower, answers fewer one-off questions correctly (37 of 53 rather than 40), and is only 2 of 85 better overall. The small model plans badly, and the verifier is not reliable on it. A fresh clone runs this profile, so the first answers take about 12 seconds rather than 40. |
-| `local-gpu` | `MultiAgent`, provisionally | It has the most correct answers: 82 of 85 rather than 71, all from follow-up questions. |
-| Foundry | `MultiAgent` | Not measured. Foundry's models are large, so it follows `local-gpu`. |
+| `small` (the default profile) | `SingleAgent`, with the lookup rule | It answered 85 of 126 correctly rather than 81, and was no worse on any set, for about a tenth more tokens. The multi-agent path is 3.5 times slower on this profile, and the verifier is not reliable on it. |
+| `local-gpu` | `SingleAgent`, with the lookup rule | It ties for the most correct answers and costs the least of the paths that do. See below. |
+| Foundry | `SingleAgent`, with the lookup rule | Not measured. Foundry's models are large, so it follows `local-gpu`. |
 
-The `local-gpu` default is provisional for three reasons:
+On `local-gpu`, by the rule:
 
-- **The gain is all on follow-up questions.** On one-off questions, the single agent is as accurate or more accurate, and much cheaper.
-- **The gain may come from a prompt rule, not from the split.** The multi-agent prompts say that earlier answers are not evidence, and the single agent's prompt doesn't. The single agent's misses are follow-ups where it called no tool. Version 0.5.1 tests that rule, and a rewrite of the follow-up, on the single agent.
-- **The multi-turn set is no longer held out**, because its failures were read to explain the gap. Version 0.5.1 decides on a new held-out set.
+1. **Correct answers.** The single agent with the lookup rule, with both changes, and with the lookup rule then the verifier each answered all 126 correctly. The multi-agent path missed 3 single-turn questions and 2 held-out follow-ups.
+2. **Refusals and unsupported answers caught.** All three refused all 10. After the single agent with the lookup rule, the verifier rejected and flagged 2 answers that the check counts as correct, and caught no wrong ones, because there were none.
+3. **Cost.** The rewrite adds a model call to every follow-up and added nothing on its own, and the verifier adds a model call to every answer. So the single agent with the lookup rule alone is the default.
+
+Three paths answered all 126 correctly, so these sets can no longer tell the best paths apart. [Issue 16](https://github.com/NEXAARIS-LABS/agentic-ai-on-azure-dotnet/issues/16) proposes a harder set for the next decision.
 
 ## Consequences
 
-- On `small`, follow-up questions are weaker by default: 15 of 32 rather than 20. Someone who asks many follow-ups on a laptop without a graphics card can set `Chat:Mode` to `MultiAgent` and wait longer.
-- On `local-gpu`, the default costs more: about two and a half times the model calls and time.
-- On `small`, the verifier caught 15 of 20 seeded errors, below the 80% bar, and rejected 2 of the 10 good answers, so its verdicts there are not reliable. That is one more reason not to make it part of the default on `small`. On `local-gpu` it caught 19 of 20.
-- If version 0.5.1 shows that the single agent with the lookup rule matches the multi-agent path on the new held-out set, the `local-gpu` default goes back to a single agent, because it is cheaper.
-- A run that stopped can be resumed only on the multi-agent path, so on `small` the **Resume** button doesn't appear by default.
+- **The lookup rule over-fetches.** The single agent now calls a tool for every question, and sometimes one more than it needs, such as a document search for a data question or the same tool twice. On the golden set the right tools were called for 16 of 23 questions rather than 22, and the median question used about twice the tokens of the single agent without the rule, and about a fifth more than the multi-agent path: 3,254 against 1,616 and 2,703. No answers were lost.
+- **The default experience on `local-gpu` is simpler.** It no longer shows the plan, the steps of each agent or the verifier's verdict, and the **Resume** button appears only on the multi-agent path. Set `Chat:Mode` to `MultiAgent` to see them.
+- **The multi-agent path stays.** It is built, tested and measured, and its claims stand. Splitting the work is worth it when agents need separate permissions, such as a data agent that alone can reach customer records, or when a long workflow must be resumed from a checkpoint after a failure. This workload has neither: five tools, one small dataset and a few documents, and answers that take seconds.
+- **The verifier is not part of any default, and can be chosen with `Chat:Mode`.** On `local-gpu` it caught 19 of 20 seeded errors, but on the real sets in version 0.5.1 it found no wrong answers, because there were none, and wrongly flagged 2 correct ones. It is worth turning on for high-stakes answers, or with a weaker model that makes more mistakes for it to catch. After the single agent without the lookup rule, it turned invented follow-up answers into refusals rather than right answers. On `small` it caught 15 of 20, below the 80% bar, and rejected 2 of 10 good answers, so its verdicts there are not reliable.
+- **An empty reply is handled, not prevented.** The local model can still end with no text. The fallback then answers from the evidence, and if that is empty too, the page says so and the verifier doesn't pass it. The fallback fired 2 times in 126 answers for the default path.

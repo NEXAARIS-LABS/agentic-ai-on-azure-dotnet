@@ -25,7 +25,7 @@ internal static partial class AgentWorkflow
     {
         var plan = new PlanExecutor(team, logger);
         var step = new StepExecutor(team, logger, time);
-        var answer = new AnswerExecutor(team);
+        var answer = new AnswerExecutor(team, logger);
         var verify = new VerifyExecutor(team, logger, time);
 
         return new WorkflowBuilder(plan)
@@ -173,7 +173,7 @@ internal static partial class AgentWorkflow
         };
     }
 
-    private sealed class AnswerExecutor(AgentTeam team) : Executor<RunState, RunState>("answer")
+    private sealed class AnswerExecutor(AgentTeam team, ILogger logger) : Executor<RunState, RunState>("answer")
     {
         public override async ValueTask<RunState> HandleAsync(RunState state, IWorkflowContext context, CancellationToken cancellationToken = default)
         {
@@ -193,8 +193,16 @@ internal static partial class AgentWorkflow
                 await context.AddEventAsync(new ReplyPartEvent(new TextPart(text)), cancellationToken);
             }
 
+            // An empty answer is shown as the refusal, with a notice, and the verifier won't check it.
+            var isEmpty = EmptyReply.IsEmpty(answer.ToString());
+            if (isEmpty)
+            {
+                EmptyReply.Log(logger, "multi-agent");
+                await EmitAsync(team, context, [.. EmptyReply.Parts]);
+            }
+
             await EmitAsync(team, context, new StepPart(new(AgentTeam.Orchestrator, "answer", "done")));
-            return WithUsage(team, state with { Answer = answer.ToString(), Attempts = attempt });
+            return WithUsage(team, state with { Answer = isEmpty ? EmptyReply.Text : answer.ToString(), Attempts = attempt, IsEmptyReply = isEmpty });
         }
     }
 
@@ -213,12 +221,13 @@ internal static partial class AgentWorkflow
             if (!team.Reply.AnswerShown && state.Answer is { Length: > 0 } saved)
             {
                 team.Reply.AnswerShown = true;
-                await EmitAsync(team, context, new TextPart(saved));
+                await EmitAsync(team, context, state.IsEmptyReply ? [.. EmptyReply.Parts] : [new TextPart(saved)]);
             }
 
-            var statements = AnswerVerifier.Statements(state.Answer ?? "");
+            var isEmpty = state.IsEmptyReply || EmptyReply.IsEmpty(state.Answer);
+            var statements = isEmpty ? [] : AnswerVerifier.Statements(state.Answer ?? "");
             IReadOnlyList<Verdict> verdicts = [];
-            var isChecked = true;
+            var isChecked = !isEmpty;
             if (statements.Count > 0)
             {
                 await EmitAsync(team, context, new StepPart(new(AgentTeam.Verifier, "verify", "started")));
@@ -252,7 +261,7 @@ internal static partial class AgentWorkflow
             await EmitAsync(
                 team,
                 context,
-                new StepPart(new(AgentTeam.Verifier, "verify", status, statements.Count == 0 ? "nothing to check" : $"{verdicts.Count - rejected.Count} of {verdicts.Count} statements supported")),
+                new StepPart(new(AgentTeam.Verifier, "verify", status, isEmpty ? "empty reply, not checked" : statements.Count == 0 ? "nothing to check" : $"{verdicts.Count - rejected.Count} of {verdicts.Count} statements supported")),
                 new VerdictPart(verdict),
                 new UsagePart(final.Usage));
             await context.YieldOutputAsync(final, cancellationToken);

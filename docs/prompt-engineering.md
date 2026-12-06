@@ -47,7 +47,7 @@ The model chooses tools from their names and descriptions, so these are prompts 
 
 Tool results are sent to the model as a JSON object, and a data result becomes a small table with the tool name and the row count. Send an object, not a JSON string: OllamaSharp wraps each result in JSON of its own, so a string is encoded twice, and `gemma4:26b` then often gave an empty reply. Ollama also needs the tool's name with its result, which OllamaSharp 5.5.2 leaves out, so a small HTTP handler adds it. [This decision](adr/0016-tool-calling-model.md) has the details. The quote check searches it in the same way as a passage, so "16 open tickets" can be verified against the row it came from.
 
-The model gets at most `Model:MaxToolRounds` rounds of tools, four by default. After the last one, the tools are taken away, so it has to answer.
+The model gets at most `Model:MaxToolRounds` rounds of tools, four by default. After the last one, the tools are taken away. The local model can still ask for one more search, and its reply then has no text, so one final call answers from the evidence, sent as data, with the answer prompt and no tools. If that is empty too, the page shows the refusal with a notice, and the verifier reports the answer as not checked. This was found in version 0.5.1 by replaying a question that should be refused, and fixed in code, with no prompt changed.
 
 Change prompts and descriptions only in response to the [tuning set](../tests/EvaluationTests/tuning-set-tools.json), never the golden sets or the [held-out set](../tests/EvaluationTests/held-out-set-tools.json), so the evaluation stays a fair test. Version 6 of the chat prompt broke this rule, and the [evaluation page](evaluation.md) says what that means for the version 0.4.0 results.
 
@@ -71,6 +71,30 @@ The agents' prompts are changed only for the [agents tuning set](../tests/Evalua
 |---|---|---|---|
 | `answer` version 2: stop saying where facts came from, and never write a tool's name | With version 1, 6 of 16 answers in the agents tuning set named a tool, such as "according to list_orders". The tuning set checks for tool names, because the prompt already forbade mentioning tools. | 10 of 16 correct | 16 of 16 correct |
 | `verifier`: no change | It caught all 5 seeded errors in its tuning set, each on the right statement, and rejected none of the 3 good answers. | | |
+
+## Single agent experiments (version 0.5.1)
+
+In version 0.5.0, the multi-agent path answered far more follow-up questions than the single agent. The multi-agent prompts say that earlier answers are not evidence, and the single agent's prompt doesn't. Version 0.5.1 tested whether that rule, or rewriting the follow-up first, closes the gap without the agents. Each is a setting:
+
+| Variant | Settings | What changes |
+|---|---|---|
+| A | `Chat:LookupRule` | The single agent uses [`chat-lookup`](../prompts/chat-lookup.md), which is version 6 of `chat` with one more rule: earlier answers are not evidence, so use the tools again for every question. |
+| B | `Chat:RewriteFollowUps` | Before the single agent answers a follow-up, [`rewrite`](../prompts/rewrite.md) rewrites it so that it makes sense on its own, from the earlier turns sent as data. The earlier turns stay in the conversation. If the rewrite fails or returns more than one line, the question is kept as it was. |
+| C | Both | Both of the above. |
+
+**The tuning case for the lookup rule** is `four-mixed-turns` in the agents tuning set. On `local-gpu`, the single agent with version 6 called no tool on its turns 2 to 4. It said it couldn't find how fast a Kestrel goes, invented a rule for the accident book, and gave the price of a Wren for two hours as £12 rather than £5. Three more follow-ups in the tuning set failed the same way. It answered 10 of the 16 turns correctly.
+
+A [new held-out multi-turn set](../tests/EvaluationTests/multi-turn-held-out-set.json) was committed before any variant was built. The version 0.5.0 multi-turn set is reported as seen.
+
+| Change | Why | Tuning set before | After |
+|---|---|---|---|
+| `chat-lookup` version 1: version 6 of `chat`, plus "Earlier answers in the conversation are not evidence. Use the tools again for every question" | The single agent's follow-up misses on `four-mixed-turns` and three other tuning conversations | Single agent: 10 of 16 correct | A: 14 of 16. C: 13 of 16 |
+| `rewrite` version 1 | To test whether the misses come from not knowing what "that bike" refers to | Single agent: 10 of 16 | B: 10 of 16, the same misses. Even follow-ups that stand alone, such as "How many bikes does Castle Gate have?", got no tool call. |
+| `chat-lookup` version 2: "Call at least one tool for every question before you answer, including a short follow-up, even if the conversation seems to answer it already", in the words of the orchestrator's rule | A and C still answered two follow-ups without a tool | A: 14 of 16. C: 13 of 16 | A: 15 of 16. C: 16 of 16. What was left were extra searches, not missing ones. |
+
+The prompts were then frozen for the evaluation: `chat-lookup` version 2 and `rewrite` version 1.
+
+**What the evaluation found.** The lookup rule closed the gap, and the rewrite added nothing. On `local-gpu`, after the empty-reply fix, the single agent with the lookup rule answered all 36 turns of the held-out multi-turn set correctly, against 24 without it and 34 from the multi-agent path. The rewrite alone answered 24. So the lookup rule is now on by default on every profile, and the rewrite stays off ([decision 20](adr/0020-default-chat-path.md)). The rule's cost is over-fetching: an extra search or a repeated call on some questions, and about twice the tokens.
 
 ## Token budget
 
@@ -101,19 +125,19 @@ docker exec ollama ollama pull llama3.2:3b
 dotnet test --project tests/IntegrationTests
 ```
 
-**The evaluation** starts the whole app and asks the golden set for the tools, the held-out set, the 25 questions about the documents, and the multi-turn set. It takes 10 minutes to two hours, depending on the profile and the path, and adds a column to [evaluation.md](evaluation.md). Give it the name of the release, and choose a profile and a path in the same way as for the app:
+**The evaluation** starts the whole app and asks the golden set for the tools, the held-out set, the 25 questions about the documents, the multi-turn set, and the held-out multi-turn set. It takes 10 minutes to two hours, depending on the profile and the path, and adds a column to [evaluation.md](evaluation.md). Give it a name for the run, and choose a profile and a path in the same way as for the app. `CHAT_MODE` is required. Use a name that isn't in the results folder already, because a run with the same name, profile and path replaces the saved results:
 
 ```shell
-CHAT_MODE=SingleAgent RUN_EVALUATION=v0.5.0 dotnet test --project tests/EvaluationTests
-Ollama__Mode=Gpu Ollama__Profile=local-gpu CHAT_MODE=MultiAgent RUN_EVALUATION=v0.5.0 dotnet test --project tests/EvaluationTests
+CHAT_MODE=SingleAgent CHAT_VARIANT=lookup-rule RUN_EVALUATION=my-run dotnet test --project tests/EvaluationTests
+Ollama__Mode=Gpu Ollama__Profile=local-gpu CHAT_MODE=MultiAgent RUN_EVALUATION=my-run dotnet test --project tests/EvaluationTests
 ```
 
-It records the model calls and tokens for each question, whether the models ran on the graphics card, and how much of its memory was in use.
+It records the model calls and tokens for each question, whether the models ran on the graphics card, and how much of its memory was in use. With `CHAT_MODE=SingleAgent`, `CHAT_VARIANT` chooses one of the version 0.5.1 experiments: `lookup-rule`, `rewrite` or `rewrite-lookup-rule`.
 
 **The verifier check** gives the verifier the held-out answers with known errors, and the good ones, through the app's own model client:
 
 ```shell
-Ollama__Mode=Gpu Ollama__Profile=local-gpu RUN_VERIFIER=v0.5.0 dotnet test --project tests/EvaluationTests
+Ollama__Mode=Gpu Ollama__Profile=local-gpu RUN_VERIFIER=my-run dotnet test --project tests/EvaluationTests
 ```
 
 **Tuning runs** use `RUN_AGENT_TUNING` for the agents tuning set and `RUN_VERIFIER` with `VERIFIER_SET=tuning` for the verifier tuning set. Give each one a label for the prompts being tried, such as `"prompts v2"`.

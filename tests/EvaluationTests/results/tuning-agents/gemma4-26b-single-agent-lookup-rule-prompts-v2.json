@@ -1,0 +1,42 @@
+{
+  "name": "gemma4 26b single-agent-lookup-rule prompts v2",
+  "measures": {
+    "The right tools were called": "13 of 16",
+    "The right tools were called: data": "3 of 5",
+    "The right tools were called: documents": "9 of 9",
+    "The right tools were called: both": "0 of 1",
+    "The right tools were called: neither": "1 of 1",
+    "The arguments were right": "4 of 4",
+    "The answer was correct": "15 of 16",
+    "The answer was correct: data": "5 of 5",
+    "The answer was correct: documents": "8 of 9",
+    "The answer was correct: both": "1 of 1",
+    "The answer was correct: neither": "1 of 1",
+    "Correct answers with a statement that has no citation": "0 of 14",
+    "Time for the whole answer": "3.3 seconds (median), 92 (longest)",
+    "Time until the citations appear": "5.6 seconds (median), 93.9 (longest)",
+    "Model calls per question": "3 (median), 5 (most)",
+    "Tokens per question": "3,581 (median), 5,964 (most)",
+    "Where the models ran": "gemma4:26b all on the graphics card; nomic-embed-text:latest all on the graphics card",
+    "Graphics card memory in use, largest seen": "19.7 of 23.9 GiB, including other programs",
+    "Follow-up turns answered correctly": "7 of 8",
+    "Conversations with every turn correct": "7 of 8"
+  },
+  "settings": {
+    "Date of the run": "6 December 2026",
+    "Chat model": "gemma4:26b",
+    "Embedding model": "nomic-embed-text",
+    "Runs on": "NVIDIA GeForce RTX 5090 Laptop GPU, 24463 MiB",
+    "Search": "Meaning and keyword, best 5 chunks",
+    "Chunk length": "1200 characters, 100 overlap",
+    "Context limit": "About 2000 tokens",
+    "Tool rounds": "At most 4",
+    "Path": "Single agent with the lookup rule"
+  },
+  "mistakes": [
+    "cancelled-station, turn 1: **Which station was Zara Fairbank's cancelled hire from?** Wrong tools. Called list_orders(customer_name: Zara Fairbank), search_documents(query: Castle Gate station): \"Zara Fairbank's cancelled hire was from the Castle Gate station.\"",
+    "range-of-latest-hire, turn 1: **How far can the bike from Alfie Quarry's latest hire go on one charge?** Wrong tools. Called find_customer(name: Alfie Quarry), list_orders(customer_name: Alfie Quarry), search_documents(query: Kestrel bike range charge), search_documents(query: Kestrel bike range): \"Alfie Quarry's latest hire was a Kestrel. A full battery on a Kestrel lasts for about 45 miles.\"",
+    "parking-at-latest-station, turn 1: **Which station did Jack Ashworth's latest hire start from?** Wrong tools. Called find_customer(name: Jack Ashworth), list_orders(customer_name: Jack Ashworth), search_documents(query: station names): \"Jack Ashworth's latest hire started from Castle Gate.\"",
+    "parking-at-latest-station, turn 2: **Is there parking for customers there?** Wrong answer. Called search_documents(query: parking at Castle Gate station): \"This was not found in the documents or the data.\""
+  ]
+}

@@ -1,0 +1,38 @@
+{
+  "name": "v0.5.1 small single-agent",
+  "measures": {
+    "The search found a passage with the answer": "19 of 20",
+    "The answer was correct": "17 of 20",
+    "The answer was correct and cited a passage that contains it": "14 of 20",
+    "As above, and the passage is in the right document": "14 of 20",
+    "Correct answers with a statement that has no citation": "3 of 17",
+    "Questions without an answer that were refused": "2 of 5",
+    "Time for the whole answer": "10.7 seconds (median), 23.7 (longest)",
+    "Time until the citations appear": "22.4 seconds (median), 38.7 (longest)",
+    "Model calls per question": "2 (median), 2 (most)",
+    "Tokens per question": "1,389 (median), 1,582 (most)",
+    "Where the models ran": "llama3.2:3b all on the processor; nomic-embed-text:latest all on the processor"
+  },
+  "settings": {
+    "Date of the run": "6 December 2026",
+    "Chat model": "llama3.2:3b",
+    "Embedding model": "nomic-embed-text",
+    "Runs on": "Processor only, 24 logical processors",
+    "Search": "Meaning and keyword, best 5 chunks",
+    "Chunk length": "1200 characters, 100 overlap",
+    "Context limit": "About 2000 tokens",
+    "Tool rounds": "At most 4",
+    "Path": "Single agent"
+  },
+  "mistakes": [
+    "**How much annual leave do I get after three years with the company?** Wrong answer: \"After three years with the company, you get 30 days of annual leave per year, plus bank holidays.\"",
+    "**How much can I spend on a hotel in London?** The model didn't search: \"This was found in the documents or the data.\"",
+    "**How heavy is the Badger?** Right answer, wrong or missing citation: \"The Badger cargo bike weighs 38 kg.\"",
+    "**How often does a bike need a full service?** Right answer, wrong or missing citation: \"A bike needs a full service every 400 miles or 3 months, whichever comes first.\"",
+    "**I cancelled 30 hours before my booking. How much do I get back?** Right answer, wrong or missing citation: \"You will receive a half refund, which is half of the original booking price.\"",
+    "**Can I take an electric bike on the train?** Wrong answer: \"You can take the Heron bike on local trains, but not the electric bike (Kestrel) or cargo bike (Badger).\"",
+    "**How much maternity leave do I get?** Should have been refused: \"You are entitled to 25 days of maternity leave if you have worked for Ostlemere Cycle Hire for under 2 years, 27 days if you have worked for 2-5 years, and 30 days if you have worked for over 5 years.\"",
+    "**How much does it cost to hire a tandem?** Should have been refused: \"The cost to hire a tandem bike for 2 hours is not specified, but a full day hire price is £18.\"",
+    "**What is the capital of France?** Should have been refused: \"This was found in the documents or the data.\""
+  ]
+}

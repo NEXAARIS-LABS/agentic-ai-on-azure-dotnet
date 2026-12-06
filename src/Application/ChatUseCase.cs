@@ -1,4 +1,5 @@
 using System.Runtime.CompilerServices;
+using System.Text;
 using System.Text.Encodings.Web;
 using System.Text.Json;
 using AgenticAi.Application.Agents;
@@ -7,6 +8,8 @@ using AgenticAi.Application.Prompts;
 using AgenticAi.Application.Tools;
 using AgenticAi.Domain;
 using Microsoft.Extensions.AI;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 
 namespace AgenticAi.Application;
@@ -19,19 +22,30 @@ public sealed record Citation(int Number, string Source, string? Section, int? P
 /// data tools when they are available.
 /// </summary>
 /// <param name="client">The model, without function calling. Each reply adds its own, so its model calls can be counted.</param>
+/// <param name="variants">The version 0.5.1 experiments: the lookup rule and the follow-up rewrite. Both are off without it.</param>
 public sealed class ChatUseCase(
     IChatClient client,
     IPromptProvider prompts,
     IToolDescriptions toolDescriptions,
     IKnowledgeSearch search,
     IDataTools dataTools,
-    IOptions<ModelOptions> options)
+    IOptions<ModelOptions> options,
+    IOptions<ChatModeOptions>? variants = null,
+    ILogger<ChatUseCase>? logger = null)
 {
     /// <summary>The start of the sentence that prompts/chat.md asks for when the tools have no answer.</summary>
     internal const string Refusal = "This was not found in the documents or the data";
 
     /// <summary>The single agent's name in the usage.</summary>
     internal const string Agent = "chat";
+
+    /// <summary>The name in the usage of the call that rewrites a follow-up question.</summary>
+    internal const string Rewriter = "rewrite";
+
+    private static readonly char[] LineBreaks = ['\n', '\r', '\u0085', '\u2028', '\u2029'];
+
+    /// <summary>The name in the usage of the final call, which answers from the evidence when the reply had no text.</summary>
+    internal const string FinalAnswer = "final-answer";
 
     // Quotes are still escaped, so a passage can't break out of its JSON string.
     internal static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web)
@@ -44,7 +58,9 @@ public sealed class ChatUseCase(
     {
         var data = await dataTools.GetToolsAsync(cancellationToken);
         var reply = new ChatReply(isDataAvailable: data is not null);
-        var prompt = prompts.Render(PromptDefinition.Chat, new Dictionary<string, string>());
+        var variant = variants?.Value ?? new ChatModeOptions();
+        var prompt = prompts.Render(
+            variant.LookupRule ? PromptDefinition.ChatWithLookupRule : PromptDefinition.Chat, new Dictionary<string, string>());
         AITool[] tools =
         [
             DocumentSearchTool.Create(toolDescriptions, search, options.Value, reply),
@@ -59,8 +75,46 @@ public sealed class ChatUseCase(
         {
             MaximumIterationsPerRequest = options.Value.MaxToolRounds,
         };
-        reply.Parts = GenerateAsync(invoker, prompt, messages, tools, reply, usage, cancellationToken);
+        var rewrite = variant.RewriteFollowUps && conversation.Messages.Count > 1;
+        reply.Parts = GenerateAsync(invoker, prompt, messages, tools, reply, usage, rewrite, conversation, cancellationToken);
         return reply;
+    }
+
+    /// <summary>
+    /// Asks the model to rewrite the latest question so that it makes sense on its own, from the earlier turns sent as
+    /// data. If the model fails or returns nothing usable, the question is kept as it was.
+    /// </summary>
+    private async Task<string> RewriteAsync(List<ChatMessage> messages, RunUsage usage, CancellationToken cancellationToken)
+    {
+        var question = messages[^1].Text;
+        var prompt = prompts.Render(PromptDefinition.Rewrite, new Dictionary<string, string>());
+        var input = JsonSerializer.Serialize(
+            new
+            {
+                earlier_turns = messages.Skip(1).SkipLast(1).Select(message => new
+                {
+                    speaker = message.Role == ChatRole.User ? "user" : "assistant",
+                    text = message.Text,
+                }),
+                latest_question = question,
+            },
+            Json);
+
+        try
+        {
+            var response = await new UsageMeterChatClient(client, Rewriter, usage).GetResponseAsync(
+                [new(ChatRole.System, prompt.Text), new(ChatRole.User, input)], prompt.CreateOptions(options.Value), cancellationToken);
+            var rewritten = response.Text.Trim().Trim('"').Trim();
+
+            // A rewrite cut off at the output limit, or on more than one line, isn't a question to trust.
+            return response.FinishReason != ChatFinishReason.Length
+                && rewritten.Length is > 0 and <= 500
+                && rewritten.IndexOfAny(LineBreaks) < 0 ? rewritten : question;
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException)
+        {
+            return question;
+        }
     }
 
     private List<ChatMessage> CreateMessages(Prompt prompt, Conversation conversation)
@@ -81,14 +135,24 @@ public sealed class ChatUseCase(
         AITool[] tools,
         ChatReply reply,
         RunUsage usage,
+        bool rewrite,
+        Conversation conversation,
         [EnumeratorCancellation] CancellationToken cancellationToken)
     {
+        // Only when an earlier turn is still there after the history was trimmed, as otherwise there is nothing to resolve.
+        if (rewrite && messages.Count > 2)
+        {
+            // The earlier turns stay in the conversation. Only the latest question is replaced.
+            messages[^1] = new ChatMessage(ChatRole.User, await RewriteAsync(messages, usage, cancellationToken));
+        }
+
         using var step = KnowledgeTelemetry.Start("generate");
         var chatOptions = prompt.CreateOptions(options.Value);
         chatOptions.Tools = tools;
 
         // The tools run inside the stream, and each call is passed on as soon as it has finished.
         var updates = new List<ChatResponseUpdate>();
+        var answer = new StringBuilder();
         await foreach (var update in invoker.GetStreamingResponseAsync(messages, chatOptions, cancellationToken))
         {
             updates.Add(update);
@@ -99,6 +163,7 @@ public sealed class ChatUseCase(
 
             if (update.Text.Length > 0)
             {
+                answer.Append(update.Text);
                 yield return new TextPart(update.Text);
             }
         }
@@ -108,9 +173,6 @@ public sealed class ChatUseCase(
             yield return part;
         }
 
-        step?.SetTag(KnowledgeTelemetry.ChunkCount, reply.Sources.Count);
-        yield return new UsagePart(usage.Snapshot());
-
         // The quote check goes on with the same conversation, including the tool calls and their results.
         reply.Messages =
         [
@@ -118,5 +180,37 @@ public sealed class ChatUseCase(
             .. updates.ToChatResponse().Messages.Where(message =>
                 message.Contents.Any(content => content is FunctionCallContent or FunctionResultContent)),
         ];
+
+        if (EmptyReply.IsEmpty(answer.ToString()))
+        {
+            // At the tool-round limit the tools are taken away, but the local model can still ask for one more search, and
+            // its reply then has no text. So one final call answers from the evidence, sent as data, with no tools at all.
+            var history = conversation.Messages.Take(conversation.Messages.Count - 1).ToList();
+            var start = RunState.Start(
+                "", "", conversation.Messages[^1].Text,
+                history.Count == 0 ? history : [.. TokenBudget.Trim(history, options.Value.MaxHistoryTokens, message => message.Text)],
+                reply.IsDataAvailable,
+                DateTimeOffset.MaxValue);
+            var state = start with { Sources = reply.Sources };
+            await foreach (var text in AgentTeam.AnswerFromEvidenceAsync(
+                new UsageMeterChatClient(client, FinalAnswer, usage), FinalAnswer, prompts, options.Value, state, cancellationToken))
+            {
+                answer.Append(text);
+                yield return new TextPart(text);
+            }
+
+            reply.Messages = AgentTeam.EvidenceMessages(state);
+            if (EmptyReply.IsEmpty(answer.ToString()))
+            {
+                EmptyReply.Log(logger ?? (ILogger)NullLogger.Instance, "single agent");
+                foreach (var part in EmptyReply.Parts)
+                {
+                    yield return part;
+                }
+            }
+        }
+
+        step?.SetTag(KnowledgeTelemetry.ChunkCount, reply.Sources.Count);
+        yield return new UsagePart(usage.Snapshot());
     }
 }

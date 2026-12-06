@@ -28,14 +28,17 @@ var api = builder.AddDotnetProject("api", "../ApiService/ApiService.csproj")
     .WaitFor(memory)
     .WaitForCompletion(indexer);
 
-// SingleAgent (the stage 3 baseline), SingleAgentVerified or MultiAgent. Chat:Mode overrides the default, which depends on
-// the model: see decision 20.
+// The path, SingleAgent, SingleAgentVerified or MultiAgent, and whether the single agent has the lookup rule. Both default by
+// model profile, as decision 20 sets out. Chat:Mode and Chat:LookupRule override them.
 var chatMode = builder.Configuration["Chat:Mode"];
+var lookupRule = builder.Configuration["Chat:LookupRule"];
 
 if (builder.Configuration["ModelProvider:Provider"] == "Foundry")
 {
-    // Foundry's models are large, like local-gpu's, so they get its default.
-    chatMode ??= "MultiAgent";
+    // Foundry's models are large, like local-gpu's, so they get its defaults.
+    var large = OllamaSettings.ReadProfile(builder.Configuration, "local-gpu");
+    chatMode ??= large.ChatMode;
+    lookupRule ??= large.LookupRule.ToString();
 
     api.WithEnvironment("Model__Name", builder.Configuration["Model:Name"])
         // Off unless asked for, because some reasoning models reject temperature and top_p.
@@ -54,6 +57,7 @@ else
 {
     var settings = OllamaSettings.Read(builder.Configuration);
     chatMode ??= settings.Models.ChatMode;
+    lookupRule ??= settings.Models.LookupRule.ToString();
     api.WithEnvironment("Model__Name", settings.Models.Chat);
     foreach (var service in new[] { api, indexer })
     {
@@ -83,7 +87,13 @@ else
     }
 }
 
-api.WithEnvironment("Chat__Mode", chatMode);
+api.WithEnvironment("Chat__Mode", chatMode).WithEnvironment("Chat__LookupRule", lookupRule);
+
+// The version 0.5.1 experiment that wasn't kept, off unless set. See decision 20.
+if (builder.Configuration["Chat:RewriteFollowUps"] is { } rewrite)
+{
+    api.WithEnvironment("Chat__RewriteFollowUps", rewrite);
+}
 
 builder.AddDotnetProject("web", "../Web/Web.csproj")
     .WithExternalHttpEndpoints()

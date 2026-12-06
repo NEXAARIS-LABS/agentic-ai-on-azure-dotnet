@@ -56,6 +56,34 @@ public class VerifiedChatUseCaseTests
         Assert.Equal("refunds.md", reply.Sources[0].Source);
     }
 
+    [Fact]
+    public async Task Reports_an_empty_reply_as_not_checked_and_never_calls_the_verifier()
+    {
+        var model = new AgentModel { KeepsSearching = true }.Answers("");
+
+        var (_, parts) = await AskAsync(model);
+
+        Assert.Empty(model.RequestsFor("verifier"));
+        Assert.Contains(parts, part => part is NoticePart { Notice: NoticePart.EmptyReply });
+        var verdict = Assert.Single(parts.OfType<VerdictPart>()).Verdict;
+        Assert.False(verdict.Checked);
+        Assert.False(verdict.Flagged);
+        Assert.Contains(parts, part => part is StepPart { Step: { Agent: "verifier", Status: "failed", Detail: "empty reply, not checked" } });
+    }
+
+    [Fact]
+    public async Task Reports_an_empty_second_answer_as_not_checked()
+    {
+        var model = new AgentModel().Answers("Refunds take 10 working days.", "").Verdicts(["wrong_figure"]);
+
+        var (_, parts) = await AskAsync(model);
+
+        Assert.Single(model.RequestsFor("verifier"));
+        Assert.Equal("This was not found in the documents or the data.", string.Concat(parts.OfType<TextPart>().SkipWhile(part => part.Text != "This was not found in the documents or the data.").Select(part => part.Text)));
+        Assert.Contains(parts, part => part is NoticePart { Notice: NoticePart.EmptyReply });
+        Assert.False(Assert.Single(parts.OfType<VerdictPart>()).Verdict.Checked);
+    }
+
     private static async Task<(ChatReply Reply, List<ReplyPart> Parts)> AskAsync(AgentModel model)
     {
         var options = Options.Create(new ModelOptions { Name = "test-model" });

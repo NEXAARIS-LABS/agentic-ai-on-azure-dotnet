@@ -5,6 +5,12 @@ public sealed record PromptDefinition(string Id, IReadOnlyList<string> Variables
 {
     public static PromptDefinition Chat { get; } = new("chat", []);
 
+    /// <summary>The chat prompt with the lookup rule: an experiment on the single agent in version 0.5.1.</summary>
+    public static PromptDefinition ChatWithLookupRule { get; } = new("chat-lookup", []);
+
+    /// <summary>Rewrites a follow-up question so that it makes sense on its own: an experiment in version 0.5.1.</summary>
+    public static PromptDefinition Rewrite { get; } = new("rewrite", []);
+
     public static PromptDefinition Quotes { get; } = new("quotes", []);
 
     public static PromptDefinition Summary { get; } = new("summary", ["max_points"]);
@@ -22,5 +28,5 @@ public sealed record PromptDefinition(string Id, IReadOnlyList<string> Variables
     public static PromptDefinition Verifier { get; } = new("verifier", []);
 
     public static IReadOnlyList<PromptDefinition> All { get; } =
-        [Chat, Quotes, Summary, Orchestrator, Answer, Retriever, DataAgent, Verifier];
+        [Chat, ChatWithLookupRule, Rewrite, Quotes, Summary, Orchestrator, Answer, Retriever, DataAgent, Verifier];
 }

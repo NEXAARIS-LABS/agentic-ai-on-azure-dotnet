@@ -20,6 +20,9 @@ public sealed record NoticePart(string Notice) : ReplyPart
 
     /// <summary>A limit on steps, tokens or time stopped the agents early, so the answer uses what they had found.</summary>
     public const string LimitReached = "limit-reached";
+
+    /// <summary>The model gave no answer, even from the evidence, so the refusal is shown in its place.</summary>
+    public const string EmptyReply = "empty-reply";
 }
 
 /// <summary>The id of an agent run, so that an interrupted reply can be resumed.</summary>

@@ -1,0 +1,45 @@
+{
+  "name": "gemma4 26b single-agent prompt v6",
+  "measures": {
+    "The right tools were called": "9 of 16",
+    "The right tools were called: data": "4 of 5",
+    "The right tools were called: documents": "4 of 9",
+    "The right tools were called: both": "0 of 1",
+    "The right tools were called: neither": "1 of 1",
+    "The arguments were right": "4 of 4",
+    "The answer was correct": "10 of 16",
+    "The answer was correct: data": "4 of 5",
+    "The answer was correct: documents": "4 of 9",
+    "The answer was correct: both": "1 of 1",
+    "The answer was correct: neither": "1 of 1",
+    "Correct answers with a statement that has no citation": "0 of 9",
+    "Time for the whole answer": "1.2 seconds (median), 114.4 (longest)",
+    "Time until the citations appear": "2.5 seconds (median), 115.8 (longest)",
+    "Model calls per question": "2 (median), 4 (most)",
+    "Tokens per question": "1,625 (median), 4,102 (most)",
+    "Where the models ran": "gemma4:26b all on the graphics card; nomic-embed-text:latest all on the graphics card",
+    "Graphics card memory in use, largest seen": "19.7 of 23.9 GiB, including other programs",
+    "Follow-up turns answered correctly": "2 of 8",
+    "Conversations with every turn correct": "4 of 8"
+  },
+  "settings": {
+    "Date of the run": "6 December 2026",
+    "Chat model": "gemma4:26b",
+    "Embedding model": "nomic-embed-text",
+    "Runs on": "NVIDIA GeForce RTX 5090 Laptop GPU, 24463 MiB",
+    "Search": "Meaning and keyword, best 5 chunks",
+    "Chunk length": "1200 characters, 100 overlap",
+    "Context limit": "About 2000 tokens",
+    "Tool rounds": "At most 4",
+    "Path": "Single agent"
+  },
+  "mistakes": [
+    "four-mixed-turns, turn 2: **How fast can that bike go?** Wrong tools, wrong answer. Called no tools: \"This was not found in the documents or the data.\"",
+    "four-mixed-turns, turn 3: **How long do I have to record an accident in the accident book?** Wrong tools, wrong answer. Called no tools: \"Accidents must be recorded in the accident book as soon as possible after they occur.\"",
+    "four-mixed-turns, turn 4: **What is the price of a Wren for two hours?** Wrong tools, wrong answer. Called no tools: \"A Wren costs £12.00 for a two-hour hire.\"",
+    "servicing, turn 2: **And a full service?** Wrong tools, wrong answer. Called no tools: \"A full service should be carried out every 6 months.\"",
+    "two-ticket-states, turn 2: **And is any of his tickets waiting for a reply?** Wrong tools, wrong answer. Called no tools: \"No, Theo Holloway does not have any tickets with a status of waiting.\"",
+    "off-topic-then-station, turn 2: **How many bikes does Castle Gate have?** Wrong tools, wrong answer. Called no tools: \"This was not found in the documents or the data.\"",
+    "range-of-latest-hire, turn 1: **How far can the bike from Alfie Quarry's latest hire go on one charge?** Wrong tools. Called find_customer(name: Alfie Quarry), list_orders(customer_name: Alfie Quarry), search_documents(query: Kestrel bike range charge): \"The Kestrel bike from Alfie Quarry's latest hire can go about 45 miles on a full charge.\""
+  ]
+}

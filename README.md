@@ -22,7 +22,9 @@ The console prints a link to the Aspire dashboard. Open the `web` resource from 
 - "Which bikes has Maya Patel hired?" asks the data.
 - "Did Maya Patel pay the list price for her Kestrel week hire?" needs both.
 
-Out of the box, with the small model, one agent answers each question with every tool. With the larger model (`local-gpu`, below), four agents answer by default. An orchestrator plans which specialists to ask, a retriever searches the documents, a data agent calls the data tools, and a verifier checks the answer against what they found. [This decision](docs/adr/0020-default-chat-path.md) explains why the default depends on the model, and you can [choose either](#choose-the-single-agent-or-the-agents).
+Out of the box, one agent answers each question with every tool, and looks things up again for every follow-up. You can also [choose four agents](#choose-the-single-agent-or-the-agents): an orchestrator plans which specialists to ask, a retriever searches the documents, a data agent calls the data tools, and a verifier checks the answer against what they found.
+
+**The multi-agent design was built and measured, and it isn't the default.** On this workload, a single agent with a lookup rule matched or beat it, with fewer model calls and in less time, though with about a fifth more tokens. Splitting the work between agents is worth it when they need separate permissions, or for long workflows that must be resumed after a failure. [This decision](docs/adr/0020-default-chat-path.md) gives the figures.
 
 Each answer shows the tool calls with their arguments and the number of rows or passages, and the model calls and tokens used. From the agents, it also shows the steps taken, which agent did what, and the verifier's verdict. Select a number in the answer to see where it came from. The dashboard shows one trace for each question, with every agent, step and tool call, and the tokens used.
 
@@ -30,7 +32,7 @@ The chat remembers the conversation for a day, so follow-up questions such as "H
 
 The documents are indexed and the database is created and seeded when the app starts. To index the documents again after a change, restart the `indexer` resource from the dashboard. The chat only answers from the documents and the data, so it doesn't work as a general assistant.
 
-The first run downloads Ollama, a small language model, an embedding model, SQL Server, Data API builder and the Cosmos DB emulator, several gigabytes in total, so it takes a few minutes. No GPU is needed, but answers are faster and better with one. On the processor, an answer takes about 12 seconds, or about 40 from the agents.
+The first run downloads Ollama, a small language model, an embedding model, SQL Server, Data API builder and the Cosmos DB emulator, several gigabytes in total, so it takes a few minutes. No GPU is needed, but answers are faster and better with one. On the processor, the answer's text appears after about 11 seconds, and its checked citations after about 27, by median. The agents take about 40 seconds for the text.
 
 **Before you try it:**
 
@@ -66,13 +68,17 @@ dotnet user-secrets --project src/AppHost set "Ollama:Profile" "local-gpu"
 dotnet user-secrets --project src/AppHost set "Chat:Mode" "SingleAgent"
 ```
 
-| `Chat:Mode` | What answers |
-|---|---|
-| `SingleAgent` | One agent with every tool, as in stage 3. The default on `small`. Faster, and as accurate on one-off questions |
-| `MultiAgent` | The orchestrator, retriever, data agent and verifier. The default on `local-gpu` and Foundry. Better on follow-up questions |
-| `SingleAgentVerified` | The single agent, then the verifier |
+| `Chat:Mode` | What answers | When it is worth turning on |
+|---|---|---|
+| `SingleAgent` | One agent with every tool. The default on every profile, with the lookup rule | For most questions |
+| `SingleAgentVerified` | The single agent, then the verifier, which checks each statement against the sources | For high-stakes answers, or with a weaker model that makes more mistakes for the verifier to catch |
+| `MultiAgent` | The orchestrator, retriever, data agent and verifier. Shows each step, and can resume a reply that stopped | When agents need separate permissions, such as a data agent that alone can reach customer records, or for long workflows that must be resumed after a failure |
 
-The [evaluation](docs/evaluation.md) compares them, and [this decision](docs/adr/0020-default-chat-path.md) explains the defaults. The one for `local-gpu` is provisional until version 0.5.1.
+`Chat:LookupRule` is `true` by default. It tells the single agent to call a tool for every question, including a short follow-up, because earlier answers are not evidence. Set it to `false` for the stage 3 single agent, which answered 21 of the 32 turns of the multi-turn set correctly on `local-gpu`, against 32 with the rule. **The rule over-fetches:** the single agent sometimes calls one tool more than it needs. On the golden set the right tools were called for 16 of 23 questions rather than 22, and the median question used about twice the tokens, with no answers lost.
+
+The [evaluation](docs/evaluation.md) compares them, and [this decision](docs/adr/0020-default-chat-path.md) explains the defaults. On `local-gpu`, the single agent with the lookup rule, the same with the follow-up rewrite, and the same followed by the verifier all answered 126 of 126 correctly, so the current sets can no longer tell the best paths apart. [Issue 16](https://github.com/NEXAARIS-LABS/agentic-ai-on-azure-dotnet/issues/16) proposes a harder set.
+
+**What the verifier found.** On `local-gpu` it caught 19 of 20 seeded errors. On the real sets in version 0.5.1, after the single agent with the lookup rule, it found no wrong answers, because there were none, and wrongly flagged 2 correct ones.
 
 **On `small`, the verifier's verdicts are not reliable.** It caught 15 of 20 seeded errors, below the 80% bar, missed 5 of 6 wrong sources, and rejected 2 of 10 good answers. On `local-gpu` it caught 19 of 20. `POST /chat` takes `{ "sessionId": "...", "message": "..." }`, and the first event of the reply gives the session id to send with the next message.
 
@@ -97,7 +103,7 @@ This follows Microsoft's documentation but has not been tested against a live de
 - [x] **1 Models:** streaming chat with Ollama locally or Microsoft Foundry in Azure, and tested prompts
 - [x] **2 Grounding:** answers from your documents, with citations. [Evaluation results](docs/evaluation.md)
 - [x] **3 Tools:** SQL through Data API builder and an MCP server, with the model choosing between documents and data. [Evaluation results](docs/evaluation.md)
-- [x] **4 Agents:** orchestrator, retriever, data and verifier agents, with memory and checkpoints in Cosmos DB. [Evaluation results](docs/evaluation.md)
+- [x] **4 Agents:** orchestrator, retriever, data and verifier agents, with memory and checkpoints in Cosmos DB, measured against a single agent with a lookup rule, which is the default. [Evaluation results](docs/evaluation.md)
 - [ ] **5 Trust:** Entra ID, managed identity, Key Vault, Content Safety and evaluations
 - [ ] **6 Production:** deployment with Terraform, API Management and OpenTelemetry
 
