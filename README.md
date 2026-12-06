@@ -74,7 +74,7 @@ dotnet user-secrets --project src/AppHost set "Chat:Mode" "SingleAgent"
 | `MultiAgent` | The orchestrator, retriever, data agent and verifier. Shows each step, and can resume a reply that stopped |
 | `SingleAgentVerified` | The single agent, then the verifier |
 
-`Chat:LookupRule` is `true` by default. It tells the single agent to call a tool for every question, including a short follow-up, because earlier answers are not evidence. Set it to `false` for the stage 3 single agent, which answered 20 of 32 follow-up questions correctly on `local-gpu`, against 32 with the rule. **The rule over-fetches:** the single agent sometimes calls one tool more than it needs. On the golden set the right tools were called for 16 of 23 questions rather than 22, and the median question used about twice the tokens, with no answers lost.
+`Chat:LookupRule` is `true` by default. It tells the single agent to call a tool for every question, including a short follow-up, because earlier answers are not evidence. Set it to `false` for the stage 3 single agent, which answered 21 of the 32 turns of the multi-turn set correctly on `local-gpu`, against 32 with the rule. **The rule over-fetches:** the single agent sometimes calls one tool more than it needs. On the golden set the right tools were called for 16 of 23 questions rather than 22, and the median question used about twice the tokens, with no answers lost.
 
 The [evaluation](docs/evaluation.md) compares them, and [this decision](docs/adr/0020-default-chat-path.md) explains the defaults.
 

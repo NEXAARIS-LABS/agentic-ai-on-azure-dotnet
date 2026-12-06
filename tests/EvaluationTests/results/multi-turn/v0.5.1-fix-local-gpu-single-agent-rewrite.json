@@ -1,0 +1,53 @@
+{
+  "name": "v0.5.1-fix local-gpu single-agent-rewrite",
+  "measures": {
+    "The right tools were called": "20 of 32",
+    "The right tools were called: data": "10 of 10",
+    "The right tools were called: documents": "9 of 21",
+    "The right tools were called: both": "0 of 0",
+    "The right tools were called: neither": "1 of 1",
+    "The arguments were right": "9 of 9",
+    "The answer was correct": "19 of 32",
+    "The answer was correct: data": "9 of 10",
+    "The answer was correct: documents": "9 of 21",
+    "The answer was correct: both": "0 of 0",
+    "The answer was correct: neither": "1 of 1",
+    "Correct answers with a statement that has no citation": "2 of 18",
+    "Time for the whole answer": "1.3 seconds (median), 3.2 (longest)",
+    "Time until the citations appear": "2.4 seconds (median), 5.2 (longest)",
+    "Model calls per question": "2 (median), 4 (most)",
+    "Tokens per question": "1,665 (median), 3,450 (most)",
+    "Empty replies, shown as not found": "0 of 32",
+    "Answers written from the evidence after a reply with no text": "0 of 32",
+    "Where the models ran": "gemma4:26b all on the graphics card; nomic-embed-text:latest all on the graphics card",
+    "Graphics card memory in use, largest seen": "19.7 of 23.9 GiB, including other programs",
+    "Follow-up turns answered correctly": "7 of 20",
+    "Conversations with every turn correct": "2 of 12"
+  },
+  "settings": {
+    "Date of the run": "6 December 2026",
+    "Chat model": "gemma4:26b",
+    "Embedding model": "nomic-embed-text",
+    "Runs on": "NVIDIA GeForce RTX 5090 Laptop GPU, 24463 MiB",
+    "Search": "Meaning and keyword, best 5 chunks",
+    "Chunk length": "1200 characters, 100 overlap",
+    "Context limit": "About 2000 tokens",
+    "Tool rounds": "At most 4",
+    "Path": "Single agent, with follow-up questions rewritten first"
+  },
+  "mistakes": [
+    "wren-for-a-week, turn 3: **And what does it cost for a week?** Wrong tools, wrong answer. Called no tools: \"A Wren bike costs £45 for a week.\"",
+    "castle-gate-access, turn 3: **Does it have step-free access?** Wrong tools, wrong answer. Called no tools: \"This was not found in the documents or the data.\"",
+    "frequent-hirer, turn 2: **Does he have a support ticket that is still open?** Wrong answer. Called list_tickets(customer_name: Max Upton): \"Yes, Max Upton has one open support ticket regarding lost property.\"",
+    "cargo-bike-limits, turn 3: **Can the customer return it to a different station?** Wrong tools, wrong answer. Called no tools: \"Yes, customers can return bikes to any station. However, if the station is outside the original hire zone, an additional fee may apply.\"",
+    "hotel-claims, turn 2: **And outside London?** Wrong tools, wrong answer. Called no tools: \"For locations outside of London, you can claim up to £100 per night for a hotel.\"",
+    "hotel-claims, turn 3: **Who approves a claim of £200?** Wrong tools, wrong answer. Called no tools: \"Claims over £150 must be approved by a Department Manager.\"",
+    "keeping-records, turn 2: **What about copies of photo ID?** Wrong tools, wrong answer. Called no tools: \"Copies of photo ID are kept for 12 months.\"",
+    "cargo-deposit, turn 3: **What deposit would we hold for that bike?** Wrong tools, wrong answer. Called no tools: \"This was not found in the documents or the data.\"",
+    "cancelled-week, turn 3: **Can the refund go to a different card?** Wrong tools, wrong answer. Called no tools: \"Refunds are always processed back to the original payment method used for the booking.\"",
+    "largest-station, turn 2: **How many bikes does it have?** Wrong tools, wrong answer. Called no tools: \"This was not found in the documents or the data.\"",
+    "largest-station, turn 3: **When does it close in the winter?** Wrong tools, wrong answer. Called no tools: \"Riverside station closes at 20:00 during the winter.\"",
+    "battery-safety, turn 2: **What should I do if one is swollen?** Wrong tools, wrong answer. Called no tools: \"If a battery is swollen, do not use it or attempt to charge it. Place it in the designated fire-safe container and inform your supervisor immediately.\"",
+    "battery-safety, turn 3: **When are the fire drills?** Wrong tools, wrong answer. Called no tools: \"This was not found in the documents or the data.\""
+  ]
+}

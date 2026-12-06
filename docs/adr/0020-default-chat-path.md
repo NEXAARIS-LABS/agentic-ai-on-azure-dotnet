@@ -12,21 +12,23 @@ Three paths answer questions: the single agent (`SingleAgent`), the single agent
 
 In version 0.5.0, the multi-agent path answered far more follow-up questions than the single agent: 32 of 32 rather than 20 on `local-gpu`. The single agent's misses were follow-ups where it called no tool. The multi-agent prompts say that earlier answers are not evidence, and the single agent's prompt didn't. So the `local-gpu` default was the multi-agent path, provisionally, until version 0.5.1 could test that rule on the single agent.
 
-Version 0.5.1 tried two changes to the single agent, alone and together. The first is the lookup rule, one sentence added to its prompt: call a tool for every question, including a short follow-up, because earlier answers are not evidence. The second rewrites a follow-up question so that it makes sense on its own. A new held-out multi-turn set of 13 conversations was written and committed before either change was built. The [version 0.5.1 evaluation](../evaluation.md) gives these results on `local-gpu`:
+Version 0.5.1 tried two changes to the single agent, alone and together. The first is the lookup rule, one sentence added to its prompt: call a tool for every question, including a short follow-up, because earlier answers are not evidence. The second rewrites a follow-up question so that it makes sense on its own. A new held-out multi-turn set of 13 conversations was written and committed before either change was built.
 
-| Path | Single-turn sets (53) | Refusals (10) | Multi-turn, seen (32) | Multi-turn, held out (36) | All sets (126) | Golden set, by median: model calls, tokens, time |
-|---|---|---|---|---|---|---|
-| Single agent | 51 | 10 | 20 | 23 | 99 | 2, 1,617, 1.6 seconds |
-| Single agent with the lookup rule | 53 | 9 | 32 | 36 | 125 | 3, 3,248, 3.1 seconds |
-| Single agent with the rewrite | 51 | 10 | 19 | 24 | 99 | 2, 1,618, 1.6 seconds |
-| Single agent with both | 53 | 10 | 32 | 36 | 126 | 3, 3,250, 2.6 seconds |
-| Single agent, then the verifier | 50 | 10 | 21 | 23 | 99 | 3, 2,344, 2.6 seconds |
-| Single agent with the lookup rule, then the verifier | 53 | 8 | 32 | 36 | 124 | 4, 4,023, 4.1 seconds |
-| Multi-agent | 50 | 10 | 32 | 34 | 121 | 5, 2,703, 3.9 seconds |
+During the evaluation, a replay of "Who is the chief executive?" showed that the single agent sometimes gave an empty reply. At the tool-round limit the tools are taken away, but the local model asked for one more search anyway, so its reply had no text, and the verifier passed it because it had no statements to check. That was fixed in code, with no prompt changed: one final call answers from the evidence with the multi-agent answer prompt and no tools, and if that is empty too, the page shows the refusal with a notice and the verifier reports it as not checked. All seven paths were then run again on `local-gpu` with the same code, after the held-out set had been read. The [evaluation](../evaluation.md) shows the runs before and after the fix side by side. These are the runs after it:
 
-The refusals are the 5 golden questions and the 5 stage 2 document questions that nothing answers. They are counted in the single-turn sets as well, apart from the 5 document questions, which the total adds. The single agent with the lookup rule, then the verifier, was run last, after the held-out set had been read, with no prompts changed.
+| Path | Single-turn sets (53) | Refusals (10) | Multi-turn, seen (32) | Multi-turn, held out (36) | All sets (126) | Fallback fired | Golden set, by median: model calls, tokens, time |
+|---|---|---|---|---|---|---|---|
+| Single agent | 51 | 10 | 21 | 24 | 101 | 0 | 2, 1,616, 1.5 seconds |
+| Single agent with the lookup rule | 53 | 10 | 32 | 36 | 126 | 2 | 3, 3,254, 2.5 seconds |
+| Single agent with the rewrite | 51 | 10 | 19 | 24 | 99 | 1 | 2, 1,616, 1.5 seconds |
+| Single agent with both | 53 | 10 | 32 | 36 | 126 | 2 | 3, 3,251, 2.5 seconds |
+| Single agent, then the verifier | 49 | 10 | 20 | 22 | 96 | 1 | 3, 2,343, 2.7 seconds |
+| Single agent with the lookup rule, then the verifier | 53 | 10 | 32 | 36 | 126 | 1 | 4, 4,019, 3.9 seconds |
+| Multi-agent | 50 | 10 | 32 | 34 | 121 | No fallback | 5, 2,703, 3.6 seconds |
 
-On `small`, only two paths were run, each taking over an hour on the processor:
+The refusals are the 5 golden questions and the 5 stage 2 document questions that nothing answers. They are counted in the single-turn sets as well, apart from the 5 document questions, which the total adds. No path gave an empty reply after the fix. The fallback uses the multi-agent answer prompt, which says not to treat earlier answers as evidence, but it never fired on the single agent without the lookup rule, so that baseline didn't get the rule's wording.
+
+On `small`, only two paths were run, before the fix, each taking over an hour on the processor:
 
 | Path | Single-turn sets (53) | Refusals (10) | Multi-turn, seen (32) | Multi-turn, held out (36) | All sets (126) |
 |---|---|---|---|---|---|
@@ -45,14 +47,14 @@ Each profile in the [AppHost settings](../../src/AppHost/appsettings.json) names
 
 On `local-gpu`, by the rule:
 
-1. **Correct answers.** The single agent with the lookup rule, with both changes, and with the lookup rule then the verifier all answered every answerable question correctly. The multi-agent path missed 3 single-turn questions and 2 held-out follow-ups.
-2. **Refusals and unsupported answers caught.** The single agent with both changes refused all 10, with the lookup rule 9, and with the lookup rule then the verifier 8. Every miss was an empty reply, not an invented answer. The rewrite can't account for the difference, because it doesn't run on a first question, and in a replay the single agent with the lookup rule gave an empty reply to "Who is the chief executive?" 4 times in 10. The verifier caught none of these: an empty answer has no statements, so it passes as checked. It flagged 2 answers that the check counts as correct, and caught no wrong ones, because there were none.
+1. **Correct answers.** The single agent with the lookup rule, with both changes, and with the lookup rule then the verifier each answered all 126 correctly. The multi-agent path missed 3 single-turn questions and 2 held-out follow-ups.
+2. **Refusals and unsupported answers caught.** All three refused all 10. After the single agent with the lookup rule, the verifier rejected and flagged 2 answers that the check counts as correct, and caught no wrong ones, because there were none.
 3. **Cost.** The rewrite adds a model call to every follow-up and added nothing on its own, and the verifier adds a model call to every answer. So the single agent with the lookup rule alone is the default.
 
 ## Consequences
 
-- **The lookup rule over-fetches.** The single agent now calls a tool for every question, and sometimes one more than it needs, such as a document search for a data question or the same tool twice. On the golden set the right tools were called for 16 of 23 questions rather than 22, and the median question used about twice the tokens of the single agent without the rule, and about a fifth more than the multi-agent path. No answers were lost.
+- **The lookup rule over-fetches.** The single agent now calls a tool for every question, and sometimes one more than it needs, such as a document search for a data question or the same tool twice. On the golden set the right tools were called for 16 of 23 questions rather than 22, and the median question used about twice the tokens of the single agent without the rule, and about a fifth more than the multi-agent path: 3,254 against 1,616 and 2,703. No answers were lost.
 - **The default experience on `local-gpu` is simpler.** It no longer shows the plan, the steps of each agent or the verifier's verdict, and the **Resume** button appears only on the multi-agent path. Set `Chat:Mode` to `MultiAgent` to see them.
 - **The multi-agent path stays.** It is built, tested and measured, and its claims stand. Splitting the work is worth it when agents need separate permissions, such as a data agent that alone can reach customer records, or when a long workflow must be resumed from a checkpoint after a failure. This workload has neither: five tools, one small dataset and a few documents, and answers that take seconds.
-- **The verifier is not part of any default.** On `local-gpu` it caught 19 of 20 seeded errors, but in version 0.5.1 it didn't make the answers more correct, and it can't catch an empty reply. On `small` it caught 15 of 20, below the 80% bar, and rejected 2 of 10 good answers, so its verdicts there are not reliable.
-- **An empty reply is a known fault.** The local model sometimes ends with no text after its last tool call, and the page then shows an empty answer. It is reported as measured.
+- **The verifier is not part of any default.** On `local-gpu` it caught 19 of 20 seeded errors, but in version 0.5.1 it didn't make the answers more correct. After the single agent without the lookup rule, it turned invented follow-up answers into refusals rather than right answers. On `small` it caught 15 of 20, below the 80% bar, and rejected 2 of 10 good answers, so its verdicts there are not reliable.
+- **An empty reply is handled, not prevented.** The local model can still end with no text. The fallback then answers from the evidence, and if that is empty too, the page says so and the verifier doesn't pass it. The fallback fired 2 times in 126 answers for the default path.

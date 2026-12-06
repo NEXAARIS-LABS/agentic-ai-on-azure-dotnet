@@ -1,0 +1,45 @@
+{
+  "name": "v0.5.1-fix local-gpu single-agent-rewrite-lookup-rule",
+  "measures": {
+    "The right tools were called": "16 of 23",
+    "The right tools were called: data": "6 of 8",
+    "The right tools were called: documents": "5 of 5",
+    "The right tools were called: both": "1 of 5",
+    "The right tools were called: neither": "4 of 5",
+    "The arguments were right": "10 of 10",
+    "The answer was correct": "23 of 23",
+    "The answer was correct: data": "8 of 8",
+    "The answer was correct: documents": "5 of 5",
+    "The answer was correct: both": "5 of 5",
+    "The answer was correct: neither": "5 of 5",
+    "Correct answers with a statement that has no citation": "3 of 18",
+    "Time for the whole answer": "2.5 seconds (median), 93.3 (longest)",
+    "Time until the citations appear": "3.9 seconds (median), 95 (longest)",
+    "Model calls per question": "3 (median), 5 (most)",
+    "Tokens per question": "3,251 (median), 5,743 (most)",
+    "Empty replies, shown as not found": "0 of 23",
+    "Answers written from the evidence after a reply with no text": "0 of 23",
+    "Where the models ran": "gemma4:26b all on the graphics card; nomic-embed-text:latest all on the graphics card",
+    "Graphics card memory in use, largest seen": "19.7 of 23.9 GiB, including other programs"
+  },
+  "settings": {
+    "Date of the run": "6 December 2026",
+    "Chat model": "gemma4:26b",
+    "Embedding model": "nomic-embed-text",
+    "Runs on": "NVIDIA GeForce RTX 5090 Laptop GPU, 24463 MiB",
+    "Search": "Meaning and keyword, best 5 chunks",
+    "Chunk length": "1200 characters, 100 overlap",
+    "Context limit": "About 2000 tokens",
+    "Tool rounds": "At most 4",
+    "Path": "Single agent with the lookup rule, with follow-up questions rewritten first"
+  },
+  "mistakes": [
+    "**How many support tickets are open?** Wrong tools. Called ticket_summary(), list_tickets(status: open): \"There are 16 open support tickets.\"",
+    "**How many tickets are waiting for a reply from the customer?** Wrong tools. Called ticket_summary(), list_tickets(status: waiting): \"There are 10 tickets waiting for a reply from the customer.\"",
+    "**Did Maya Patel pay the list price for the Kestrel week hire?** Wrong tools. Called find_customer(name: Maya Patel), list_orders(customer_name: Maya Patel), search_documents(query: Kestrel week hire price), search_documents(query: Ostlemere resident discount): \"Yes, Maya Patel paid the list price of £150 for the Kestrel week hire.\"",
+    "**Owen Hughes cancelled a booking 30 hours before it started. How much of it should be refunded?** Wrong tools. Called find_customer(name: Owen Hughes), list_orders(customer_name: Owen Hughes), search_documents(query: refund policy cancellation), search_documents(query: refund policy): \"Since the booking was cancelled 30 hours before it started, the customer is entitled to half the price. For order 1174, this would be a refund of £21.\"",
+    "**When does the station of Priya Shah's latest hire close in winter?** Wrong tools. Called find_customer(name: Priya Shah), list_orders(customer_name: Priya Shah), search_documents(query: Castle Gate station opening hours winter), search_documents(query: Castle Gate station opening hours winter): \"Priya Shah's latest hire was from the Castle Gate station. In winter, this station closes at 4 pm.\"",
+    "**Can the bike from Tom Reid's latest hire go on a local train?** Wrong tools. Called find_customer(name: Tom Reid), list_orders(customer_name: Tom Reid), search_documents(query: can bikes go on trains), search_documents(query: Kestrel bike train policy): \"No, the Kestrel bike from Tom Reid's latest hire cannot go on a local train. Electric bikes are not allowed on local trains.\"",
+    "**What is Maya Patel's phone number?** Wrong tools. Called find_customer(name: Maya Patel), list_tickets(customer_name: Maya Patel): \"This was not found in the documents or the data.\""
+  ]
+}

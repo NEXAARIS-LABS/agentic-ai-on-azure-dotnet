@@ -17,6 +17,13 @@ internal static class EvaluationReport
 {
     private static readonly string[] Kinds = ["data", "documents", "both", "neither"];
 
+    private const string EmptyReplies = "Empty replies, shown as not found";
+
+    private const string FinalAnswers = "Answers written from the evidence after a reply with no text";
+
+    /// <summary>The release name of the runs made after the empty-reply fix.</summary>
+    private const string Fixed = "v0.5.1-fix";
+
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web)
     {
         WriteIndented = true,
@@ -100,14 +107,18 @@ internal static class EvaluationReport
 
             ### What the version 0.5.1 results mean
 
-            - **The lookup rule closes the follow-up gap.** On `local-gpu`, the single agent with the rule answered all 36 turns of the held-out multi-turn set and all 32 of the seen set correctly, against 23 and 20 without it, and 34 and 32 from the multi-agent path. It also answered all 53 single-turn questions, against 51 without it and 50 from the multi-agent path. On `small` it answered 22 held-out turns rather than 21, 20 seen turns rather than 18, and the same 40 single-turn questions.
-            - **The rewrite adds nothing.** Alone, it answered 24 held-out turns against the single agent's 23, and 19 seen turns against 20. With the lookup rule, it scored the same as the rule alone, apart from one refusal on a first question, where the rewrite doesn't run.
-            - **The verifier didn't add correct answers.** After the single agent with the lookup rule, it rejected and then flagged 2 answers that the check counts as correct, and passed 2 empty replies. That run was made last, after the held-out multi-turn set had been read, with no prompts changed.
-            - **An empty reply is a known fault.** The single agent with the lookup rule gave an empty reply to "Who is the chief executive?", so it refused 4 of the 5 document questions that nothing answers. In a replay, it gave an empty reply to that question 4 times in 10, each after its fourth search, and refused the other 6 times. The verifier passes an empty reply, because there is nothing in it to check.
-            - **The lookup rule over-fetches.** On the golden set the right tools were called for 16 of 23 questions rather than 22: a document search for a data question, or the same tool twice. No answers were lost, and the median question used 3,248 tokens rather than 1,617.
+            These figures come from the runs on `local-gpu` after the empty-reply fix, all seven paths with the same code, unless a bullet says otherwise.
+
+            - **The lookup rule closes the follow-up gap.** The single agent with the rule answered all 36 turns of the held-out multi-turn set and all 32 of the seen set correctly, against 24 and 21 without it, and 34 and 32 from the multi-agent path. It also answered all 53 single-turn questions and refused all 10 that nothing answers, against 51 and 50 single-turn answers without it and from the multi-agent path. On `small`, in runs made before the fix, it answered 22 held-out turns rather than 21, 20 seen turns rather than 18, and the same 40 single-turn questions.
+            - **The rewrite adds nothing.** Alone, it answered 24 held-out turns, the same as the single agent, and 19 seen turns against 21. With the lookup rule, it scored the same as the rule alone, for an extra model call on every follow-up.
+            - **The verifier didn't add correct answers.** After the single agent with the lookup rule, it rejected and then flagged 2 answers that the check counts as correct, and caught no wrong ones, because there were none. After the single agent without the rule, it turned invented follow-up answers into refusals rather than right answers, and two right golden answers became wrong: 96 of 126, against 101 without it.
+            - **Empty replies are fixed.** Before the fix, the single agent with the lookup rule gave 1 empty reply and the same path with the verifier gave 2, all to questions that should have been refused. After it, no path gave one. The fallback fired 2 times in 126 answers for the single agent with the lookup rule, never for the single agent without it, and at most 2 times on any path, as the comparison's last rows show.
+            - **The lookup rule over-fetches.** On the golden set the right tools were called for 16 of 23 questions rather than 22: a document search for a data question, or the same tool twice. No answers were lost, and the median question used 3,254 tokens rather than 1,616.
             - **The argument check is stricter than the models.** On the held-out multi-turn set, every path added a `status` filter when asked about open or waiting tickets, which the set doesn't allow. It is counted as wrong, as measured, and the set is unchanged.
-            - **On `small`, only two paths were run:** the single agent, with and without the lookup rule. Each run takes over an hour on the processor. In version 0.5.0 the multi-agent path was 3.5 times slower there and the verifier was below the bar, so neither could become the default, and the other paths weren't run again.
-            - **The default is now the single agent with the lookup rule on every profile** ([decision 20](adr/0020-default-chat-path.md)). The multi-agent path was built and measured, and a single agent with a lookup rule matched or beat it on this workload, with fewer model calls and in less time. The multi-agent path can still be chosen with `Chat:Mode`.
+            - **On `small`, only two paths were run,** before the fix: the single agent, with and without the lookup rule. Each run takes over an hour on the processor. In version 0.5.0 the multi-agent path was 3.5 times slower there and the verifier was below the bar, so neither could become the default, and the other paths weren't run again.
+            - **The default is the single agent with the lookup rule on every profile** ([decision 20](adr/0020-default-chat-path.md)). The multi-agent path was built and measured, and a single agent with a lookup rule matched or beat it on this workload, with fewer model calls and in less time. The multi-agent path can still be chosen with `Chat:Mode`.
+
+            {BeforeAndAfter(toolRuns, heldOutRuns, documentRuns, multiTurnRuns, heldOutMultiTurnRuns)}
 
             ### What the version 0.5.0 results mean
 
@@ -250,6 +261,9 @@ internal static class EvaluationReport
 
         measures["Model calls per question"] = Counts(answers, answer => answer.ModelCalls);
         measures["Tokens per question"] = Counts(answers, answer => answer.Tokens);
+        // Measured since the empty-reply fix in version 0.5.1. An empty reply is shown as the refusal, with a notice.
+        measures[EmptyReplies] = Share(answers, answer => answer.IsEmptyReply);
+        measures[FinalAnswers] = Share(answers, answer => answer.Usage.Any(agent => agent.Agent == "final-answer"));
         if (answers.Any(answer => answer.Usage.Any(agent => agent.Agent == "verifier")))
         {
             measures["Answers written again after the verifier rejected them"] = Share(answers, answer => answer.Retried);
@@ -380,6 +394,75 @@ internal static class EvaluationReport
     }
 
     /// <summary>
+    /// Puts the version 0.5.1 runs on `local-gpu` next to the same paths run again after the empty-reply fix. Runs before
+    /// the fix didn't count empty replies, so for them the count is the mistakes whose reply was empty.
+    /// </summary>
+    private static string BeforeAndAfter(List<Run> tools, List<Run> heldOut, List<Run> documents, List<Run> multiTurn, List<Run> heldOutMultiTurn)
+    {
+        var paths = new (string Name, string Label)[]
+        {
+            ("single-agent-lookup-rule", "Single agent with the lookup rule"),
+            ("single-agent-verified-lookup-rule", "Single agent with the lookup rule, then the verifier"),
+            ("multi-agent", "Multi-agent"),
+        };
+        var sets = new[] { tools, heldOut, documents, multiTurn, heldOutMultiTurn };
+        var columns = paths
+            .SelectMany(path => new[] { ($"v0.5.1 local-gpu {path.Name}", $"{path.Label}, before"), ($"{Fixed} local-gpu {path.Name}", $"{path.Label}, after") })
+            .Where(column => tools.Any(run => run.Name == column.Item1))
+            .ToList();
+        if (!columns.Any(column => column.Item1.StartsWith(Fixed, StringComparison.Ordinal)))
+        {
+            return "";
+        }
+
+        string Value(List<Run> runs, string name, string measure) =>
+            runs.FirstOrDefault(run => run.Name == name)?.Measures.GetValueOrDefault(measure) ?? "Not measured";
+        string Sum(IEnumerable<List<Run>> chosen, string name, string measure)
+        {
+            var values = chosen.Select(runs => Value(runs, name, measure)).ToList();
+            return values.Contains("Not measured") ? "Not measured" : $"{values.Sum(Count)} of {values.Sum(Total)}";
+        }
+
+        string Empty(string name)
+        {
+            if (name.StartsWith(Fixed, StringComparison.Ordinal))
+            {
+                return Sum(sets, name, EmptyReplies);
+            }
+
+            var answers = sets.Sum(runs => Total(Value(runs, name, "The answer was correct"))) + Total(Value(documents, name, "Questions without an answer that were refused"));
+            var empty = sets.Sum(runs => runs.FirstOrDefault(run => run.Name == name)?.Mistakes.Count(mistake => mistake.EndsWith(": \"\"", StringComparison.Ordinal)) ?? 0);
+            return $"{empty} of {answers}";
+        }
+
+        var rows = new (string Label, Func<string, string> Value)[]
+        {
+            ("Single-turn sets: the answer was correct", name => Sum([tools, heldOut, documents], name, "The answer was correct")),
+            ("Golden set: questions without an answer that were refused", name => Value(tools, name, "The answer was correct: neither")),
+            ("Stage 2 documents: questions without an answer that were refused", name => Value(documents, name, "Questions without an answer that were refused")),
+            ("Multi-turn, seen: the answer was correct", name => Value(multiTurn, name, "The answer was correct")),
+            ("Multi-turn, held out: the answer was correct", name => Value(heldOutMultiTurn, name, "The answer was correct")),
+            ("Empty replies, on every set", Empty),
+            ("Answers written from the evidence after a reply with no text, on every set", name => Sum(sets, name, FinalAnswers)),
+            ("Golden set: model calls per question", name => Value(tools, name, "Model calls per question")),
+            ("Golden set: tokens per question", name => Value(tools, name, "Tokens per question")),
+            ("Golden set: time for the whole answer", name => Value(tools, name, "Time for the whole answer")),
+        };
+
+        return $"""
+            ### Before and after the empty-reply fix
+
+            Replaying "Who is the chief executive?" showed that the single agent sometimes gave an empty reply after its fourth search. At the tool-round limit the tools are taken away, but the local model asked for one more search anyway, so its reply had no text, and the verifier passed it because there was nothing to check. The fix is in code, and no prompt was changed. When the single agent's reply has no text, one final call answers from the evidence, sent as data, with the answer prompt and no tools. If that is empty too, the page shows the refusal with a notice, the verifier reports the answer as not checked, and the evaluation counts it as an empty reply, not a refusal. The multi-agent path shared the verifier's fault, so it has the same handling. All seven paths were then run again on `local-gpu` with the same code, after the held-out multi-turn set had been read, and the comparison above for version 0.5.1 after the fix comes from those runs.
+
+            **The fallback uses the multi-agent answer prompt**, which says not to treat earlier answers in the conversation as evidence. So when it fires on the single agent without the lookup rule, that baseline gets the rule's wording for that one answer. The last two rows of the comparison count how often it fired on each path.
+
+            | Measure | {string.Join(" | ", columns.Select(column => column.Item2))} |
+            |---|{string.Concat(Enumerable.Repeat("---|", columns.Count))}
+            {string.Join('\n', rows.Select(row => $"| {row.Label} | {string.Join(" | ", columns.Select(column => row.Value(column.Item1)))} |"))}
+            """;
+    }
+
+    /// <summary>
     /// Puts each release's runs of the single agent and the other paths side by side for each profile, with a sentence that
     /// says plainly which answered more questions correctly and what each path cost against the single agent.
     /// </summary>
@@ -442,7 +525,7 @@ internal static class EvaluationReport
             var multiTurnTotal = Total(Value(multiTurn, "single-agent", "The answer was correct"));
             var heldOutMultiTurnTotal = Total(Value(heldOutMultiTurn, "single-agent", "The answer was correct"));
 
-            text.Append(CultureInfo.InvariantCulture, $"### {prefix}\n\n");
+            text.Append(CultureInfo.InvariantCulture, $"### {prefix.Replace(Fixed, "v0.5.1, after the empty-reply fix,", StringComparison.Ordinal)}\n\n");
             text.Append(CultureInfo.InvariantCulture, $"Correct answers on the three single-turn sets, out of {singleTurnTotal}: {string.Join(", ", shown.Select(path => $"{path.Label.ToLowerInvariant()} {Correct(singleTurn, path.Name)}"))}. On the multi-turn set, out of {multiTurnTotal}: {string.Join(", ", shown.Select(path => $"{path.Label.ToLowerInvariant()} {Correct([multiTurn], path.Name)}"))}.");
             if (heldOutMultiTurnTotal > 0)
             {
@@ -458,12 +541,32 @@ internal static class EvaluationReport
                 }
             }
 
+            // Counted on every set together, since the empty-reply fix.
+            var sets = new[] { tools, heldOut, documents, multiTurn, heldOutMultiTurn };
+            string EverySet(string path, string measure)
+            {
+                var values = sets.Select(runs => Value(runs, path, measure)).ToList();
+                return values.Contains("Not measured") ? "Not measured" : $"{values.Sum(Count)} of {values.Sum(Total)}";
+            }
+
+            var lines = rows
+                .Where(row => shown.Any(path => Value(row.Runs, path.Name, row.Measure) != "Not measured"))
+                .Select(row => $"| {row.Label} | {string.Join(" | ", shown.Select(path => Value(row.Runs, path.Name, row.Measure)))} |")
+                .ToList();
+            foreach (var (label, measure) in new[] { ("Every set: empty replies, shown as not found", EmptyReplies), ("Every set: answers written by the fallback from the evidence", FinalAnswers) })
+            {
+                if (shown.Any(path => EverySet(path.Name, measure) != "Not measured"))
+                {
+                    lines.Add($"| {label} | {string.Join(" | ", shown.Select(path => EverySet(path.Name, measure)))} |");
+                }
+            }
+
             text.Append(CultureInfo.InvariantCulture, $"""
 
 
                 | Measure | {string.Join(" | ", shown.Select(path => path.Label))} |
                 |---|{string.Concat(Enumerable.Repeat("---|", shown.Count))}
-                {string.Join('\n', rows.Where(row => shown.Any(path => Value(row.Runs, path.Name, row.Measure) != "Not measured")).Select(row => $"| {row.Label} | {string.Join(" | ", shown.Select(path => Value(row.Runs, path.Name, row.Measure)))} |"))}
+                {string.Join('\n', lines)}
 
 
                 """);
