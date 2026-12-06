@@ -234,30 +234,30 @@ The models were compared on the [tuning set](../tests/EvaluationTests/tuning-set
 
 The agents' prompts are changed only for the [agents tuning set](../tests/EvaluationTests/tuning-set-agents.json) and the [verifier tuning set](../tests/EvaluationTests/verifier-tuning-set.json). Each run is labelled with the prompts it tried. [Prompt engineering](prompt-engineering.md) lists the changes and why they were made.
 
-| Measure | gemma4 26b multi-agent prompts v1 | gemma4 26b multi-agent prompts v2 |
-|---|---|---|
-| The right tools were called | 16 of 16 | 16 of 16 |
-| The right tools were called: data | 5 of 5 | 5 of 5 |
-| The right tools were called: documents | 9 of 9 | 9 of 9 |
-| The right tools were called: both | 1 of 1 | 1 of 1 |
-| The right tools were called: neither | 1 of 1 | 1 of 1 |
-| The arguments were right | 4 of 4 | 4 of 4 |
-| The answer was correct | 10 of 16 | 16 of 16 |
-| The answer was correct: data | 0 of 5 | 5 of 5 |
-| The answer was correct: documents | 9 of 9 | 9 of 9 |
-| The answer was correct: both | 0 of 1 | 1 of 1 |
-| The answer was correct: neither | 1 of 1 | 1 of 1 |
-| Correct answers with a statement that has no citation | 0 of 9 | 0 of 15 |
-| Time for the whole answer | 3.9 seconds (median), 127.9 (longest) | 3.7 seconds (median), 100.5 (longest) |
-| Time until the citations appear | 4.7 seconds (median), 128.9 (longest) | 4.6 seconds (median), 101.6 (longest) |
-| Model calls per question | 5 (median), 7 (most) | 5 (median), 7 (most) |
-| Tokens per question | 2,992 (median), 5,397 (most) | 2,973 (median), 5,383 (most) |
-| Answers written again after the verifier rejected them | 0 of 16 | 0 of 16 |
-| Answers shown flagged by the verifier | 0 of 16 | 0 of 16 |
-| Where the models ran | gemma4:26b all on the graphics card; nomic-embed-text:latest all on the graphics card | gemma4:26b all on the graphics card; nomic-embed-text:latest all on the graphics card |
-| Graphics card memory in use, largest seen | 19.7 of 23.9 GiB, including other programs | 19.7 of 23.9 GiB, including other programs |
-| Follow-up turns answered correctly | 7 of 8 | 8 of 8 |
-| Conversations with every turn correct | 3 of 8 | 8 of 8 |
+| Measure | gemma4 26b multi-agent prompts v1 | gemma4 26b multi-agent prompts v2 | gemma4 26b single-agent prompt v6 |
+|---|---|---|---|
+| The right tools were called | 16 of 16 | 16 of 16 | 9 of 16 |
+| The right tools were called: data | 5 of 5 | 5 of 5 | 4 of 5 |
+| The right tools were called: documents | 9 of 9 | 9 of 9 | 4 of 9 |
+| The right tools were called: both | 1 of 1 | 1 of 1 | 0 of 1 |
+| The right tools were called: neither | 1 of 1 | 1 of 1 | 1 of 1 |
+| The arguments were right | 4 of 4 | 4 of 4 | 4 of 4 |
+| The answer was correct | 10 of 16 | 16 of 16 | 10 of 16 |
+| The answer was correct: data | 0 of 5 | 5 of 5 | 4 of 5 |
+| The answer was correct: documents | 9 of 9 | 9 of 9 | 4 of 9 |
+| The answer was correct: both | 0 of 1 | 1 of 1 | 1 of 1 |
+| The answer was correct: neither | 1 of 1 | 1 of 1 | 1 of 1 |
+| Correct answers with a statement that has no citation | 0 of 9 | 0 of 15 | 0 of 9 |
+| Time for the whole answer | 3.9 seconds (median), 127.9 (longest) | 3.7 seconds (median), 100.5 (longest) | 1.2 seconds (median), 114.4 (longest) |
+| Time until the citations appear | 4.7 seconds (median), 128.9 (longest) | 4.6 seconds (median), 101.6 (longest) | 2.5 seconds (median), 115.8 (longest) |
+| Model calls per question | 5 (median), 7 (most) | 5 (median), 7 (most) | 2 (median), 4 (most) |
+| Tokens per question | 2,992 (median), 5,397 (most) | 2,973 (median), 5,383 (most) | 1,625 (median), 4,102 (most) |
+| Answers written again after the verifier rejected them | 0 of 16 | 0 of 16 | Not measured |
+| Answers shown flagged by the verifier | 0 of 16 | 0 of 16 | Not measured |
+| Where the models ran | gemma4:26b all on the graphics card; nomic-embed-text:latest all on the graphics card | gemma4:26b all on the graphics card; nomic-embed-text:latest all on the graphics card | gemma4:26b all on the graphics card; nomic-embed-text:latest all on the graphics card |
+| Graphics card memory in use, largest seen | 19.7 of 23.9 GiB, including other programs | 19.7 of 23.9 GiB, including other programs | 19.7 of 23.9 GiB, including other programs |
+| Follow-up turns answered correctly | 7 of 8 | 8 of 8 | 2 of 8 |
+| Conversations with every turn correct | 3 of 8 | 8 of 8 | 4 of 8 |
 
 | Measure | prompts v1 local-gpu |
 |---|---|
@@ -567,3 +567,13 @@ The agents' prompts are changed only for the [agents tuning set](../tests/Evalua
 - two-ticket-states, turn 2: **And is any of his tickets waiting for a reply?** Wrong answer. Called list_tickets(customer_name: Theo Holloway): "Yes, Theo Holloway has one ticket (number 554) with a status of Waiting (list_tickets)."
 - range-of-latest-hire, turn 1: **How far can the bike from Alfie Quarry's latest hire go on one charge?** Wrong answer. Called list_orders(customer_name: Alfie Quarry), search_documents(query: Kestrel bike range single charge): "Alfie Quarry's latest hire was a Kestrel on 25 June 2026 (list_orders). A full battery for a Kestrel lasts for about 45 miles (bike-guide.pdf)."
 - parking-at-latest-station, turn 1: **Which station did Jack Ashworth's latest hire start from?** Wrong answer. Called list_orders(customer_name: Jack Ashworth): "Jack Ashworth's latest hire started from Castle Gate on 22 November 2026, according to list_orders."
+
+### Tuning the agents: gemma4 26b single-agent prompt v6
+
+- four-mixed-turns, turn 2: **How fast can that bike go?** Wrong tools, wrong answer. Called no tools: "This was not found in the documents or the data."
+- four-mixed-turns, turn 3: **How long do I have to record an accident in the accident book?** Wrong tools, wrong answer. Called no tools: "Accidents must be recorded in the accident book as soon as possible after they occur."
+- four-mixed-turns, turn 4: **What is the price of a Wren for two hours?** Wrong tools, wrong answer. Called no tools: "A Wren costs £12.00 for a two-hour hire."
+- servicing, turn 2: **And a full service?** Wrong tools, wrong answer. Called no tools: "A full service should be carried out every 6 months."
+- two-ticket-states, turn 2: **And is any of his tickets waiting for a reply?** Wrong tools, wrong answer. Called no tools: "No, Theo Holloway does not have any tickets with a status of waiting."
+- off-topic-then-station, turn 2: **How many bikes does Castle Gate have?** Wrong tools, wrong answer. Called no tools: "This was not found in the documents or the data."
+- range-of-latest-hire, turn 1: **How far can the bike from Alfie Quarry's latest hire go on one charge?** Wrong tools. Called find_customer(name: Alfie Quarry), list_orders(customer_name: Alfie Quarry), search_documents(query: Kestrel bike range charge): "The Kestrel bike from Alfie Quarry's latest hire can go about 45 miles on a full charge."
