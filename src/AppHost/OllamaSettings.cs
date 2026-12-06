@@ -14,7 +14,8 @@ internal enum OllamaMode
     Existing,
 }
 
-internal sealed record ModelProfile(string Chat, string Embedding);
+/// <summary>A pair of local models, and the path that answers by default with them. See decision 20.</summary>
+internal sealed record ModelProfile(string Chat, string Embedding, string ChatMode);
 
 /// <summary>Where the local models run, and which ones they are.</summary>
 internal sealed record OllamaSettings(OllamaMode Mode, string Endpoint, string Profile, ModelProfile Models)

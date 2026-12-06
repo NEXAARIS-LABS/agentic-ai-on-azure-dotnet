@@ -22,13 +22,15 @@ The console prints a link to the Aspire dashboard. Open the `web` resource from 
 - "Which bikes has Maya Patel hired?" asks the data.
 - "Did Maya Patel pay the list price for her Kestrel week hire?" needs both.
 
-By default, four agents answer each question. An orchestrator plans which specialists to ask, a retriever searches the documents, a data agent calls the data tools, and a verifier checks the answer against what they found. Each answer shows the steps taken and which agent did what, the tool calls with their arguments and the number of rows or passages, the verifier's verdict, and the model calls and tokens each agent used. Select a number in the answer to see where it came from. The dashboard shows one trace for each question, with every agent, step and tool call, and the tokens of each agent.
+Out of the box, with the small model, one agent answers each question with every tool. With the larger model (`local-gpu`, below), four agents answer by default. An orchestrator plans which specialists to ask, a retriever searches the documents, a data agent calls the data tools, and a verifier checks the answer against what they found. [This decision](docs/adr/0020-default-chat-path.md) explains why the default depends on the model, and you can [choose either](#choose-the-single-agent-or-the-agents).
 
-The chat remembers the conversation for a day, so follow-up questions such as "How long does it take to charge?" work. If a reply stops part-way, a **Resume** button carries on from the agents' last completed step.
+Each answer shows the tool calls with their arguments and the number of rows or passages, and the model calls and tokens used. From the agents, it also shows the steps taken, which agent did what, and the verifier's verdict. Select a number in the answer to see where it came from. The dashboard shows one trace for each question, with every agent, step and tool call, and the tokens used.
+
+The chat remembers the conversation for a day, so follow-up questions such as "How long does it take to charge?" work. If a reply from the agents stops part-way, a **Resume** button carries on from their last completed step.
 
 The documents are indexed and the database is created and seeded when the app starts. To index the documents again after a change, restart the `indexer` resource from the dashboard. The chat only answers from the documents and the data, so it doesn't work as a general assistant.
 
-The first run downloads Ollama, a small language model, an embedding model, SQL Server, Data API builder and the Cosmos DB emulator, several gigabytes in total, so it takes a few minutes. No GPU is needed, but answers are faster and better with one. On the processor, an answer from the agents takes about 40 seconds.
+The first run downloads Ollama, a small language model, an embedding model, SQL Server, Data API builder and the Cosmos DB emulator, several gigabytes in total, so it takes a few minutes. No GPU is needed, but answers are faster and better with one. On the processor, an answer takes about 12 seconds, or about 40 from the agents.
 
 **Before you try it:**
 
@@ -66,11 +68,13 @@ dotnet user-secrets --project src/AppHost set "Chat:Mode" "SingleAgent"
 
 | `Chat:Mode` | What answers |
 |---|---|
-| `MultiAgent` (default) | The orchestrator, retriever, data agent and verifier |
-| `SingleAgent` | One agent with every tool, as in stage 3. Faster, and as accurate on one-off questions |
+| `SingleAgent` | One agent with every tool, as in stage 3. The default on `small`. Faster, and as accurate on one-off questions |
+| `MultiAgent` | The orchestrator, retriever, data agent and verifier. The default on `local-gpu` and Foundry. Better on follow-up questions |
 | `SingleAgentVerified` | The single agent, then the verifier |
 
-The [evaluation](docs/evaluation.md) compares them, and [this decision](docs/adr/0020-default-chat-path.md) explains the default, which is provisional. `POST /chat` takes `{ "sessionId": "...", "message": "..." }`, and the first event of the reply gives the session id to send with the next message.
+The [evaluation](docs/evaluation.md) compares them, and [this decision](docs/adr/0020-default-chat-path.md) explains the defaults. The one for `local-gpu` is provisional until version 0.5.1.
+
+**On `small`, the verifier's verdicts are not reliable.** It caught 15 of 20 seeded errors, below the 80% bar, missed 5 of 6 wrong sources, and rejected 2 of 10 good answers. On `local-gpu` it caught 19 of 20. `POST /chat` takes `{ "sessionId": "...", "message": "..." }`, and the first event of the reply gives the session id to send with the next message.
 
 ### Use Microsoft Foundry instead
 
