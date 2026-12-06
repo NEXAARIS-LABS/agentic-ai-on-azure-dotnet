@@ -179,11 +179,12 @@ public sealed class ChatUseCase(
             // At the tool-round limit the tools are taken away, but the local model can still ask for one more search, and
             // its reply then has no text. So one final call answers from the evidence, sent as data, with no tools at all.
             var history = conversation.Messages.Take(conversation.Messages.Count - 1).ToList();
-            var state = RunState.Start(
+            var start = RunState.Start(
                 "", "", conversation.Messages[^1].Text,
                 history.Count == 0 ? history : [.. TokenBudget.Trim(history, options.Value.MaxHistoryTokens, message => message.Text)],
                 reply.IsDataAvailable,
-                DateTimeOffset.MaxValue) with { Sources = reply.Sources };
+                DateTimeOffset.MaxValue);
+            var state = start with { Sources = reply.Sources };
             await foreach (var text in AgentTeam.AnswerFromEvidenceAsync(
                 new UsageMeterChatClient(client, FinalAnswer, usage), FinalAnswer, prompts, options.Value, state, cancellationToken))
             {
