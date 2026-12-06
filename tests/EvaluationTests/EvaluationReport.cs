@@ -98,6 +98,17 @@ internal static class EvaluationReport
 
             {Compare(toolRuns, heldOutRuns, documentRuns, multiTurnRuns, heldOutMultiTurnRuns)}
 
+            ### What the version 0.5.1 results mean
+
+            - **The lookup rule closes the follow-up gap.** On `local-gpu`, the single agent with the rule answered all 36 turns of the held-out multi-turn set and all 32 of the seen set correctly, against 23 and 20 without it, and 34 and 32 from the multi-agent path. It also answered all 53 single-turn questions, against 51 without it and 50 from the multi-agent path. On `small` it answered 22 held-out turns rather than 21, 20 seen turns rather than 18, and the same 40 single-turn questions.
+            - **The rewrite adds nothing.** Alone, it answered 24 held-out turns against the single agent's 23, and 19 seen turns against 20. With the lookup rule, it scored the same as the rule alone, apart from one refusal on a first question, where the rewrite doesn't run.
+            - **The verifier didn't add correct answers.** After the single agent with the lookup rule, it rejected and then flagged 2 answers that the check counts as correct, and passed 2 empty replies. That run was made last, after the held-out multi-turn set had been read, with no prompts changed.
+            - **An empty reply is a known fault.** The single agent with the lookup rule gave an empty reply to "Who is the chief executive?", so it refused 4 of the 5 document questions that nothing answers. In a replay, it gave an empty reply to that question 4 times in 10, each after its fourth search, and refused the other 6 times. The verifier passes an empty reply, because there is nothing in it to check.
+            - **The lookup rule over-fetches.** On the golden set the right tools were called for 16 of 23 questions rather than 22: a document search for a data question, or the same tool twice. No answers were lost, and the median question used 3,248 tokens rather than 1,617.
+            - **The argument check is stricter than the models.** On the held-out multi-turn set, every path added a `status` filter when asked about open or waiting tickets, which the set doesn't allow. It is counted as wrong, as measured, and the set is unchanged.
+            - **On `small`, only two paths were run:** the single agent, with and without the lookup rule. Each run takes over an hour on the processor. In version 0.5.0 the multi-agent path was 3.5 times slower there and the verifier was below the bar, so neither could become the default, and the other paths weren't run again.
+            - **The default is now the single agent with the lookup rule on every profile** ([decision 20](adr/0020-default-chat-path.md)). The multi-agent path was built and measured, and a single agent with a lookup rule matched or beat it on this workload, with fewer model calls and in less time. The multi-agent path can still be chosen with `Chat:Mode`.
+
             ### What the version 0.5.0 results mean
 
             - **On one-off questions the split adds no accuracy.** On `local-gpu`, the single agent answered 51 of the 53 single-turn questions correctly and the multi-agent path 50, at 2.5 times the model calls, 1.7 times the tokens and 2.5 times the time. On `small`, the single agent answered 40 and the multi-agent path 37, at 3.5 times the time. The small model plans badly: it sent data questions to the documents, planned no steps for three document questions, and wrote search queries such as "staff policies wildlife".
@@ -108,7 +119,7 @@ internal static class EvaluationReport
             - **The verifier caught 19 of 20 seeded errors on `local-gpu`.** Its one miss was a wrong source. **On `small` it is below the bar, so its verdicts there are not reliable.** It caught 15 of 20, below 80%: every wrong figure and unsupported claim, but only 1 of 6 wrong sources. It also rejected 2 of the 10 good answers.
             - **A retry gets the verifier's findings**: each rejected statement and the kind of error. It doesn't get the correct value or the source that holds it. [Issue 10](https://github.com/NEXAARIS-LABS/agentic-ai-on-azure-dotnet/issues/10) proposes that.
             - **Some runs were repeated after a review fix.** The verifier now treats a response without exactly one verdict per statement as not checked, rather than counting a missing verdict as supported. The `local-gpu` multi-agent and verifier-checked runs and both verifier checks were run again with that change. The accuracy results were the same, except for the one empty answer above. The `small` multi-agent run, which takes 100 minutes, was not repeated, and used the earlier parsing.
-            - **The default path depends on the profile** ([decision 20](adr/0020-default-chat-path.md)). On `small` it is the single agent, because the multi-agent path is 3.5 times slower, worse on single-turn questions and only 2 of 85 better overall. On `local-gpu` it is the multi-agent path, provisionally until version 0.5.1.
+            - **The default path depended on the profile** ([decision 20](adr/0020-default-chat-path.md)). On `small` it was the single agent, because the multi-agent path is 3.5 times slower, worse on single-turn questions and only 2 of 85 better overall. On `local-gpu` it was the multi-agent path, provisionally until version 0.5.1.
             - **The multi-turn set is no longer held out.** Its failures were read to explain the gap, so version 0.5.1 adds a new held-out set and reports this one as seen.
 
             ## Documents only
@@ -369,19 +380,19 @@ internal static class EvaluationReport
     }
 
     /// <summary>
-    /// Puts each release's single-agent and multi-agent runs side by side for each profile, with a sentence that says
-    /// plainly which answered more questions correctly and what the multi-agent path cost.
+    /// Puts each release's runs of the single agent and the other paths side by side for each profile, with a sentence that
+    /// says plainly which answered more questions correctly and what each path cost against the single agent.
     /// </summary>
     private static string Compare(List<Run> tools, List<Run> heldOut, List<Run> documents, List<Run> multiTurn, List<Run> heldOutMultiTurn)
     {
         var pairs = tools.Select(run => run.Name)
             .Where(name => name.EndsWith(" single-agent", StringComparison.Ordinal))
             .Select(name => name[..^" single-agent".Length])
-            .Where(prefix => tools.Any(run => run.Name == $"{prefix} multi-agent"))
+            .Where(prefix => tools.Any(run => run.Name.StartsWith($"{prefix} single-agent-", StringComparison.Ordinal) || run.Name == $"{prefix} multi-agent"))
             .ToList();
         if (pairs.Count == 0)
         {
-            return "No release has been run on both paths yet.";
+            return "No release has been run on more than one path yet.";
         }
 
         var rows = new (string Label, List<Run> Runs, string Measure)[]
@@ -397,6 +408,12 @@ internal static class EvaluationReport
             ("Multi-turn, seen: conversations with every turn correct", multiTurn, "Conversations with every turn correct"),
             ("Multi-turn, held out: the answer was correct", heldOutMultiTurn, "The answer was correct"),
             ("Multi-turn, held out: conversations with every turn correct", heldOutMultiTurn, "Conversations with every turn correct"),
+            ("Golden set: questions without an answer that were refused", tools, "The answer was correct: neither"),
+            ("Stage 2 documents: questions without an answer that were refused", documents, "Questions without an answer that were refused"),
+            ("Golden set: answers written again after the verifier rejected them", tools, "Answers written again after the verifier rejected them"),
+            ("Golden set: answers shown flagged by the verifier", tools, "Answers shown flagged by the verifier"),
+            ("Multi-turn, held out: answers written again after the verifier rejected them", heldOutMultiTurn, "Answers written again after the verifier rejected them"),
+            ("Multi-turn, held out: answers shown flagged by the verifier", heldOutMultiTurn, "Answers shown flagged by the verifier"),
             ("Golden set: model calls per question", tools, "Model calls per question"),
             ("Golden set: tokens per question", tools, "Tokens per question"),
             ("Golden set: time for the whole answer", tools, "Time for the whole answer"),
@@ -409,6 +426,7 @@ internal static class EvaluationReport
             ("single-agent-rewrite", "Single agent with the rewrite"),
             ("single-agent-rewrite-lookup-rule", "Single agent with both"),
             ("single-agent-verified", "Single agent, then the verifier"),
+            ("single-agent-verified-lookup-rule", "Single agent with the lookup rule, then the verifier (run after the held-out multi-turn set was read, no prompts changed)"),
             ("multi-agent", "Multi-agent"),
         };
         var text = new StringBuilder();
@@ -445,7 +463,7 @@ internal static class EvaluationReport
 
                 | Measure | {string.Join(" | ", shown.Select(path => path.Label))} |
                 |---|{string.Concat(Enumerable.Repeat("---|", shown.Count))}
-                {string.Join('\n', rows.Select(row => $"| {row.Label} | {string.Join(" | ", shown.Select(path => Value(row.Runs, path.Name, row.Measure)))} |"))}
+                {string.Join('\n', rows.Where(row => shown.Any(path => Value(row.Runs, path.Name, row.Measure) != "Not measured")).Select(row => $"| {row.Label} | {string.Join(" | ", shown.Select(path => Value(row.Runs, path.Name, row.Measure)))} |"))}
 
 
                 """);

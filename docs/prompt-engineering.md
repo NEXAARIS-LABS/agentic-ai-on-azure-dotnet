@@ -74,7 +74,7 @@ The agents' prompts are changed only for the [agents tuning set](../tests/Evalua
 
 ## Single agent experiments (version 0.5.1)
 
-In version 0.5.0, the multi-agent path answered far more follow-up questions than the single agent. The multi-agent prompts say that earlier answers are not evidence, and the single agent's prompt doesn't. Version 0.5.1 tests whether that rule, or rewriting the follow-up first, closes the gap without the agents. Each is a setting, off by default:
+In version 0.5.0, the multi-agent path answered far more follow-up questions than the single agent. The multi-agent prompts say that earlier answers are not evidence, and the single agent's prompt doesn't. Version 0.5.1 tested whether that rule, or rewriting the follow-up first, closes the gap without the agents. Each is a setting:
 
 | Variant | Settings | What changes |
 |---|---|---|
@@ -93,6 +93,8 @@ A [new held-out multi-turn set](../tests/EvaluationTests/multi-turn-held-out-set
 | `chat-lookup` version 2: "Call at least one tool for every question before you answer, including a short follow-up, even if the conversation seems to answer it already", in the words of the orchestrator's rule | A and C still answered two follow-ups without a tool | A: 14 of 16. C: 13 of 16 | A: 15 of 16. C: 16 of 16. What was left were extra searches, not missing ones. |
 
 The prompts were then frozen for the evaluation: `chat-lookup` version 2 and `rewrite` version 1.
+
+**What the evaluation found.** The lookup rule closed the gap, and the rewrite added nothing. On `local-gpu`, the single agent with the lookup rule answered all 36 turns of the held-out multi-turn set correctly, against 23 without it and 34 from the multi-agent path. The rewrite alone answered 24. So the lookup rule is now on by default on every profile, and the rewrite stays off ([decision 20](adr/0020-default-chat-path.md)). The rule's cost is over-fetching: an extra search or a repeated call on some questions, and about twice the tokens.
 
 ## Token budget
 

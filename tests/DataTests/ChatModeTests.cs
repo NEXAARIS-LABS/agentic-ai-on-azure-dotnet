@@ -6,33 +6,33 @@ using Aspire.Hosting.Testing;
 
 namespace AgenticAi.DataTests;
 
-/// <summary>Which path answers by default on each model profile, as decision 20 sets out. Starts nothing.</summary>
+/// <summary>How the app answers by default on each model profile, as decision 20 sets out. Starts nothing.</summary>
 public class ChatModeTests
 {
     private static CancellationToken Cancellation => TestContext.Current.CancellationToken;
 
     [Theory]
-    [InlineData("SingleAgent", "--Ollama:Profile=small")]
-    [InlineData("MultiAgent", "--Ollama:Profile=local-gpu")]
-    [InlineData("SingleAgentVerified", "--Ollama:Profile=small", "--Chat:Mode=SingleAgentVerified")]
-    [InlineData("SingleAgent", "--Ollama:Profile=local-gpu", "--Chat:Mode=SingleAgent")]
-    [InlineData("MultiAgent", "--ModelProvider:Provider=Foundry", "--Model:Name=chat", "--Embedding:Model=embedding")]
-    public async Task Gives_the_api_the_profiles_path_unless_one_is_chosen(string expected, params string[] args)
+    [InlineData("SingleAgent", "True", "--Ollama:Profile=small")]
+    [InlineData("SingleAgent", "True", "--Ollama:Profile=local-gpu")]
+    [InlineData("MultiAgent", "True", "--Ollama:Profile=small", "--Chat:Mode=MultiAgent")]
+    [InlineData("SingleAgentVerified", "True", "--Ollama:Profile=local-gpu", "--Chat:Mode=SingleAgentVerified")]
+    [InlineData("SingleAgent", "false", "--Ollama:Profile=local-gpu", "--Chat:Mode=SingleAgent", "--Chat:LookupRule=false")]
+    [InlineData("SingleAgent", "True", "--ModelProvider:Provider=Foundry", "--Model:Name=chat", "--Embedding:Model=embedding")]
+    public async Task Gives_the_api_the_profiles_defaults_unless_others_are_chosen(string mode, string lookupRule, params string[] args)
     {
         var environment = await EnvironmentAsync(args);
 
-        Assert.Equal(expected, environment["Chat__Mode"]);
+        Assert.Equal(mode, environment["Chat__Mode"]);
+        Assert.Equal(lookupRule, environment["Chat__LookupRule"]);
     }
 
     [Fact]
-    public async Task Passes_the_single_agent_experiments_to_the_api_only_when_set()
+    public async Task Passes_the_rewrite_to_the_api_only_when_set()
     {
-        var on = await EnvironmentAsync("--Chat:LookupRule=true", "--Chat:RewriteFollowUps=true");
+        var on = await EnvironmentAsync("--Chat:RewriteFollowUps=true");
         var off = await EnvironmentAsync();
 
-        Assert.Equal("true", on["Chat__LookupRule"]);
         Assert.Equal("true", on["Chat__RewriteFollowUps"]);
-        Assert.DoesNotContain("Chat__LookupRule", off.Keys);
         Assert.DoesNotContain("Chat__RewriteFollowUps", off.Keys);
     }
 

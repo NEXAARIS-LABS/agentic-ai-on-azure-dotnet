@@ -22,14 +22,14 @@ public sealed class ChatModeOptions
     public ChatMode Mode { get; set; } = ChatMode.SingleAgent;
 
     /// <summary>
-    /// Gives the single agent the lookup rule: earlier answers are not evidence. Variants A and C of the version 0.5.1
-    /// experiment. Off by default.
+    /// Gives the single agent the lookup rule: earlier answers are not evidence. Off unless set. The AppHost turns it on
+    /// for every model profile: see decision 20.
     /// </summary>
     public bool LookupRule { get; set; }
 
     /// <summary>
     /// Rewrites a follow-up question so that it makes sense on its own before the single agent answers it. Variants B
-    /// and C of the version 0.5.1 experiment. Off by default.
+    /// and C of the version 0.5.1 experiment. It added nothing, so it is off unless set.
     /// </summary>
     public bool RewriteFollowUps { get; set; }
 }

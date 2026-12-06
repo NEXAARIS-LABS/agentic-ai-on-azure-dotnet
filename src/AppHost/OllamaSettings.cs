@@ -14,8 +14,9 @@ internal enum OllamaMode
     Existing,
 }
 
-/// <summary>A pair of local models, and the path that answers by default with them. See decision 20.</summary>
-internal sealed record ModelProfile(string Chat, string Embedding, string ChatMode);
+/// <summary>A pair of local models, and how the app answers by default with them: the path, and whether the single agent
+/// has the lookup rule. See decision 20.</summary>
+internal sealed record ModelProfile(string Chat, string Embedding, string ChatMode, bool LookupRule);
 
 /// <summary>Where the local models run, and which ones they are.</summary>
 internal sealed record OllamaSettings(OllamaMode Mode, string Endpoint, string Profile, ModelProfile Models)
@@ -28,7 +29,10 @@ internal sealed record OllamaSettings(OllamaMode Mode, string Endpoint, string P
             ollama.GetValue<OllamaMode>("Mode"),
             ollama["Endpoint"] ?? "",
             profile,
-            configuration.GetSection($"ModelProfiles:{profile}").Get<ModelProfile>()
-                ?? throw new InvalidOperationException($"There is no model profile called '{profile}'."));
+            ReadProfile(configuration, profile));
     }
+
+    public static ModelProfile ReadProfile(IConfiguration configuration, string name) =>
+        configuration.GetSection($"ModelProfiles:{name}").Get<ModelProfile>()
+            ?? throw new InvalidOperationException($"There is no model profile called '{name}'.");
 }
