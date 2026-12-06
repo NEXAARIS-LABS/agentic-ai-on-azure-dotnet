@@ -72,6 +72,20 @@ The agents' prompts are changed only for the [agents tuning set](../tests/Evalua
 | `answer` version 2: stop saying where facts came from, and never write a tool's name | With version 1, 6 of 16 answers in the agents tuning set named a tool, such as "according to list_orders". The tuning set checks for tool names, because the prompt already forbade mentioning tools. | 10 of 16 correct | 16 of 16 correct |
 | `verifier`: no change | It caught all 5 seeded errors in its tuning set, each on the right statement, and rejected none of the 3 good answers. | | |
 
+## Single agent experiments (version 0.5.1)
+
+In version 0.5.0, the multi-agent path answered far more follow-up questions than the single agent. The multi-agent prompts say that earlier answers are not evidence, and the single agent's prompt doesn't. Version 0.5.1 tests whether that rule, or rewriting the follow-up first, closes the gap without the agents. Each is a setting, off by default:
+
+| Variant | Settings | What changes |
+|---|---|---|
+| A | `Chat:LookupRule` | The single agent uses [`chat-lookup`](../prompts/chat-lookup.md), which is version 6 of `chat` with one more rule: earlier answers are not evidence, so use the tools again for every question. |
+| B | `Chat:RewriteFollowUps` | Before the single agent answers a follow-up, [`rewrite`](../prompts/rewrite.md) rewrites it so that it makes sense on its own, from the earlier turns sent as data. The earlier turns stay in the conversation. If the rewrite fails or returns more than one line, the question is kept as it was. |
+| C | Both | Both of the above. |
+
+**The tuning case for the lookup rule** is `four-mixed-turns` in the agents tuning set. On `local-gpu`, the single agent with version 6 called no tool on its turns 2 to 4. It said it couldn't find how fast a Kestrel goes, invented a rule for the accident book, and gave the price of a Wren for two hours as £12 rather than £5. Three more follow-ups in the tuning set failed the same way. It answered 10 of the 16 turns correctly.
+
+A [new held-out multi-turn set](../tests/EvaluationTests/multi-turn-held-out-set.json) was committed before any variant was built. The version 0.5.0 multi-turn set is reported as seen.
+
 ## Token budget
 
 The passages have their own limit, `Model:MaxContextTokens`, and the lowest-ranked ones are dropped first.
@@ -101,14 +115,14 @@ docker exec ollama ollama pull llama3.2:3b
 dotnet test --project tests/IntegrationTests
 ```
 
-**The evaluation** starts the whole app and asks the golden set for the tools, the held-out set, the 25 questions about the documents, and the multi-turn set. It takes 10 minutes to two hours, depending on the profile and the path, and adds a column to [evaluation.md](evaluation.md). Give it the name of the release, and choose a profile and a path in the same way as for the app:
+**The evaluation** starts the whole app and asks the golden set for the tools, the held-out set, the 25 questions about the documents, the multi-turn set, and the held-out multi-turn set. It takes 10 minutes to two hours, depending on the profile and the path, and adds a column to [evaluation.md](evaluation.md). Give it the name of the release, and choose a profile and a path in the same way as for the app:
 
 ```shell
 CHAT_MODE=SingleAgent RUN_EVALUATION=v0.5.0 dotnet test --project tests/EvaluationTests
 Ollama__Mode=Gpu Ollama__Profile=local-gpu CHAT_MODE=MultiAgent RUN_EVALUATION=v0.5.0 dotnet test --project tests/EvaluationTests
 ```
 
-It records the model calls and tokens for each question, whether the models ran on the graphics card, and how much of its memory was in use.
+It records the model calls and tokens for each question, whether the models ran on the graphics card, and how much of its memory was in use. With `CHAT_MODE=SingleAgent`, `CHAT_VARIANT` chooses one of the version 0.5.1 experiments: `lookup-rule`, `rewrite` or `rewrite-lookup-rule`.
 
 **The verifier check** gives the verifier the held-out answers with known errors, and the good ones, through the app's own model client:
 

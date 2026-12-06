@@ -19,19 +19,24 @@ public sealed record Citation(int Number, string Source, string? Section, int? P
 /// data tools when they are available.
 /// </summary>
 /// <param name="client">The model, without function calling. Each reply adds its own, so its model calls can be counted.</param>
+/// <param name="variants">The version 0.5.1 experiments: the lookup rule and the follow-up rewrite. Both are off without it.</param>
 public sealed class ChatUseCase(
     IChatClient client,
     IPromptProvider prompts,
     IToolDescriptions toolDescriptions,
     IKnowledgeSearch search,
     IDataTools dataTools,
-    IOptions<ModelOptions> options)
+    IOptions<ModelOptions> options,
+    IOptions<ChatModeOptions>? variants = null)
 {
     /// <summary>The start of the sentence that prompts/chat.md asks for when the tools have no answer.</summary>
     internal const string Refusal = "This was not found in the documents or the data";
 
     /// <summary>The single agent's name in the usage.</summary>
     internal const string Agent = "chat";
+
+    /// <summary>The name in the usage of the call that rewrites a follow-up question.</summary>
+    internal const string Rewriter = "rewrite";
 
     // Quotes are still escaped, so a passage can't break out of its JSON string.
     internal static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web)
@@ -44,7 +49,9 @@ public sealed class ChatUseCase(
     {
         var data = await dataTools.GetToolsAsync(cancellationToken);
         var reply = new ChatReply(isDataAvailable: data is not null);
-        var prompt = prompts.Render(PromptDefinition.Chat, new Dictionary<string, string>());
+        var variant = variants?.Value ?? new ChatModeOptions();
+        var prompt = prompts.Render(
+            variant.LookupRule ? PromptDefinition.ChatWithLookupRule : PromptDefinition.Chat, new Dictionary<string, string>());
         AITool[] tools =
         [
             DocumentSearchTool.Create(toolDescriptions, search, options.Value, reply),
@@ -59,8 +66,42 @@ public sealed class ChatUseCase(
         {
             MaximumIterationsPerRequest = options.Value.MaxToolRounds,
         };
-        reply.Parts = GenerateAsync(invoker, prompt, messages, tools, reply, usage, cancellationToken);
+        var rewrite = variant.RewriteFollowUps && conversation.Messages.Count > 1;
+        reply.Parts = GenerateAsync(invoker, prompt, messages, tools, reply, usage, rewrite, cancellationToken);
         return reply;
+    }
+
+    /// <summary>
+    /// Asks the model to rewrite the latest question so that it makes sense on its own, from the earlier turns sent as
+    /// data. If the model fails or returns nothing usable, the question is kept as it was.
+    /// </summary>
+    private async Task<string> RewriteAsync(List<ChatMessage> messages, RunUsage usage, CancellationToken cancellationToken)
+    {
+        var question = messages[^1].Text;
+        var prompt = prompts.Render(PromptDefinition.Rewrite, new Dictionary<string, string>());
+        var input = JsonSerializer.Serialize(
+            new
+            {
+                earlier_turns = messages.Skip(1).SkipLast(1).Select(message => new
+                {
+                    speaker = message.Role == ChatRole.User ? "user" : "assistant",
+                    text = message.Text,
+                }),
+                latest_question = question,
+            },
+            Json);
+
+        try
+        {
+            var response = await new UsageMeterChatClient(client, Rewriter, usage).GetResponseAsync(
+                [new(ChatRole.System, prompt.Text), new(ChatRole.User, input)], prompt.CreateOptions(options.Value), cancellationToken);
+            var rewritten = response.Text.Trim().Trim('"').Trim();
+            return rewritten.Length is > 0 and <= 500 && !rewritten.Contains('\n', StringComparison.Ordinal) ? rewritten : question;
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException)
+        {
+            return question;
+        }
     }
 
     private List<ChatMessage> CreateMessages(Prompt prompt, Conversation conversation)
@@ -81,8 +122,15 @@ public sealed class ChatUseCase(
         AITool[] tools,
         ChatReply reply,
         RunUsage usage,
+        bool rewrite,
         [EnumeratorCancellation] CancellationToken cancellationToken)
     {
+        if (rewrite)
+        {
+            // The earlier turns stay in the conversation. Only the latest question is replaced.
+            messages[^1] = new ChatMessage(ChatRole.User, await RewriteAsync(messages, usage, cancellationToken));
+        }
+
         using var step = KnowledgeTelemetry.Start("generate");
         var chatOptions = prompt.CreateOptions(options.Value);
         chatOptions.Tools = tools;

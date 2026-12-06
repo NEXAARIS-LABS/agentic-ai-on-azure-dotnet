@@ -22,7 +22,8 @@ namespace AgenticAi.EvaluationTests;
 /// <summary>Asks the running app every golden question, and writes docs/evaluation.md.</summary>
 /// <remarks>
 /// CHAT_MODE chooses the path: SingleAgent, SingleAgentVerified or MultiAgent. Without it, the profile's default applies, and the
-/// run's name doesn't say which path it was. Set it for every run.
+/// run's name doesn't say which path it was. Set it for every run. With SingleAgent, CHAT_VARIANT chooses a version 0.5.1
+/// experiment: lookup-rule, rewrite or rewrite-lookup-rule.
 /// </remarks>
 public class EvaluationTests
 {
@@ -35,6 +36,7 @@ public class EvaluationTests
     private const string TuningSet = "tuning-set-tools.json";
 
     private const string MultiTurnSet = "multi-turn-set.json";
+    private const string HeldOutMultiTurnSet = "multi-turn-held-out-set.json";
 
     private const string AgentTuningSet = "tuning-set-agents.json";
 
@@ -47,6 +49,8 @@ public class EvaluationTests
     private static string PagePath => Path.Combine(ProjectFolder(), "../../docs/evaluation.md");
 
     private static string? Mode => Environment.GetEnvironmentVariable("CHAT_MODE");
+
+    private static string? Variant => Environment.GetEnvironmentVariable("CHAT_VARIANT");
 
     [Fact]
     public async Task Answer_the_golden_sets()
@@ -76,6 +80,7 @@ public class EvaluationTests
         }
 
         var conversations = await AskConversationsAsync(app, MultiTurnSet);
+        var heldOutConversations = await AskConversationsAsync(app, HeldOutMultiTurnSet);
 
         var name = $"{release} {app.Settings.Profile}{ModeLabel()}";
         var settings = DescribeSettings(app.Settings);
@@ -85,6 +90,12 @@ public class EvaluationTests
         EvaluationReport.Save(Path.Combine(Results, "documents"), name, EvaluationReport.Measure(documents, memory), settings, EvaluationReport.DescribeMistakes(documents));
         EvaluationReport.Save(
             Path.Combine(Results, "multi-turn"), name, EvaluationReport.Measure(conversations, memory), settings, EvaluationReport.DescribeMistakes(conversations));
+        EvaluationReport.Save(
+            Path.Combine(Results, "multi-turn-held-out"),
+            name,
+            EvaluationReport.Measure(heldOutConversations, memory),
+            settings,
+            EvaluationReport.DescribeMistakes(heldOutConversations));
         await WritePageAsync();
         Assert.All(tools.Concat(heldOut), result => Assert.NotEmpty(result.Answer.Reply));
     }
@@ -197,18 +208,29 @@ public class EvaluationTests
         Assert.Equal(WritePage(), (await File.ReadAllTextAsync(PagePath, Cancellation)).ReplaceLineEndings("\n"));
     }
 
-    private static string ModeLabel() => Mode switch
+    private static string ModeLabel() => (Mode, Variant) switch
     {
-        "SingleAgent" => " single-agent",
-        "MultiAgent" => " multi-agent",
-        "SingleAgentVerified" => " single-agent-verified",
-        null => "",
-        var other => throw new InvalidOperationException($"CHAT_MODE must be SingleAgent, SingleAgentVerified or MultiAgent, not {other}."),
+        ("SingleAgent", null) => " single-agent",
+        ("SingleAgent", "lookup-rule" or "rewrite" or "rewrite-lookup-rule") => $" single-agent-{Variant}",
+        ("MultiAgent", null) => " multi-agent",
+        ("SingleAgentVerified", null) => " single-agent-verified",
+        (null, null) => "",
+        (_, not null) => throw new InvalidOperationException(
+            $"CHAT_VARIANT must be lookup-rule, rewrite or rewrite-lookup-rule, with CHAT_MODE=SingleAgent, not {Variant} with {Mode}."),
+        var (other, _) => throw new InvalidOperationException($"CHAT_MODE must be SingleAgent, SingleAgentVerified or MultiAgent, not {other}."),
+    };
+
+    private static string[] VariantArguments() => Variant switch
+    {
+        "lookup-rule" => ["--Chat:LookupRule=true"],
+        "rewrite" => ["--Chat:RewriteFollowUps=true"],
+        "rewrite-lookup-rule" => ["--Chat:LookupRule=true", "--Chat:RewriteFollowUps=true"],
+        _ => [],
     };
 
     private static async Task<RunningApp> StartAsync()
     {
-        string[] args = Mode is { } mode ? [$"--Chat:Mode={mode}"] : [];
+        string[] args = [.. Mode is { } mode ? [$"--Chat:Mode={mode}"] : Array.Empty<string>(), .. VariantArguments()];
         var host = await DistributedApplicationTestingBuilder.CreateAsync(typeof(SampleDocuments), args, Cancellation);
         var app = await host.BuildAsync(Cancellation);
         await app.StartAsync(Cancellation);
@@ -273,6 +295,7 @@ public class EvaluationTests
             ToolQuestion.Load(ProjectFolder(), HeldOutSet),
             ToolQuestion.Load(ProjectFolder(), TuningSet),
             ConversationQuestions.Load(ProjectFolder(), MultiTurnSet),
+            ConversationQuestions.Load(ProjectFolder(), HeldOutMultiTurnSet),
             SeededAnswer.Load(ProjectFolder(), VerifierSet),
             Results);
 
@@ -398,7 +421,13 @@ public class EvaluationTests
         }
         else if (Mode is "SingleAgent")
         {
-            described["Path"] = "Single agent";
+            described["Path"] = Variant switch
+            {
+                "lookup-rule" => "Single agent with the lookup rule",
+                "rewrite" => "Single agent, with follow-up questions rewritten first",
+                "rewrite-lookup-rule" => "Single agent with the lookup rule, with follow-up questions rewritten first",
+                _ => "Single agent",
+            };
         }
         else if (Mode is "SingleAgentVerified")
         {

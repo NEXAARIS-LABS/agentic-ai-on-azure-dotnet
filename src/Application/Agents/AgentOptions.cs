@@ -20,6 +20,18 @@ public sealed class ChatModeOptions
     public const string Section = "Chat";
 
     public ChatMode Mode { get; set; } = ChatMode.SingleAgent;
+
+    /// <summary>
+    /// Gives the single agent the lookup rule: earlier answers are not evidence. Variants A and C of the version 0.5.1
+    /// experiment. Off by default.
+    /// </summary>
+    public bool LookupRule { get; set; }
+
+    /// <summary>
+    /// Rewrites a follow-up question so that it makes sense on its own before the single agent answers it. Variants B
+    /// and C of the version 0.5.1 experiment. Off by default.
+    /// </summary>
+    public bool RewriteFollowUps { get; set; }
 }
 
 /// <summary>Hard limits for the multi-agent path. When one is reached, the agents answer from what they have found.</summary>

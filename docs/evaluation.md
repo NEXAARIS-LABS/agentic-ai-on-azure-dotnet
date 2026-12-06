@@ -90,8 +90,10 @@ Correct answers on the three single-turn sets, out of 53: single agent 51, singl
 | Held-out set: the answer was correct | 10 of 10 | 9 of 10 | 10 of 10 |
 | Stage 2 documents: the answer was correct | 18 of 20 | 18 of 20 | 18 of 20 |
 | Stage 2 documents: correct, and cited a passage that holds the answer | 18 of 20 | 18 of 20 | 18 of 20 |
-| Multi-turn: the answer was correct | 20 of 32 | 21 of 32 | 32 of 32 |
-| Multi-turn: conversations with every turn correct | 3 of 12 | 4 of 12 | 12 of 12 |
+| Multi-turn, seen: the answer was correct | 20 of 32 | 21 of 32 | 32 of 32 |
+| Multi-turn, seen: conversations with every turn correct | 3 of 12 | 4 of 12 | 12 of 12 |
+| Multi-turn, held out: the answer was correct | Not measured | Not measured | Not measured |
+| Multi-turn, held out: conversations with every turn correct | Not measured | Not measured | Not measured |
 | Golden set: model calls per question | 2 (median), 4 (most) | 3 (median), 7 (most) | 5 (median), 7 (most) |
 | Golden set: tokens per question | 1,616 (median), 3,916 (most) | 2,345 (median), 7,084 (most) | 2,703 (median), 5,219 (most) |
 | Golden set: time for the whole answer | 1.5 seconds (median), 97.7 (longest) | 2.7 seconds (median), 89.1 (longest) | 3.8 seconds (median), 97 (longest) |
@@ -109,8 +111,10 @@ Correct answers on the three single-turn sets, out of 53: single agent 40, multi
 | Held-out set: the answer was correct | 9 of 10 | 5 of 10 |
 | Stage 2 documents: the answer was correct | 17 of 20 | 15 of 20 |
 | Stage 2 documents: correct, and cited a passage that holds the answer | 15 of 20 | 11 of 20 |
-| Multi-turn: the answer was correct | 15 of 32 | 20 of 32 |
-| Multi-turn: conversations with every turn correct | 2 of 12 | 4 of 12 |
+| Multi-turn, seen: the answer was correct | 15 of 32 | 20 of 32 |
+| Multi-turn, seen: conversations with every turn correct | 2 of 12 | 4 of 12 |
+| Multi-turn, held out: the answer was correct | Not measured | Not measured |
+| Multi-turn, held out: conversations with every turn correct | Not measured | Not measured |
 | Golden set: model calls per question | 2 (median), 2 (most) | 5 (median), 11 (most) |
 | Golden set: tokens per question | 1,255 (median), 1,618 (most) | 2,961 (median), 8,535 (most) |
 | Golden set: time for the whole answer | 12 seconds (median), 24.1 (longest) | 42.1 seconds (median), 125.9 (longest) |
@@ -177,6 +181,12 @@ The [multi-turn set](../tests/EvaluationTests/multi-turn-set.json) has 12 conver
 | Graphics card memory in use, largest seen | 19.7 of 23.9 GiB, including other programs | 19.7 of 23.9 GiB, including other programs | 19.7 of 23.9 GiB, including other programs | Not measured | Not measured |
 | Follow-up turns answered correctly | 20 of 20 | 8 of 20 | 9 of 20 | 13 of 20 | 8 of 20 |
 | Conversations with every turn correct | 12 of 12 | 3 of 12 | 4 of 12 | 4 of 12 | 2 of 12 |
+
+## Multi-turn conversations, held out
+
+The [held-out multi-turn set](../tests/EvaluationTests/multi-turn-held-out-set.json) has 13 conversations and 36 turns, checked in the same way. It was written and committed for version 0.5.1, before any of the single agent's variants was built or run, with customers and facts that no other set uses. Its results were not read until every variant had run.
+
+No runs yet.
 
 ## The verifier
 

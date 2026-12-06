@@ -85,6 +85,15 @@ else
 
 api.WithEnvironment("Chat__Mode", chatMode);
 
+// The version 0.5.1 experiments on the single agent, off unless set. See decision 20.
+foreach (var variant in new[] { "LookupRule", "RewriteFollowUps" })
+{
+    if (builder.Configuration[$"Chat:{variant}"] is { } value)
+    {
+        api.WithEnvironment($"Chat__{variant}", value);
+    }
+}
+
 builder.AddDotnetProject("web", "../Web/Web.csproj")
     .WithExternalHttpEndpoints()
     .WithHttpHealthCheck("/health")

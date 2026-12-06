@@ -43,6 +43,7 @@ internal static class EvaluationReport
         IReadOnlyList<ToolQuestion> heldOut,
         IReadOnlyList<ToolQuestion> tuning,
         IReadOnlyList<ConversationQuestions> conversations,
+        IReadOnlyList<ConversationQuestions> heldOutConversations,
         IReadOnlyList<SeededAnswer> seeded,
         string folder)
     {
@@ -51,6 +52,7 @@ internal static class EvaluationReport
         var documentRuns = Load(Path.Combine(folder, "documents"));
         var tuningRuns = Load(Path.Combine(folder, "tuning"));
         var multiTurnRuns = Load(Path.Combine(folder, "multi-turn"));
+        var heldOutMultiTurnRuns = Load(Path.Combine(folder, "multi-turn-held-out"));
         var verifierRuns = Load(Path.Combine(folder, "verifier"));
         var verifierTuningRuns = Load(Path.Combine(folder, "verifier-tuning"));
         var agentTuningRuns = Load(Path.Combine(folder, "tuning-agents"));
@@ -94,7 +96,7 @@ internal static class EvaluationReport
 
             ## Single agent and multi-agent
 
-            {Compare(toolRuns, heldOutRuns, documentRuns, multiTurnRuns)}
+            {Compare(toolRuns, heldOutRuns, documentRuns, multiTurnRuns, heldOutMultiTurnRuns)}
 
             ### What the version 0.5.0 results mean
 
@@ -120,6 +122,12 @@ internal static class EvaluationReport
             The [multi-turn set](../tests/EvaluationTests/multi-turn-set.json) has {conversations.Count} conversations of 2 to 3 turns. Each conversation has its own session, so a follow-up such as "How tall should a rider be for that bike?" only makes sense with the conversation memory. Every turn is checked like a question for the tools. A follow-up may look something up again, but doesn't have to. The set uses customers and facts that no other set uses. It was held out for the version 0.5.0 runs, and has been seen since.
 
             {WriteTable("Measure", multiTurnRuns, run => run.Measures)}
+
+            ## Multi-turn conversations, held out
+
+            The [held-out multi-turn set](../tests/EvaluationTests/multi-turn-held-out-set.json) has {heldOutConversations.Count} conversations and {heldOutConversations.Sum(conversation => conversation.Turns.Length)} turns, checked in the same way. It was written and committed for version 0.5.1, before any of the single agent's variants was built or run, with customers and facts that no other set uses. Its results were not read until every variant had run.
+
+            {WriteTable("Measure", heldOutMultiTurnRuns, run => run.Measures)}
 
             ## The verifier
 
@@ -152,7 +160,7 @@ internal static class EvaluationReport
         foreach (var (title, runs) in new[]
         {
             ("Documents and data", toolRuns), ("Held-out questions", heldOutRuns), ("Documents only", documentRuns),
-            ("Multi-turn conversations", multiTurnRuns), ("The verifier", verifierRuns), ("Tuning", tuningRuns),
+            ("Multi-turn conversations", multiTurnRuns), ("Multi-turn conversations, held out", heldOutMultiTurnRuns), ("The verifier", verifierRuns), ("Tuning", tuningRuns),
             ("Tuning the agents", agentTuningRuns), ("Tuning the verifier", verifierTuningRuns),
         })
         {
@@ -364,7 +372,7 @@ internal static class EvaluationReport
     /// Puts each release's single-agent and multi-agent runs side by side for each profile, with a sentence that says
     /// plainly which answered more questions correctly and what the multi-agent path cost.
     /// </summary>
-    private static string Compare(List<Run> tools, List<Run> heldOut, List<Run> documents, List<Run> multiTurn)
+    private static string Compare(List<Run> tools, List<Run> heldOut, List<Run> documents, List<Run> multiTurn, List<Run> heldOutMultiTurn)
     {
         var pairs = tools.Select(run => run.Name)
             .Where(name => name.EndsWith(" single-agent", StringComparison.Ordinal))
@@ -385,8 +393,10 @@ internal static class EvaluationReport
             ("Held-out set: the answer was correct", heldOut, "The answer was correct"),
             ("Stage 2 documents: the answer was correct", documents, "The answer was correct"),
             ("Stage 2 documents: correct, and cited a passage that holds the answer", documents, "The answer was correct and cited a passage that contains it"),
-            ("Multi-turn: the answer was correct", multiTurn, "The answer was correct"),
-            ("Multi-turn: conversations with every turn correct", multiTurn, "Conversations with every turn correct"),
+            ("Multi-turn, seen: the answer was correct", multiTurn, "The answer was correct"),
+            ("Multi-turn, seen: conversations with every turn correct", multiTurn, "Conversations with every turn correct"),
+            ("Multi-turn, held out: the answer was correct", heldOutMultiTurn, "The answer was correct"),
+            ("Multi-turn, held out: conversations with every turn correct", heldOutMultiTurn, "Conversations with every turn correct"),
             ("Golden set: model calls per question", tools, "Model calls per question"),
             ("Golden set: tokens per question", tools, "Tokens per question"),
             ("Golden set: time for the whole answer", tools, "Time for the whole answer"),
@@ -395,6 +405,9 @@ internal static class EvaluationReport
         var paths = new (string Name, string Label)[]
         {
             ("single-agent", "Single agent"),
+            ("single-agent-lookup-rule", "Single agent with the lookup rule"),
+            ("single-agent-rewrite", "Single agent with the rewrite"),
+            ("single-agent-rewrite-lookup-rule", "Single agent with both"),
             ("single-agent-verified", "Single agent, then the verifier"),
             ("multi-agent", "Multi-agent"),
         };
@@ -409,9 +422,15 @@ internal static class EvaluationReport
             int Correct(IEnumerable<List<Run>> sets, string path) => sets.Sum(runs => Count(Value(runs, path, "The answer was correct")));
             var singleTurnTotal = singleTurn.Sum(runs => Total(Value(runs, "single-agent", "The answer was correct")));
             var multiTurnTotal = Total(Value(multiTurn, "single-agent", "The answer was correct"));
+            var heldOutMultiTurnTotal = Total(Value(heldOutMultiTurn, "single-agent", "The answer was correct"));
 
             text.Append(CultureInfo.InvariantCulture, $"### {prefix}\n\n");
             text.Append(CultureInfo.InvariantCulture, $"Correct answers on the three single-turn sets, out of {singleTurnTotal}: {string.Join(", ", shown.Select(path => $"{path.Label.ToLowerInvariant()} {Correct(singleTurn, path.Name)}"))}. On the multi-turn set, out of {multiTurnTotal}: {string.Join(", ", shown.Select(path => $"{path.Label.ToLowerInvariant()} {Correct([multiTurn], path.Name)}"))}.");
+            if (heldOutMultiTurnTotal > 0)
+            {
+                text.Append(CultureInfo.InvariantCulture, $" On the held-out multi-turn set, out of {heldOutMultiTurnTotal}: {string.Join(", ", shown.Select(path => $"{path.Label.ToLowerInvariant()} {Correct([heldOutMultiTurn], path.Name)}"))}.");
+            }
+
             foreach (var path in shown.Skip(1))
             {
                 double? Ratio(string measure) => Median(Value(tools, path.Name, measure)) / Median(Value(tools, "single-agent", measure));
