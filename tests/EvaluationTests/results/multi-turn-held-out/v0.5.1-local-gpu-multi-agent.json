@@ -1,0 +1,44 @@
+{
+  "name": "v0.5.1 local-gpu multi-agent",
+  "measures": {
+    "The right tools were called": "35 of 36",
+    "The right tools were called: data": "10 of 10",
+    "The right tools were called: documents": "25 of 26",
+    "The right tools were called: both": "0 of 0",
+    "The right tools were called: neither": "0 of 0",
+    "The arguments were right": "7 of 9",
+    "The answer was correct": "34 of 36",
+    "The answer was correct: data": "9 of 10",
+    "The answer was correct: documents": "25 of 26",
+    "The answer was correct: both": "0 of 0",
+    "The answer was correct: neither": "0 of 0",
+    "Correct answers with a statement that has no citation": "0 of 34",
+    "Time for the whole answer": "3.5 seconds (median), 6.3 (longest)",
+    "Time until the citations appear": "4.4 seconds (median), 7.4 (longest)",
+    "Model calls per question": "5 (median), 7 (most)",
+    "Tokens per question": "2,988 (median), 5,994 (most)",
+    "Answers written again after the verifier rejected them": "1 of 36",
+    "Answers shown flagged by the verifier": "1 of 36",
+    "Where the models ran": "gemma4:26b all on the graphics card; nomic-embed-text:latest all on the graphics card",
+    "Graphics card memory in use, largest seen": "19.7 of 23.9 GiB, including other programs",
+    "Follow-up turns answered correctly": "23 of 23",
+    "Conversations with every turn correct": "11 of 13"
+  },
+  "settings": {
+    "Date of the run": "6 December 2026",
+    "Chat model": "gemma4:26b",
+    "Embedding model": "nomic-embed-text",
+    "Runs on": "NVIDIA GeForce RTX 5090 Laptop GPU, 24463 MiB",
+    "Search": "Meaning and keyword, best 5 chunks",
+    "Chunk length": "1200 characters, 100 overlap",
+    "Context limit": "About 2000 tokens",
+    "Tool rounds": "At most 4",
+    "Path": "Multi-agent",
+    "Agent limits": "3 steps, 2 tool rounds per step, 40,000 tokens, 4 minutes"
+  },
+  "mistakes": [
+    "wind-warning, turn 1: **When do we close because of the weather?** Wrong tools, wrong answer. Called no tools: \"This was not found in the documents or the data.\"",
+    "waiting-refund, turn 1: **Does Bea Fenwick have a ticket that is waiting for a reply?** Wrong arguments, wrong answer. Called list_tickets(customer_name: Bea Fenwick, status: waiting): \"Yes, Bea Fenwick has a ticket with the status Waiting. The ticket ID is 503.\"",
+    "open-tickets-brakes, turn 1: **What are Harry Pendle's open tickets about?** Wrong arguments. Called list_tickets(customer_name: Harry Pendle, status: open): \"Harry Pendle has two open tickets. One is about not being able to change the date of a booking online, and the other is about a rain jacket left at Riverside.\""
+  ]
+}

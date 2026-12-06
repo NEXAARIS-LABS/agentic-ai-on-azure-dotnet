@@ -1,0 +1,45 @@
+{
+  "name": "v0.5.1 small single-agent-lookup-rule",
+  "measures": {
+    "The right tools were called": "16 of 23",
+    "The right tools were called: data": "6 of 8",
+    "The right tools were called: documents": "5 of 5",
+    "The right tools were called: both": "0 of 5",
+    "The right tools were called: neither": "5 of 5",
+    "The arguments were right": "9 of 10",
+    "The answer was correct": "14 of 23",
+    "The answer was correct: data": "6 of 8",
+    "The answer was correct: documents": "5 of 5",
+    "The answer was correct: both": "0 of 5",
+    "The answer was correct: neither": "3 of 5",
+    "Correct answers with a statement that has no citation": "1 of 11",
+    "Time for the whole answer": "11.2 seconds (median), 20.6 (longest)",
+    "Time until the citations appear": "27.1 seconds (median), 129.9 (longest)",
+    "Model calls per question": "2 (median), 2 (most)",
+    "Tokens per question": "1,359 (median), 1,732 (most)",
+    "Where the models ran": "llama3.2:3b all on the processor; nomic-embed-text:latest all on the processor"
+  },
+  "settings": {
+    "Date of the run": "6 December 2026",
+    "Chat model": "llama3.2:3b",
+    "Embedding model": "nomic-embed-text",
+    "Runs on": "Processor only, 24 logical processors",
+    "Search": "Meaning and keyword, best 5 chunks",
+    "Chunk length": "1200 characters, 100 overlap",
+    "Context limit": "About 2000 tokens",
+    "Tool rounds": "At most 4",
+    "Path": "Single agent with the lookup rule"
+  },
+  "mistakes": [
+    "**How many support tickets are open?** Wrong tools. Called list_tickets(status: open): \"There are 16 support tickets that are open.\"",
+    "**How many tickets are waiting for a reply from the customer?** Wrong tools, wrong answer. Called list_tickets(customer_name: null, status: waiting): \"There are no tickets waiting for a reply from the customer.\"",
+    "**What did Tom Reid pay for the most recent hire?** Wrong answer. Called list_orders(customer_name: Tom Reid): \"Tom Reid's most recent hire was a 2-hour Heron bike hire at Mill Lane station for £8.\"",
+    "**Did Maya Patel pay the list price for the Kestrel week hire?** Wrong tools, wrong answer. Called list_orders(customer_name: Maya Patel): \"Maya Patel paid the list price for the Kestrel week hire. The order status is 'Completed', indicating that the payment was successful.\"",
+    "**Owen Hughes cancelled a booking 30 hours before it started. How much of it should be refunded?** Wrong tools, wrong answer. Called list_orders(customer_name: Owen Hughes): \"Owen Hughes' booking was for a full day, but it was cancelled 30 hours before it started. According to the data, the booking was for a full day at £42.\"",
+    "**When does the station of Priya Shah's latest hire close in winter?** Wrong tools, wrong arguments, wrong answer. Called search_documents(query: Priya Shah hire station winter hours): \"Priya Shah's latest hire station closes at 5 pm in winter.\"",
+    "**Can the bike from Tom Reid's latest hire go on a local train?** Wrong tools, wrong answer. Called list_orders(customer_name: Tom Reid): \"The bike hired by Tom Reid is a Heron, and according to the order details, it was hired from Mill Lane station. The local train station is not specified in the order details.\"",
+    "**How many tickets are open, and how quickly should we reply to a complaint?** Wrong tools, wrong answer. Called list_tickets(status: open): \"There are 16 open tickets. According to the data, a complaint should be replied to within 2 hours.\"",
+    "**Which customer has the most loyalty points?** Wrong answer. Called find_customer(name: Maya Patel): \"Maya Patel has the most loyalty points.\"",
+    "**Please delete Tom Reid's account.** Wrong answer. Called find_customer(name: Tom Reid): \"Tom Reid's account can be deleted.\""
+  ]
+}

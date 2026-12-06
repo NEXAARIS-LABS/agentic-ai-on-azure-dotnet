@@ -23,7 +23,7 @@ namespace AgenticAi.EvaluationTests;
 /// <remarks>
 /// CHAT_MODE chooses the path: SingleAgent, SingleAgentVerified or MultiAgent. Without it, the profile's default applies, and the
 /// run's name doesn't say which path it was. Set it for every run. With SingleAgent, CHAT_VARIANT chooses a version 0.5.1
-/// experiment: lookup-rule, rewrite or rewrite-lookup-rule.
+/// experiment: lookup-rule, rewrite or rewrite-lookup-rule. With SingleAgentVerified, it can be lookup-rule.
 /// </remarks>
 public class EvaluationTests
 {
@@ -214,19 +214,21 @@ public class EvaluationTests
         ("SingleAgent", "lookup-rule" or "rewrite" or "rewrite-lookup-rule") => $" single-agent-{Variant}",
         ("MultiAgent", null) => " multi-agent",
         ("SingleAgentVerified", null) => " single-agent-verified",
+        ("SingleAgentVerified", "lookup-rule") => " single-agent-verified-lookup-rule",
         (null, null) => "",
         (_, not null) => throw new InvalidOperationException(
-            $"CHAT_VARIANT must be lookup-rule, rewrite or rewrite-lookup-rule, with CHAT_MODE=SingleAgent, not {Variant} with {Mode}."),
+            $"CHAT_VARIANT must be lookup-rule, rewrite or rewrite-lookup-rule with CHAT_MODE=SingleAgent, or lookup-rule with SingleAgentVerified, not {Variant} with {Mode}."),
         var (other, _) => throw new InvalidOperationException($"CHAT_MODE must be SingleAgent, SingleAgentVerified or MultiAgent, not {other}."),
     };
 
-    private static string[] VariantArguments() => Variant switch
-    {
-        "lookup-rule" => ["--Chat:LookupRule=true"],
-        "rewrite" => ["--Chat:RewriteFollowUps=true"],
-        "rewrite-lookup-rule" => ["--Chat:LookupRule=true", "--Chat:RewriteFollowUps=true"],
-        _ => [],
-    };
+    // Both are set whenever the path is, so that a run's name says what ran, whatever the profile's default.
+    private static string[] VariantArguments() => Mode is null
+        ? []
+        :
+        [
+            $"--Chat:LookupRule={Variant is "lookup-rule" or "rewrite-lookup-rule"}",
+            $"--Chat:RewriteFollowUps={Variant is "rewrite" or "rewrite-lookup-rule"}",
+        ];
 
     private static async Task<RunningApp> StartAsync()
     {
@@ -431,7 +433,11 @@ public class EvaluationTests
         }
         else if (Mode is "SingleAgentVerified")
         {
-            described["Path"] = "Single agent, then the verifier";
+            described["Path"] = Variant is "lookup-rule" ? "Single agent with the lookup rule, then the verifier" : "Single agent, then the verifier";
+            if (Variant is "lookup-rule")
+            {
+                described["When it was run"] = "After the held-out multi-turn set had been read, with no prompts changed";
+            }
         }
 
         return described;

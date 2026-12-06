@@ -1,0 +1,38 @@
+{
+  "name": "v0.5.1 local-gpu single-agent",
+  "measures": {
+    "The right tools were called": "8 of 10",
+    "The right tools were called: data": "2 of 2",
+    "The right tools were called: documents": "5 of 5",
+    "The right tools were called: both": "0 of 2",
+    "The right tools were called: neither": "1 of 1",
+    "The arguments were right": "4 of 4",
+    "The answer was correct": "10 of 10",
+    "The answer was correct: data": "2 of 2",
+    "The answer was correct: documents": "5 of 5",
+    "The answer was correct: both": "2 of 2",
+    "The answer was correct: neither": "1 of 1",
+    "Correct answers with a statement that has no citation": "2 of 9",
+    "Time for the whole answer": "1.9 seconds (median), 3.4 (longest)",
+    "Time until the citations appear": "3.2 seconds (median), 11.2 (longest)",
+    "Model calls per question": "2 (median), 4 (most)",
+    "Tokens per question": "1,886 (median), 4,128 (most)",
+    "Where the models ran": "gemma4:26b all on the graphics card; nomic-embed-text:latest all on the graphics card",
+    "Graphics card memory in use, largest seen": "19.7 of 23.9 GiB, including other programs"
+  },
+  "settings": {
+    "Date of the run": "6 December 2026",
+    "Chat model": "gemma4:26b",
+    "Embedding model": "nomic-embed-text",
+    "Runs on": "NVIDIA GeForce RTX 5090 Laptop GPU, 24463 MiB",
+    "Search": "Meaning and keyword, best 5 chunks",
+    "Chunk length": "1200 characters, 100 overlap",
+    "Context limit": "About 2000 tokens",
+    "Tool rounds": "At most 4",
+    "Path": "Single agent"
+  },
+  "mistakes": [
+    "**How far can the bike from Ella Brannigan's latest hire go on a full battery?** Wrong tools. Called find_customer(name: Ella Brannigan), list_orders(customer_name: Ella Brannigan), search_documents(query: Kestrel bike battery range): \"A full battery on the Kestrel bike lasts for about 45 miles.\"",
+    "**Does the station where Rhys Quarry's latest hire started have parking for customers?** Wrong tools. Called find_customer(name: Rhys Quarry), list_orders(customer_name: Rhys Quarry), search_documents(query: Riverside station parking): \"Yes, the Riverside station has 30 free parking spaces for customers.\""
+  ]
+}
