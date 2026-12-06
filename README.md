@@ -122,6 +122,10 @@ The diagram shows Azure DevOps and azd. This repo uses GitHub Actions and Terraf
 
 ## Built by Nexaaris Labs
 
-[www.nexaarislabs.com](https://www.nexaarislabs.com). Released under the [MIT licence](LICENSE).
+Created and maintained by Dinesh Tripathi, [Nexaaris Labs](https://www.nexaarislabs.com).
+
+### Using this code
+
+You're free to use, change and share this code, including in commercial work, under the [MIT licence](LICENSE). Keep the copyright and licence notice in any copy. You don't need to ask for approval.
 
 Built with help from Claude Code.
