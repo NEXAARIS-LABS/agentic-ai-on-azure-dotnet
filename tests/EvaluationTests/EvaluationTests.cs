@@ -5,15 +5,25 @@ using System.Net.ServerSentEvents;
 using System.Runtime.CompilerServices;
 using System.Text.Json;
 using AgenticAi.AppHost;
+using AgenticAi.Application;
+using AgenticAi.Application.Agents;
+using AgenticAi.Application.Prompts;
+using AgenticAi.Infrastructure.Models;
 using Aspire.Hosting;
 using Aspire.Hosting.ApplicationModel;
 using Aspire.Hosting.Testing;
+using Microsoft.Extensions.AI;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Options;
 
 namespace AgenticAi.EvaluationTests;
 
 /// <summary>Asks the running app every golden question, and writes docs/evaluation.md.</summary>
+/// <remarks>
+/// CHAT_MODE chooses the path: SingleAgent, SingleAgentVerified or MultiAgent. Without it, the profile's default applies, and the
+/// run's name doesn't say which path it was. Set it for every run.
+/// </remarks>
 public class EvaluationTests
 {
     private static CancellationToken Cancellation => TestContext.Current.CancellationToken;
@@ -24,9 +34,19 @@ public class EvaluationTests
 
     private const string TuningSet = "tuning-set-tools.json";
 
+    private const string MultiTurnSet = "multi-turn-set.json";
+
+    private const string AgentTuningSet = "tuning-set-agents.json";
+
+    private const string VerifierSet = "verifier-set.json";
+
+    private const string VerifierTuningSet = "verifier-tuning-set.json";
+
     private static string Results => Path.Combine(ProjectFolder(), "results");
 
     private static string PagePath => Path.Combine(ProjectFolder(), "../../docs/evaluation.md");
+
+    private static string? Mode => Environment.GetEnvironmentVariable("CHAT_MODE");
 
     [Fact]
     public async Task Answer_the_golden_sets()
@@ -55,12 +75,16 @@ public class EvaluationTests
             documents.Add(new Result(question, await AskAsync(app, question.Question)));
         }
 
-        var name = $"{release} {app.Settings.Profile}";
+        var conversations = await AskConversationsAsync(app, MultiTurnSet);
+
+        var name = $"{release} {app.Settings.Profile}{ModeLabel()}";
         var settings = DescribeSettings(app.Settings);
         var memory = app.Memory.Describe();
         EvaluationReport.Save(Path.Combine(Results, "tools"), name, EvaluationReport.Measure(tools, memory), settings, EvaluationReport.DescribeMistakes(tools));
         EvaluationReport.Save(Path.Combine(Results, "held-out"), name, EvaluationReport.Measure(heldOut, memory), settings, EvaluationReport.DescribeMistakes(heldOut));
         EvaluationReport.Save(Path.Combine(Results, "documents"), name, EvaluationReport.Measure(documents, memory), settings, EvaluationReport.DescribeMistakes(documents));
+        EvaluationReport.Save(
+            Path.Combine(Results, "multi-turn"), name, EvaluationReport.Measure(conversations, memory), settings, EvaluationReport.DescribeMistakes(conversations));
         await WritePageAsync();
         Assert.All(tools.Concat(heldOut), result => Assert.NotEmpty(result.Answer.Reply));
     }
@@ -91,6 +115,74 @@ public class EvaluationTests
     }
 
     /// <summary>
+    /// Asks the agents tuning set, the only questions that the agents' prompts may be changed for. Set RUN_AGENT_TUNING
+    /// to a label for the prompts being tried, such as "prompts v1".
+    /// </summary>
+    [Fact]
+    public async Task Answer_the_agent_tuning_set()
+    {
+        var label = Environment.GetEnvironmentVariable("RUN_AGENT_TUNING") ?? "";
+        Assert.SkipUnless(label.Length > 0, "Set RUN_AGENT_TUNING to a label for the prompts being tried. It needs Docker.");
+
+        await using var app = await StartAsync();
+        var results = await AskConversationsAsync(app, AgentTuningSet);
+        EvaluationReport.Save(
+            Path.Combine(Results, "tuning-agents"),
+            $"{app.Settings.Models.Chat.Replace(':', ' ')}{ModeLabel()} {label}",
+            EvaluationReport.Measure(results, app.Memory.Describe()),
+            DescribeSettings(app.Settings),
+            EvaluationReport.DescribeMistakes(results));
+        await WritePageAsync();
+    }
+
+    /// <summary>
+    /// Gives the verifier answers with known errors, and good ones, and counts what it catches and what it wrongly
+    /// rejects. RUN_VERIFIER names the run. With VERIFIER_SET=tuning it uses the tuning examples instead of the held-out set.
+    /// </summary>
+    [Fact]
+    public async Task Check_the_verifier()
+    {
+        var label = Environment.GetEnvironmentVariable("RUN_VERIFIER") ?? "";
+        Assert.SkipUnless(label.Length > 0, "Set RUN_VERIFIER to a release or label to check the verifier. It needs Ollama.");
+        var tuning = Environment.GetEnvironmentVariable("VERIFIER_SET") == "tuning";
+
+        await using var models = await StartModelsAsync();
+        var verifier = models.Verifier;
+        var checks = new List<VerifierResult>();
+        foreach (var seeded in SeededAnswer.Load(ProjectFolder(), tuning ? VerifierTuningSet : VerifierSet))
+        {
+            var clock = Stopwatch.StartNew();
+            var statements = AnswerVerifier.Statements(seeded.Answer);
+            IReadOnlyList<Verdict>? verdicts;
+            try
+            {
+                verdicts = await verifier.VerifyAsync(
+                    seeded.Question,
+                    statements,
+                    [.. seeded.Evidence.Select(source => new Citation(source.Number, source.Source, null, null, source.Text))],
+                    Cancellation);
+            }
+            catch (InvalidDataException)
+            {
+                // Not one verdict per statement. The app shows such an answer as not checked, so nothing is rejected.
+                verdicts = null;
+            }
+
+            checks.Add(new VerifierResult(
+                seeded, [.. (verdicts ?? []).Select(verdict => (verdict.Text, verdict.Kind.ToString()))], clock.Elapsed, IsReadable: verdicts is not null));
+            await models.Memory.SampleAsync(Cancellation);
+        }
+
+        EvaluationReport.Save(
+            Path.Combine(Results, tuning ? "verifier-tuning" : "verifier"),
+            $"{label} {models.Settings.Profile}",
+            EvaluationReport.Measure(checks, models.Memory.Describe()),
+            DescribeSettings(models.Settings),
+            EvaluationReport.DescribeMistakes(checks));
+        await WritePageAsync();
+    }
+
+    /// <summary>
     /// Checks that the page shows the saved runs, so that it is never edited by hand. Set WRITE_EVALUATION_PAGE to
     /// write it again from the saved runs, without asking the models anything.
     /// </summary>
@@ -105,16 +197,26 @@ public class EvaluationTests
         Assert.Equal(WritePage(), (await File.ReadAllTextAsync(PagePath, Cancellation)).ReplaceLineEndings("\n"));
     }
 
+    private static string ModeLabel() => Mode switch
+    {
+        "SingleAgent" => " single-agent",
+        "MultiAgent" => " multi-agent",
+        "SingleAgentVerified" => " single-agent-verified",
+        null => "",
+        var other => throw new InvalidOperationException($"CHAT_MODE must be SingleAgent, SingleAgentVerified or MultiAgent, not {other}."),
+    };
+
     private static async Task<RunningApp> StartAsync()
     {
-        var host = await DistributedApplicationTestingBuilder.CreateAsync(typeof(SampleDocuments), Cancellation);
+        string[] args = Mode is { } mode ? [$"--Chat:Mode={mode}"] : [];
+        var host = await DistributedApplicationTestingBuilder.CreateAsync(typeof(SampleDocuments), args, Cancellation);
         var app = await host.BuildAsync(Cancellation);
         await app.StartAsync(Cancellation);
         var notifications = app.Services.GetRequiredService<ResourceNotificationService>();
         await notifications.WaitForResourceHealthyAsync("api", Cancellation);
         await notifications.WaitForResourceHealthyAsync("mcp", Cancellation);
         var api = app.CreateHttpClient("api");
-        api.Timeout = TimeSpan.FromMinutes(5);
+        api.Timeout = TimeSpan.FromMinutes(10);
 
         var settings = OllamaSettings.Read(host.Configuration);
         var ollama = new HttpClient
@@ -124,29 +226,90 @@ public class EvaluationTests
         return new RunningApp(app, api, ollama, settings, new ModelMemory(ollama, settings.Mode is OllamaMode.Gpu));
     }
 
+    // Only Ollama and its models, for the verifier check. An Ollama that is already running needs nothing started.
+    private static async Task<RunningModels> StartModelsAsync()
+    {
+        var host = await DistributedApplicationTestingBuilder.CreateAsync(typeof(SampleDocuments), Cancellation);
+        var settings = OllamaSettings.Read(host.Configuration);
+        foreach (var resource in host.Resources.Where(resource => resource is not ParameterResource && resource.Name is not ("ollama" or "model")).ToList())
+        {
+            host.Resources.Remove(resource);
+        }
+
+        DistributedApplication? app = null;
+        Uri endpoint;
+        if (settings.Mode is OllamaMode.Existing)
+        {
+            endpoint = new Uri(settings.Endpoint);
+        }
+        else
+        {
+            app = await host.BuildAsync(Cancellation);
+            await app.StartAsync(Cancellation);
+            await app.Services.GetRequiredService<ResourceNotificationService>().WaitForResourceHealthyAsync("model", Cancellation);
+            endpoint = app.GetEndpoint("ollama", "http");
+        }
+
+        // The API's own registration, so the verifier sees exactly the client and prompt it sees in the app.
+        var configuration = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
+        {
+            ["ModelProvider:Provider"] = "Ollama",
+            ["ModelProvider:Endpoint"] = endpoint.ToString(),
+            ["Model:Name"] = settings.Models.Chat,
+        }).Build();
+        var services = new ServiceCollection().AddSingleton<IConfiguration>(configuration).AddLogging().AddModels().BuildServiceProvider();
+        var verifier = new AnswerVerifier(
+            services.GetRequiredKeyedService<IChatClient>(ModelRegistration.AgentClientKey),
+            services.GetRequiredService<IPromptProvider>(),
+            services.GetRequiredService<IOptions<ModelOptions>>().Value);
+        var ollama = new HttpClient { BaseAddress = endpoint };
+        return new RunningModels(app, services, ollama, settings, verifier, new ModelMemory(ollama, settings.Mode is OllamaMode.Gpu));
+    }
+
     private static string WritePage() =>
         EvaluationReport.Write(
             GoldenQuestion.Load(ProjectFolder()),
             ToolQuestion.Load(ProjectFolder(), GoldenToolSet),
             ToolQuestion.Load(ProjectFolder(), HeldOutSet),
             ToolQuestion.Load(ProjectFolder(), TuningSet),
+            ConversationQuestions.Load(ProjectFolder(), MultiTurnSet),
+            SeededAnswer.Load(ProjectFolder(), VerifierSet),
             Results);
 
     private static async Task WritePageAsync() => await File.WriteAllTextAsync(PagePath, WritePage(), Cancellation);
 
+    // Each conversation has its own session, so that follow-ups depend on the conversation memory.
+    private static async Task<List<TurnResult>> AskConversationsAsync(RunningApp app, string file)
+    {
+        var results = new List<TurnResult>();
+        foreach (var conversation in ConversationQuestions.Load(ProjectFolder(), file))
+        {
+            string? session = null;
+            for (var turn = 0; turn < conversation.Turns.Length; turn++)
+            {
+                var (answer, sessionId) = await AskAsync(app.Api, conversation.Turns[turn].Question, session);
+                await app.Memory.SampleAsync(Cancellation);
+                session = sessionId;
+                results.Add(new TurnResult(conversation.Id, turn, new ToolResult(conversation.Turns[turn], answer)));
+            }
+        }
+
+        return results;
+    }
+
     private static async Task<Answer> AskAsync(RunningApp app, string question)
     {
-        var answer = await AskAsync(app.Api, question);
+        var (answer, _) = await AskAsync(app.Api, question, null);
         await app.Memory.SampleAsync(Cancellation);
         return answer;
     }
 
-    private static async Task<Answer> AskAsync(HttpClient api, string question)
+    private static async Task<(Answer Answer, string? SessionId)> AskAsync(HttpClient api, string question, string? sessionId)
     {
         var clock = Stopwatch.StartNew();
         using var request = new HttpRequestMessage(HttpMethod.Post, "/chat")
         {
-            Content = JsonContent.Create(new { messages = new[] { new { speaker = "user", text = question } } }),
+            Content = JsonContent.Create(new { message = question, sessionId }),
         };
 
         // Reads the reply as it arrives, so that the times are the ones a user would see.
@@ -155,17 +318,32 @@ public class EvaluationTests
 
         var tools = new List<ToolCall>();
         IReadOnlyList<Statement> statements = [];
+        IReadOnlyList<AgentUsage> usage = [];
         var answered = TimeSpan.Zero;
         var reply = "";
+        var retried = false;
+        var flagged = false;
         await using var stream = await response.Content.ReadAsStreamAsync(Cancellation);
         await foreach (var item in SseParser.Create(stream).EnumerateAsync(Cancellation))
         {
             switch (item.EventType)
             {
+                case "session":
+                    sessionId = JsonSerializer.Deserialize<JsonElement>(item.Data).GetProperty("sessionId").GetString();
+                    break;
                 case "tool":
                     tools.Add(JsonSerializer.Deserialize<ToolCall>(item.Data, JsonSerializerOptions.Web)!);
                     break;
-                case "notice":
+                case "retry":
+                    // The verifier rejected the answer. Only the second one counts, as only it is shown.
+                    reply = "";
+                    retried = true;
+                    break;
+                case "verdict":
+                    flagged = JsonSerializer.Deserialize<JsonElement>(item.Data).GetProperty("flagged").GetBoolean();
+                    break;
+                case "usage":
+                    usage = JsonSerializer.Deserialize<AgentUsage[]>(item.Data, JsonSerializerOptions.Web)!;
                     break;
                 case "checking":
                     answered = clock.Elapsed;
@@ -173,13 +351,15 @@ public class EvaluationTests
                 case "citations":
                     statements = JsonSerializer.Deserialize<Statement[]>(item.Data, JsonSerializerOptions.Web)!;
                     break;
+                case "notice" or "run" or "step":
+                    break;
                 default:
                     reply += item.Data;
                     break;
             }
         }
 
-        return new Answer(reply, tools, statements, answered, clock.Elapsed);
+        return (new Answer(reply, tools, statements, answered, clock.Elapsed, usage, retried, flagged), sessionId);
     }
 
     private static Dictionary<string, string> DescribeSettings(OllamaSettings ollama)
@@ -190,7 +370,7 @@ public class EvaluationTests
             .AddJsonFile(Path.GetFullPath(Path.Combine(source, "Indexer/appsettings.json")))
             .Build();
 
-        return new()
+        var described = new Dictionary<string, string>
         {
             ["Date of the run"] = DateTime.Now.ToString("d MMMM yyyy", CultureInfo.InvariantCulture),
             ["Chat model"] = ollama.Models.Chat,
@@ -206,6 +386,26 @@ public class EvaluationTests
             ["Context limit"] = $"About {settings["Model:MaxContextTokens"]} tokens",
             ["Tool rounds"] = $"At most {settings["Model:MaxToolRounds"]}",
         };
+
+        if (Mode is "MultiAgent")
+        {
+            var limits = new AgentOptions();
+            settings.GetSection(AgentOptions.Section).Bind(limits);
+            described["Path"] = "Multi-agent";
+            described["Agent limits"] = string.Create(
+                CultureInfo.InvariantCulture,
+                $"{limits.MaxSteps} steps, {limits.MaxToolRounds} tool rounds per step, {limits.MaxTokensPerQuestion:N0} tokens, {limits.QuestionTimeout.TotalMinutes:0} minutes");
+        }
+        else if (Mode is "SingleAgent")
+        {
+            described["Path"] = "Single agent";
+        }
+        else if (Mode is "SingleAgentVerified")
+        {
+            described["Path"] = "Single agent, then the verifier";
+        }
+
+        return described;
     }
 
     private static string Gpu()
@@ -227,6 +427,21 @@ public class EvaluationTests
             Api.Dispose();
             Ollama.Dispose();
             await App.DisposeAsync();
+        }
+    }
+
+    private sealed record RunningModels(
+        DistributedApplication? App, ServiceProvider Services, HttpClient Ollama, OllamaSettings Settings, AnswerVerifier Verifier, ModelMemory Memory)
+        : IAsyncDisposable
+    {
+        public async ValueTask DisposeAsync()
+        {
+            Ollama.Dispose();
+            await Services.DisposeAsync();
+            if (App is not null)
+            {
+                await App.DisposeAsync();
+            }
         }
     }
 }

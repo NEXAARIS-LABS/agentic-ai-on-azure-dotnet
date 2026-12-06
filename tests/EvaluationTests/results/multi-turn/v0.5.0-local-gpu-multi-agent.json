@@ -1,0 +1,43 @@
+{
+  "name": "v0.5.0 local-gpu multi-agent",
+  "measures": {
+    "The right tools were called": "30 of 32",
+    "The right tools were called: data": "9 of 10",
+    "The right tools were called: documents": "20 of 21",
+    "The right tools were called: both": "0 of 0",
+    "The right tools were called: neither": "1 of 1",
+    "The arguments were right": "9 of 9",
+    "The answer was correct": "32 of 32",
+    "The answer was correct: data": "10 of 10",
+    "The answer was correct: documents": "21 of 21",
+    "The answer was correct: both": "0 of 0",
+    "The answer was correct: neither": "1 of 1",
+    "Correct answers with a statement that has no citation": "1 of 31",
+    "Time for the whole answer": "3.6 seconds (median), 7.8 (longest)",
+    "Time until the citations appear": "4.4 seconds (median), 8.8 (longest)",
+    "Model calls per question": "5 (median), 8 (most)",
+    "Tokens per question": "2,952 (median), 5,639 (most)",
+    "Answers written again after the verifier rejected them": "0 of 32",
+    "Answers shown flagged by the verifier": "0 of 32",
+    "Where the models ran": "gemma4:26b all on the graphics card; nomic-embed-text:latest all on the graphics card",
+    "Graphics card memory in use, largest seen": "19.7 of 23.9 GiB, including other programs",
+    "Follow-up turns answered correctly": "20 of 20",
+    "Conversations with every turn correct": "12 of 12"
+  },
+  "settings": {
+    "Date of the run": "5 December 2026",
+    "Chat model": "gemma4:26b",
+    "Embedding model": "nomic-embed-text",
+    "Runs on": "NVIDIA GeForce RTX 5090 Laptop GPU, 24463 MiB",
+    "Search": "Meaning and keyword, best 5 chunks",
+    "Chunk length": "1200 characters, 100 overlap",
+    "Context limit": "About 2000 tokens",
+    "Tool rounds": "At most 4",
+    "Path": "Multi-agent",
+    "Agent limits": "3 steps, 2 tool rounds per step, 40,000 tokens, 4 minutes"
+  },
+  "mistakes": [
+    "cancelled-week, turn 1: **Which bike was in Theo Fairbank's cancelled hire?** Wrong tools. Called find_customer(name: Theo Fairbank), list_orders(customer_name: Theo Fairbank): \"The bike in Theo Fairbank's cancelled hire was a Kestrel.\"",
+    "cancelled-week, turn 2: **If he cancelled it three days before it started, how much would be refunded?** Wrong tools. Called find_customer(name: Theo Fairbank), list_orders(customer_name: Theo Fairbank), search_documents(query: refund policy cancellation): \"Since three days is more than 48 hours before the booking, he would receive a full refund. This would be 150.\""
+  ]
+}

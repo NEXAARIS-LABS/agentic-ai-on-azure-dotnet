@@ -17,14 +17,26 @@ var indexer = builder.AddDotnetProject("indexer", "../Indexer/Indexer.csproj")
 // The API doesn't wait for the data tools, so that document questions work even when they are down.
 var dataTools = builder.AddBusinessData();
 
+// Conversation memory and the agents' checkpoints.
+var memory = builder.AddMemory();
+
 var api = builder.AddDotnetProject("api", "../ApiService/ApiService.csproj")
     .WithHttpHealthCheck("/health")
     .WithReference(knowledge)
     .WithReference(dataTools)
+    .WithReference(memory)
+    .WaitFor(memory)
     .WaitForCompletion(indexer);
+
+// SingleAgent (the stage 3 baseline), SingleAgentVerified or MultiAgent. Chat:Mode overrides the default, which depends on
+// the model: see decision 20.
+var chatMode = builder.Configuration["Chat:Mode"];
 
 if (builder.Configuration["ModelProvider:Provider"] == "Foundry")
 {
+    // Foundry's models are large, like local-gpu's, so they get its default.
+    chatMode ??= "MultiAgent";
+
     api.WithEnvironment("Model__Name", builder.Configuration["Model:Name"])
         // Off unless asked for, because some reasoning models reject temperature and top_p.
         .WithEnvironment("Model__AcceptsSampling", builder.Configuration["Model:AcceptsSampling"] ?? "false");
@@ -41,6 +53,7 @@ if (builder.Configuration["ModelProvider:Provider"] == "Foundry")
 else
 {
     var settings = OllamaSettings.Read(builder.Configuration);
+    chatMode ??= settings.Models.ChatMode;
     api.WithEnvironment("Model__Name", settings.Models.Chat);
     foreach (var service in new[] { api, indexer })
     {
@@ -69,6 +82,8 @@ else
         }
     }
 }
+
+api.WithEnvironment("Chat__Mode", chatMode);
 
 builder.AddDotnetProject("web", "../Web/Web.csproj")
     .WithExternalHttpEndpoints()

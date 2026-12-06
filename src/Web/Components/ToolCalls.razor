@@ -1,15 +1,15 @@
-@* Shows the tools the model called, with their arguments and row counts. The rows are visible to the person who asked. *@
+@* Shows the tools the agents called, with their arguments and row counts. The rows are visible to the person who asked. *@
 @using System.Text.Json
-@if (IsDataUnavailable)
-{
-    <span class="notice" role="status">Customer, hire and ticket data is unavailable right now, so only the documents could be searched.</span>
-}
 @if (Calls.Count > 0)
 {
     <span class="tools">
         @foreach (var call in Calls)
         {
             <span class="tool">
+                @if (call.Agent is { } agent)
+                {
+                    <span class="agent">@(agent == "data" ? "Data agent" : "Retriever"):</span>
+                }
                 <code>@call.Name</code>@Describe(call)
                 @if (call.RowCount is null)
                 {
@@ -33,9 +33,6 @@
 
     [Parameter, EditorRequired]
     public IReadOnlyList<ToolCall> Calls { get; set; } = [];
-
-    [Parameter]
-    public bool IsDataUnavailable { get; set; }
 
     private void Toggle(ToolCall call) => _open = _open == call ? null : call;
 

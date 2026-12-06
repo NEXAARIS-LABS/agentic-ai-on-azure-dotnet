@@ -1,3 +1,5 @@
+using AgenticAi.Application.Agents;
+
 namespace AgenticAi.Application.Tools;
 
 /// <summary>Part of a streamed reply.</summary>
@@ -13,12 +15,34 @@ public sealed record ToolPart(ToolCall Call) : ReplyPart;
 public sealed record NoticePart(string Notice) : ReplyPart
 {
     public const string DataUnavailable = "data-unavailable";
+
+    public const string DocumentsUnavailable = "documents-unavailable";
+
+    /// <summary>A limit on steps, tokens or time stopped the agents early, so the answer uses what they had found.</summary>
+    public const string LimitReached = "limit-reached";
 }
+
+/// <summary>The id of an agent run, so that an interrupted reply can be resumed.</summary>
+public sealed record RunPart(string RunId) : ReplyPart;
+
+/// <summary>What an agent did, such as planning or finishing a step.</summary>
+public sealed record StepPart(AgentStep Step) : ReplyPart;
+
+/// <summary>The verifier rejected the answer, so the text so far is replaced by a new one.</summary>
+public sealed record RetryPart(IReadOnlyList<Verdict> Verdicts) : ReplyPart;
+
+/// <summary>The verifier's verdict on the final answer.</summary>
+public sealed record VerdictPart(VerifierVerdict Verdict) : ReplyPart;
+
+/// <summary>Model calls and tokens, for each agent.</summary>
+public sealed record UsagePart(IReadOnlyList<AgentUsage> Usage) : ReplyPart;
 
 /// <param name="RowCount">Rows or passages returned. Null if the call failed.</param>
 /// <param name="Sources">The numbered sources the result became.</param>
+/// <param name="Agent">The agent that called the tool. Null on the single-agent path.</param>
 public sealed record ToolCall(
     string Name,
     IReadOnlyDictionary<string, object?> Arguments,
     int? RowCount,
-    IReadOnlyList<Citation> Sources);
+    IReadOnlyList<Citation> Sources,
+    string? Agent = null);

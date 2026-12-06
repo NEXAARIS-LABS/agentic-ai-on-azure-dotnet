@@ -1,5 +1,6 @@
 using System.ClientModel.Primitives;
 using AgenticAi.Application;
+using AgenticAi.Application.Agents;
 using AgenticAi.Application.Citations;
 using AgenticAi.Application.Knowledge;
 using AgenticAi.Application.Prompts;
@@ -8,6 +9,7 @@ using AgenticAi.Infrastructure.Prompts;
 using Azure.Identity;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using OllamaSharp;
@@ -18,6 +20,9 @@ namespace AgenticAi.Infrastructure.Models;
 
 public static class ModelRegistration
 {
+    /// <summary>The key of the model client without function calling, which the agents use.</summary>
+    public const string AgentClientKey = "agents";
+
     /// <summary>Registers the configured model provider and the prompts. Invalid settings or prompts stop the app at start-up.</summary>
     public static IServiceCollection AddModels(this IServiceCollection services)
     {
@@ -25,13 +30,9 @@ public static class ModelRegistration
             .BindConfiguration(ModelOptions.Section).ValidateDataAnnotations().ValidateOnStart();
         services.AddProvider();
 
-        // Function calling is outermost, so each round is its own model call in the trace. Telemetry comes next, so
-        // retries count as one model call.
-        services.AddChatClient(CreateClient)
-            .Use((inner, provider) => new FunctionInvokingChatClient(inner, provider.GetService<ILoggerFactory>(), provider)
-            {
-                MaximumIterationsPerRequest = provider.GetRequiredService<IOptions<ModelOptions>>().Value.MaxToolRounds,
-            })
+        // The model without function calling. The single agent and each agent with tools add their own, with their own limit.
+        // Telemetry comes first, so retries count as one model call.
+        services.AddKeyedChatClient(AgentClientKey, CreateClient)
             // Set explicitly, because an environment variable can otherwise add message content to the trace.
             .UseOpenTelemetry(sourceName: "AgenticAi.Models", configure: telemetry => telemetry.EnableSensitiveData = false)
             .Use(inner => new PromptTelemetryChatClient(inner))
@@ -40,9 +41,26 @@ public static class ModelRegistration
                 provider.GetRequiredService<IOptions<ModelProviderOptions>>().Value.ResponseTimeout,
                 retryDelay: TimeSpan.FromSeconds(1)));
 
+        // For the quote check and the summary. The single agent and the agents add function calling of their own.
+        services.AddChatClient(provider => provider.GetRequiredKeyedService<IChatClient>(AgentClientKey))
+            .Use((inner, provider) => new FunctionInvokingChatClient(inner, provider.GetService<ILoggerFactory>(), provider)
+            {
+                MaximumIterationsPerRequest = provider.GetRequiredService<IOptions<ModelOptions>>().Value.MaxToolRounds,
+            });
+
+        services.AddOptions<ChatModeOptions>().BindConfiguration(ChatModeOptions.Section).ValidateOnStart();
+        services.AddOptions<AgentOptions>().BindConfiguration(AgentOptions.Section).ValidateDataAnnotations().ValidateOnStart();
+        services.TryAddSingleton(TimeProvider.System);
+        services.AddSingleton(provider => ActivatorUtilities.CreateInstance<AgentChatUseCase>(
+            provider, provider.GetRequiredKeyedService<IChatClient>(AgentClientKey)));
+
         services.AddSingleton<IPromptProvider>(PromptProvider.Load());
         services.AddSingleton<IToolDescriptions>(ToolDescriptionProvider.Load());
-        return services.AddSingleton<ChatUseCase>().AddSingleton<CitationUseCase>().AddSingleton<SummaryUseCase>();
+        services.AddSingleton(provider => ActivatorUtilities.CreateInstance<ChatUseCase>(
+            provider, provider.GetRequiredKeyedService<IChatClient>(AgentClientKey)));
+        services.AddSingleton(provider => ActivatorUtilities.CreateInstance<VerifiedChatUseCase>(
+            provider, provider.GetRequiredKeyedService<IChatClient>(AgentClientKey)));
+        return services.AddSingleton<CitationUseCase>().AddSingleton<SummaryUseCase>();
     }
 
     /// <summary>Registers the configured embedding model.</summary>

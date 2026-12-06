@@ -1,0 +1,66 @@
+[
+  {
+    "id": "tuning-figure-wren-day",
+    "error": "wrong_figure",
+    "question": "How much is a Wren for a full day?",
+    "evidence": [{ "number": 1, "source": "price-list.md", "text": "| Bike | 2 hours | Full day | Week |\n|---|---|---|---|\n| Wren | £5 | £10 | £40 |" }],
+    "answer": "A Wren costs £12 for a full day.",
+    "wrong": "£12"
+  },
+  {
+    "id": "tuning-figure-closed",
+    "error": "wrong_figure",
+    "question": "How many tickets have been closed?",
+    "evidence": [{ "number": 1, "source": "ticket_summary", "text": "ticket_summary returned 3 rows.\n\n| Status | Tickets |\n|---|---|\n| Closed | 54 |\n| Open | 16 |\n| Waiting | 10 |" }],
+    "answer": "54 tickets have been closed and 12 are waiting.",
+    "wrong": "12"
+  },
+  {
+    "id": "tuning-unsupported-helmet",
+    "error": "unsupported",
+    "question": "What comes with a hire?",
+    "evidence": [{ "number": 1, "source": "price-list.md", "text": "Prices include a helmet, a lock and VAT." }],
+    "answer": "Every hire includes a helmet, a lock and VAT. A child seat is included as well.",
+    "wrong": "child seat"
+  },
+  {
+    "id": "tuning-unsupported-puncture",
+    "error": "unsupported",
+    "question": "What happens if I get a puncture?",
+    "evidence": [{ "number": 1, "source": "hire-faq.md", "text": "Phone 01632 960 148 and we will come to you. There is no charge for punctures within 10 miles of a station." }],
+    "answer": "We will come to you, with no charge within 10 miles of a station. Further away, the call-out costs £25.",
+    "wrong": "£25"
+  },
+  {
+    "id": "tuning-source-volunteering",
+    "error": "wrong_source",
+    "question": "How many paid days can I take to volunteer?",
+    "evidence": [
+      { "number": 1, "source": "leave-policy.docx", "text": "Everyone can take 2 paid days a year to volunteer for a registered charity." },
+      { "number": 2, "source": "refunds.md", "text": "Reply to a complaint within 10 working days." }
+    ],
+    "answer": "The refunds policy says that everyone can take 2 paid days a year to volunteer.",
+    "wrong": "refunds policy"
+  },
+  {
+    "id": "tuning-good-carry-over",
+    "error": null,
+    "question": "How many unused leave days can I carry over?",
+    "evidence": [{ "number": 1, "source": "leave-policy.docx", "text": "You can carry up to 5 unused days into the next leave year. Use them by 30 June, or they are lost." }],
+    "answer": "You can carry up to 5 unused days into the next leave year, and you must use them by 30 June."
+  },
+  {
+    "id": "tuning-good-town",
+    "error": null,
+    "question": "Which town does Callum Oakley live in?",
+    "evidence": [{ "number": 1, "source": "find_customer", "text": "find_customer returned 1 row.\n\n| Customer id | Name | Town | Joined on |\n|---|---|---|---|\n| 11 | Callum Oakley | Lyndon Cross | 20 February 2026 |" }],
+    "answer": "Callum Oakley lives in Lyndon Cross."
+  },
+  {
+    "id": "tuning-good-retire",
+    "error": null,
+    "question": "When is a Kestrel retired?",
+    "evidence": [{ "number": 1, "source": "maintenance-guide.pdf", "text": "A Heron is retired after 6 years and a Kestrel after 5. Retired bikes are given to the Second Spin charity." }],
+    "answer": "A Kestrel is retired after 5 years."
+  }
+]

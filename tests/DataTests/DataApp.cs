@@ -29,7 +29,7 @@ public sealed class DataApp : IAsyncLifetime
 
     public async ValueTask InitializeAsync()
     {
-        if (Environment.GetEnvironmentVariable("CI") is null && !await IsDockerRunningAsync())
+        if (Environment.GetEnvironmentVariable("CI") is null && !await IsDockerAvailableAsync())
         {
             SkipReason = "Docker isn't running. The data tests start SQL Server and Data API builder in containers.";
             return;
@@ -182,7 +182,7 @@ public sealed class DataApp : IAsyncLifetime
         return await output + await error;
     }
 
-    private static async Task<bool> IsDockerRunningAsync()
+    internal static async Task<bool> IsDockerAvailableAsync()
     {
         try
         {

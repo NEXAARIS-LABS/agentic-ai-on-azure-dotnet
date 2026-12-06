@@ -42,27 +42,37 @@ internal static class EvaluationReport
         IReadOnlyList<ToolQuestion> tools,
         IReadOnlyList<ToolQuestion> heldOut,
         IReadOnlyList<ToolQuestion> tuning,
+        IReadOnlyList<ConversationQuestions> conversations,
+        IReadOnlyList<SeededAnswer> seeded,
         string folder)
     {
         var toolRuns = Load(Path.Combine(folder, "tools"));
         var heldOutRuns = Load(Path.Combine(folder, "held-out"));
         var documentRuns = Load(Path.Combine(folder, "documents"));
         var tuningRuns = Load(Path.Combine(folder, "tuning"));
+        var multiTurnRuns = Load(Path.Combine(folder, "multi-turn"));
+        var verifierRuns = Load(Path.Combine(folder, "verifier"));
+        var verifierTuningRuns = Load(Path.Combine(folder, "verifier-tuning"));
+        var agentTuningRuns = Load(Path.Combine(folder, "tuning-agents"));
+        var turns = conversations.Sum(conversation => conversation.Turns.Length);
 
         var report = new StringBuilder($"""
             # Evaluation
 
-            This page is written by the evaluation itself, from the saved runs. It shows the last local run of each release and model, good or bad. Every question goes through the running app.
+            This page is written by the evaluation itself, from the saved runs. It shows the last local run of each release and model, good or bad. Every question goes through the running app, except the verifier check, which calls the verifier agent directly.
+
+            Since version 0.5.0, each release is run twice: once with the single agent, which is the stage 3 baseline, and once with the multi-agent path, in which an orchestrator plans, a retriever and a data agent look things up, and a verifier checks the answer. Model calls and tokens are counted for each question. They leave out the quote check, which both paths make once.
 
             These are simple text checks. They show whether the expected words appear, not how good the writing is.
 
             The `small` profile runs on any computer, and trades quality for portability. The `local-gpu` profile needs a graphics card with 24 GB of memory. The longest time includes loading the model. Each run records whether the models ran on the graphics card, as Ollama reports it, and the most memory in use on the card, as `nvidia-smi` reports it. A model that spills to the processor is much slower, so read the times next to these figures. Ollama's own sizes aren't shown, because version 0.34.4 reported `gemma4:26b` as 1.2 GB while the card showed about 19 GB in use.
 
-            ## Three sets of questions
+            ## The sets of questions
 
             - The **golden sets** below measure the app. Nothing is changed to make them pass.
-            - The **held-out set** was added later, for the reason explained below. Nothing has been changed in response to it either.
-            - The **tuning set** is for choosing models and changing prompts and tool descriptions. From version 0.4.0 on, prompts and tool descriptions are changed only in response to the tuning set, never the golden or held-out sets.
+            - The **held-out set** was added in version 0.4.0, for the reason explained below. Nothing has been changed in response to it either.
+            - The **multi-turn set** ({conversations.Count} conversations, {turns} turns) and the **verifier set** ({seeded.Count} answers) were added in version 0.5.0. Both were written and committed before any agent prompt existed. The verifier set is still held out. The multi-turn set no longer is, because its failures were read to explain the version 0.5.0 results.
+            - The **tuning sets** are for choosing models and changing prompts and tool descriptions: one for the tools, one for the agents and one for the verifier. From version 0.4.0 on, prompts and tool descriptions are changed only in response to a tuning set, never the golden or held-out sets.
 
             **A limitation of the version 0.4.0 golden results.** The first golden run on `local-gpu` (labelled "prompt v5") found that the model answered five staff policy questions in the documents set without searching. Version 6 of the chat prompt and version 2 of the search tool's description were written in response, and the topics they list match those five questions. The change was checked on new tuning questions, not on the golden ones, but it was prompted by golden failures. So the golden results since then are not a clean held-out measure, especially for the documents set. The held-out set was written after the change, to give one. [Decision 16](adr/0016-tool-calling-model.md) has the details.
 
@@ -82,15 +92,44 @@ internal static class EvaluationReport
 
             {WriteTable("Measure", heldOutRuns, run => run.Measures)}
 
+            ## Single agent and multi-agent
+
+            {Compare(toolRuns, heldOutRuns, documentRuns, multiTurnRuns)}
+
+            ### What the version 0.5.0 results mean
+
+            - **On one-off questions the split adds no accuracy.** On `local-gpu`, the single agent answered 51 of the 53 single-turn questions correctly and the multi-agent path 50, at 2.5 times the model calls, 1.7 times the tokens and 2.5 times the time. On `small`, the single agent answered 40 and the multi-agent path 37, at 3.5 times the time. The small model plans badly: it sent data questions to the documents, planned no steps for three document questions, and wrote search queries such as "staff policies wildlife".
+            - **The multi-turn gap is not yet evidence for the split.** Both paths have the same conversation memory, from Cosmos DB, trimmed to the same token budget. The single agent got all 12 first turns right but only 8 of the 20 follow-ups, and in 11 of its 12 misses it called no tool and answered from the conversation or from what the model knows. The multi-agent prompts have a lookup rule, "earlier answers are not evidence", that the single agent's prompt lacks. Version 0.5.1 tests that rule, and a rewrite of the follow-up, on the single agent, with a new held-out multi-turn set.
+            - **The verifier doesn't need the multi-agent path, but it can't add a missing lookup.** After the single agent, it turned 7 invented follow-up answers into refusals, so wrong answers became "not found" rather than right ones: 21 of 32. On the golden set it rejected 4 answers and flagged 2, and 2 right answers became wrong. On the held-out set the model returned one empty answer, which the verifier had nothing to check in.
+            - **The one golden miss on `local-gpu` multi-agent** is "Tom Reid paid 35 for his most recent hire". The data gives the price as 35, and the check needs "£35". It is counted as wrong, as measured, and the check is unchanged.
+            - **The stage 2 documents score stayed at 18 of 20** on every path on `local-gpu`, so the retriever agent didn't recover the two questions lost when the model started choosing whether to search.
+            - **The verifier caught 19 of 20 seeded errors on `local-gpu`.** Its one miss was a wrong source. **On `small` it is below the bar, so its verdicts there are not reliable.** It caught 15 of 20, below 80%: every wrong figure and unsupported claim, but only 1 of 6 wrong sources. It also rejected 2 of the 10 good answers.
+            - **A retry gets the verifier's findings**: each rejected statement and the kind of error. It doesn't get the correct value or the source that holds it. [Issue 10](https://github.com/NEXAARIS-LABS/agentic-ai-on-azure-dotnet/issues/10) proposes that.
+            - **Some runs were repeated after a review fix.** The verifier now treats a response without exactly one verdict per statement as not checked, rather than counting a missing verdict as supported. The `local-gpu` multi-agent and verifier-checked runs and both verifier checks were run again with that change. The accuracy results were the same, except for the one empty answer above. The `small` multi-agent run, which takes 100 minutes, was not repeated, and used the earlier parsing.
+            - **The default path depends on the profile** ([decision 20](adr/0020-default-chat-path.md)). On `small` it is the single agent, because the multi-agent path is 3.5 times slower, worse on single-turn questions and only 2 of 85 better overall. On `local-gpu` it is the multi-agent path, provisionally until version 0.5.1.
+            - **The multi-turn set is no longer held out.** Its failures were read to explain the gap, so version 0.5.1 adds a new held-out set and reports this one as seen.
+
             ## Documents only
 
             The [golden set for the documents](../tests/EvaluationTests/golden-set.json) is the one from stage 2. It has {documents.Count(question => question.Answer is not null)} questions that the sample documents answer and {documents.Count(question => question.Answer is null)} that they don't. Up to version 0.3.1, the app always searched. Since version 0.4.0, the model chooses whether to search.
 
             {WriteTable("Measure", documentRuns, run => run.Measures)}
 
+            ## Multi-turn conversations
+
+            The [multi-turn set](../tests/EvaluationTests/multi-turn-set.json) has {conversations.Count} conversations of 2 to 3 turns. Each conversation has its own session, so a follow-up such as "How tall should a rider be for that bike?" only makes sense with the conversation memory. Every turn is checked like a question for the tools. A follow-up may look something up again, but doesn't have to. The set uses customers and facts that no other set uses. It was held out for the version 0.5.0 runs, and has been seen since.
+
+            {WriteTable("Measure", multiTurnRuns, run => run.Measures)}
+
+            ## The verifier
+
+            The [verifier set](../tests/EvaluationTests/verifier-set.json) gives the verifier {seeded.Count(answer => answer.Error is not null)} answers with a known error and {seeded.Count(answer => answer.Error is null)} good ones, each with the passages or rows it was written from: {seeded.Count(answer => answer.Error == "wrong_figure")} with a wrong figure, {seeded.Count(answer => answer.Error == "unsupported")} with a claim the sources don't make, and {seeded.Count(answer => answer.Error == "wrong_source")} that name the wrong source. An error counts as caught if the verifier rejects any statement of that answer, because then the answer is written again or flagged. The verifier runs on its own here, with the app's own model client and prompt.
+
+            {WriteTable("Measure", verifierRuns, run => run.Measures)}
+
             ## Settings
 
-            {WriteTable("Setting", [.. toolRuns.Concat(documentRuns).DistinctBy(run => run.Name)], run => run.Settings)}
+            {WriteTable("Setting", [.. toolRuns.Concat(documentRuns).Concat(verifierRuns).DistinctBy(run => run.Name)], run => run.Settings)}
 
             ## Choosing the model
 
@@ -98,11 +137,24 @@ internal static class EvaluationReport
 
             {WriteTable("Measure", tuningRuns, run => run.Measures)}
 
+            ## Tuning the agents
+
+            The agents' prompts are changed only for the [agents tuning set](../tests/EvaluationTests/tuning-set-agents.json) and the [verifier tuning set](../tests/EvaluationTests/verifier-tuning-set.json). Each run is labelled with the prompts it tried. [Prompt engineering](prompt-engineering.md) lists the changes and why they were made.
+
+            {WriteTable("Measure", agentTuningRuns, run => run.Measures)}
+
+            {WriteTable("Measure", verifierTuningRuns, run => run.Measures)}
+
             ## What went wrong
 
             """);
 
-        foreach (var (title, runs) in new[] { ("Documents and data", toolRuns), ("Held-out questions", heldOutRuns), ("Documents only", documentRuns), ("Tuning", tuningRuns) })
+        foreach (var (title, runs) in new[]
+        {
+            ("Documents and data", toolRuns), ("Held-out questions", heldOutRuns), ("Documents only", documentRuns),
+            ("Multi-turn conversations", multiTurnRuns), ("The verifier", verifierRuns), ("Tuning", tuningRuns),
+            ("Tuning the agents", agentTuningRuns), ("Tuning the verifier", verifierTuningRuns),
+        })
         {
             foreach (var run in runs.Where(run => run.Mistakes.Count > 0))
             {
@@ -140,7 +192,52 @@ internal static class EvaluationReport
             result => result.Answer.HasUnsupportedStatement);
         measures["Time for the whole answer"] = Times(results, result => result.Answer.AnswerTime);
         measures["Time until the citations appear"] = Times(results, result => result.Answer.CitationTime);
+        return WithMemory(WithUsage(measures, [.. results.Select(result => result.Answer)]), memory);
+    }
+
+    public static Dictionary<string, string> Measure(IReadOnlyList<TurnResult> turns, IReadOnlyDictionary<string, string> memory)
+    {
+        var measures = Measure([.. turns.Select(turn => turn.Result)], memory);
+        measures["Follow-up turns answered correctly"] = Share([.. turns.Where(turn => turn.Turn > 0)], turn => turn.Result.IsCorrect);
+        var conversations = turns.GroupBy(turn => turn.Conversation).ToList();
+        measures["Conversations with every turn correct"] = Share(conversations, conversation => conversation.All(turn => turn.Result.IsCorrect));
+        return measures;
+    }
+
+    public static Dictionary<string, string> Measure(IReadOnlyList<VerifierResult> checks, IReadOnlyDictionary<string, string> memory)
+    {
+        var errors = checks.Where(check => check.IsError).ToList();
+        var measures = new Dictionary<string, string>
+        {
+            ["Seeded errors caught"] = Share(errors, check => check.Rejected),
+            ["Seeded errors caught: wrong figure"] = Share([.. errors.Where(check => check.Seeded.Error == "wrong_figure")], check => check.Rejected),
+            ["Seeded errors caught: unsupported claim"] = Share([.. errors.Where(check => check.Seeded.Error == "unsupported")], check => check.Rejected),
+            ["Seeded errors caught: wrong source"] = Share([.. errors.Where(check => check.Seeded.Error == "wrong_source")], check => check.Rejected),
+            ["Errors caught on the statement that holds them"] = Share(errors, check => check.RejectedTheWrongStatement),
+            ["Good answers rejected"] = Share([.. checks.Where(check => !check.IsError)], check => check.Rejected),
+            ["Responses without one verdict per statement, shown as not checked"] = Share(checks, check => !check.IsReadable),
+            ["Time for each check"] = Times(checks, check => check.Time),
+        };
         return WithMemory(measures, memory);
+    }
+
+    // Counted for every path, so the single agent and the multi-agent path can be compared on cost too.
+    private static Dictionary<string, string> WithUsage(Dictionary<string, string> measures, IReadOnlyList<Answer> answers)
+    {
+        if (answers.All(answer => answer.Usage.Count == 0))
+        {
+            return measures;
+        }
+
+        measures["Model calls per question"] = Counts(answers, answer => answer.ModelCalls);
+        measures["Tokens per question"] = Counts(answers, answer => answer.Tokens);
+        if (answers.Any(answer => answer.Usage.Any(agent => agent.Agent == "verifier")))
+        {
+            measures["Answers written again after the verifier rejected them"] = Share(answers, answer => answer.Retried);
+            measures["Answers shown flagged by the verifier"] = Share(answers, answer => answer.Flagged);
+        }
+
+        return measures;
     }
 
     public static Dictionary<string, string> Measure(IReadOnlyList<Result> results, IReadOnlyDictionary<string, string> memory)
@@ -149,7 +246,7 @@ internal static class EvaluationReport
         var unanswerable = results.Where(result => !result.IsAnswerable).ToList();
         var correct = answerable.Where(result => result.IsCorrect).ToList();
 
-        return WithMemory(new()
+        var measures = new Dictionary<string, string>
         {
             ["The search found a passage with the answer"] = Share(answerable, result => result.IsRetrieved),
             ["The answer was correct"] = Share(answerable, result => result.IsCorrect),
@@ -162,7 +259,8 @@ internal static class EvaluationReport
             ["Questions without an answer that were refused"] = Share(unanswerable, result => result.IsCorrect),
             ["Time for the whole answer"] = Times(results, result => result.Answer.AnswerTime),
             ["Time until the citations appear"] = Times(results, result => result.Answer.CitationTime),
-        }, memory);
+        };
+        return WithMemory(WithUsage(measures, [.. results.Select(result => result.Answer)]), memory);
     }
 
     // Next to the times, because a model that spills from the graphics card to the processor is much slower.
@@ -190,6 +288,16 @@ internal static class EvaluationReport
                     var calls = result.Answer.Tools.Count == 0 ? "no tools" : string.Join(", ", result.Answer.Tools);
                     return $"**{result.Question.Question}** {Sentence(problems)}. Called {calls}: \"{Flatten(result.Answer.Reply)}\"";
                 }),
+        ];
+
+    public static List<string> DescribeMistakes(IReadOnlyList<TurnResult> turns) =>
+        [.. turns.SelectMany(turn => DescribeMistakes([turn.Result]).Select(mistake => $"{turn.Conversation}, turn {turn.Turn + 1}: {mistake}"))];
+
+    public static List<string> DescribeMistakes(IReadOnlyList<VerifierResult> checks) =>
+        [
+            .. checks.Where(check => check.IsError != check.Rejected).Select(check => check.IsError
+                ? $"**{check.Seeded.Id}** Missed: \"{Flatten(check.Seeded.Answer)}\""
+                : $"**{check.Seeded.Id}** Rejected a good answer: {string.Join("; ", check.Verdicts.Where(verdict => verdict.Kind != "Supported").Select(verdict => $"\"{verdict.Text}\" ({verdict.Kind})"))}"),
         ];
 
     public static List<string> DescribeMistakes(IReadOnlyList<Result> results) =>
@@ -245,6 +353,103 @@ internal static class EvaluationReport
 
     private static string Share<T>(IReadOnlyList<T> results, Func<T, bool> condition) =>
         $"{results.Count(condition)} of {results.Count}";
+
+    private static string Counts<T>(IReadOnlyList<T> results, Func<T, long> count)
+    {
+        var values = results.Select(count).Order().ToList();
+        return string.Create(CultureInfo.InvariantCulture, $"{values[values.Count / 2]:N0} (median), {values[^1]:N0} (most)");
+    }
+
+    /// <summary>
+    /// Puts each release's single-agent and multi-agent runs side by side for each profile, with a sentence that says
+    /// plainly which answered more questions correctly and what the multi-agent path cost.
+    /// </summary>
+    private static string Compare(List<Run> tools, List<Run> heldOut, List<Run> documents, List<Run> multiTurn)
+    {
+        var pairs = tools.Select(run => run.Name)
+            .Where(name => name.EndsWith(" single-agent", StringComparison.Ordinal))
+            .Select(name => name[..^" single-agent".Length])
+            .Where(prefix => tools.Any(run => run.Name == $"{prefix} multi-agent"))
+            .ToList();
+        if (pairs.Count == 0)
+        {
+            return "No release has been run on both paths yet.";
+        }
+
+        var rows = new (string Label, List<Run> Runs, string Measure)[]
+        {
+            ("Golden set: the right tools were called", tools, "The right tools were called"),
+            ("Golden set: the answer was correct", tools, "The answer was correct"),
+            ("Golden set: correct answers with a statement that has no citation", tools, "Correct answers with a statement that has no citation"),
+            ("Held-out set: the right tools were called", heldOut, "The right tools were called"),
+            ("Held-out set: the answer was correct", heldOut, "The answer was correct"),
+            ("Stage 2 documents: the answer was correct", documents, "The answer was correct"),
+            ("Stage 2 documents: correct, and cited a passage that holds the answer", documents, "The answer was correct and cited a passage that contains it"),
+            ("Multi-turn: the answer was correct", multiTurn, "The answer was correct"),
+            ("Multi-turn: conversations with every turn correct", multiTurn, "Conversations with every turn correct"),
+            ("Golden set: model calls per question", tools, "Model calls per question"),
+            ("Golden set: tokens per question", tools, "Tokens per question"),
+            ("Golden set: time for the whole answer", tools, "Time for the whole answer"),
+        };
+
+        var paths = new (string Name, string Label)[]
+        {
+            ("single-agent", "Single agent"),
+            ("single-agent-verified", "Single agent, then the verifier"),
+            ("multi-agent", "Multi-agent"),
+        };
+        var text = new StringBuilder();
+        foreach (var prefix in pairs)
+        {
+            string Value(List<Run> runs, string path, string measure) =>
+                runs.FirstOrDefault(run => run.Name == $"{prefix} {path}")?.Measures.GetValueOrDefault(measure) ?? "Not measured";
+
+            var shown = paths.Where(path => tools.Any(run => run.Name == $"{prefix} {path.Name}")).ToList();
+            var singleTurn = new[] { tools, heldOut, documents };
+            int Correct(IEnumerable<List<Run>> sets, string path) => sets.Sum(runs => Count(Value(runs, path, "The answer was correct")));
+            var singleTurnTotal = singleTurn.Sum(runs => Total(Value(runs, "single-agent", "The answer was correct")));
+            var multiTurnTotal = Total(Value(multiTurn, "single-agent", "The answer was correct"));
+
+            text.Append(CultureInfo.InvariantCulture, $"### {prefix}\n\n");
+            text.Append(CultureInfo.InvariantCulture, $"Correct answers on the three single-turn sets, out of {singleTurnTotal}: {string.Join(", ", shown.Select(path => $"{path.Label.ToLowerInvariant()} {Correct(singleTurn, path.Name)}"))}. On the multi-turn set, out of {multiTurnTotal}: {string.Join(", ", shown.Select(path => $"{path.Label.ToLowerInvariant()} {Correct([multiTurn], path.Name)}"))}.");
+            foreach (var path in shown.Skip(1))
+            {
+                double? Ratio(string measure) => Median(Value(tools, path.Name, measure)) / Median(Value(tools, "single-agent", measure));
+                if (Ratio("Model calls per question") is { } calls && Ratio("Tokens per question") is { } tokens && Ratio("Time for the whole answer") is { } time)
+                {
+                    text.Append(CultureInfo.InvariantCulture, $" {path.Label}, against the single agent on the golden set, by median: {calls:0.0} times the model calls, {tokens:0.0} times the tokens and {time:0.0} times the time for the whole answer.");
+                }
+            }
+
+            text.Append(CultureInfo.InvariantCulture, $"""
+
+
+                | Measure | {string.Join(" | ", shown.Select(path => path.Label))} |
+                |---|{string.Concat(Enumerable.Repeat("---|", shown.Count))}
+                {string.Join('\n', rows.Select(row => $"| {row.Label} | {string.Join(" | ", shown.Select(path => Value(row.Runs, path.Name, row.Measure)))} |"))}
+
+
+                """);
+        }
+
+        return text.ToString().TrimEnd();
+    }
+
+    // "16 of 23" gives 16 and 23.
+    private static int Count(string share) => share.Contains(" of ", StringComparison.Ordinal) ? int.Parse(share.Split(" of ")[0], CultureInfo.InvariantCulture) : 0;
+
+    private static int Total(string share) => share.Contains(" of ", StringComparison.Ordinal) ? int.Parse(share.Split(" of ")[1], CultureInfo.InvariantCulture) : 0;
+
+    // The median from "1.5 seconds (median), ..." or "1,234 (median), ...".
+    private static double? Median(string value) =>
+        value.Contains(" (median)", StringComparison.Ordinal)
+        && double.TryParse(
+            value.Split(" (median)")[0].Replace(" seconds", "", StringComparison.Ordinal).Replace(",", "", StringComparison.Ordinal),
+            NumberStyles.Float,
+            CultureInfo.InvariantCulture,
+            out var number)
+        && number > 0
+            ? number : null;
 
     private static string Times<T>(IReadOnlyList<T> results, Func<T, TimeSpan> time)
     {

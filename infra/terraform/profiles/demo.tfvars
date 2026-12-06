@@ -8,3 +8,4 @@ document_intelligence_sku = "F0"
 storage_replication       = "LRS"
 public_network_access     = true
 sql_use_free_offer        = true
+cosmos_free_tier          = true

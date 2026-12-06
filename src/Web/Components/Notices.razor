@@ -1,0 +1,18 @@
+@* Tells the person when part of the answer couldn't be looked up, or when a limit stopped the agents early. *@
+@foreach (var notice in Items.Distinct())
+{
+    <span class="notice" role="status">@Describe(notice)</span>
+}
+
+@code {
+    [Parameter, EditorRequired]
+    public IReadOnlyList<string> Items { get; set; } = [];
+
+    private static string Describe(string notice) => notice switch
+    {
+        "data-unavailable" => "Customer, hire and ticket data is unavailable right now, so only the documents could be searched.",
+        "documents-unavailable" => "The documents couldn't be searched just now, so the answer may be incomplete.",
+        "limit-reached" => "The agents reached a limit on time or tokens, so the answer uses what they had found by then.",
+        _ => notice,
+    };
+}

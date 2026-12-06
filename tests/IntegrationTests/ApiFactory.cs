@@ -9,11 +9,14 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace AgenticAi.IntegrationTests;
 
-/// <summary>Runs the API with a fixed set of search results and data tools, so it needs no database.</summary>
+/// <summary>
+/// Runs the API with a fixed set of search results and data tools, so it needs no database. Conversation memory and
+/// checkpoints are kept in memory rather than Cosmos DB.
+/// </summary>
 public sealed class ApiFactory : WebApplicationFactory<Program>
 {
     protected override void ConfigureWebHost(IWebHostBuilder builder) =>
-        builder.ConfigureTestServices(services => services
+        builder.UseSetting("Memory:Store", "InMemory").ConfigureTestServices(services => services
             .AddSingleton<IKnowledgeSearch>(new FixedSearch("You get 25 days of annual leave a year, plus bank holidays."))
             .AddSingleton<IDataTools>(new FixedDataTools()));
 }

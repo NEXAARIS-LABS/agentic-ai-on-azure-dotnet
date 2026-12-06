@@ -1,0 +1,32 @@
+using AgenticAi.Application.Memory;
+using Microsoft.Azure.Cosmos;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Options;
+
+namespace AgenticAi.Infrastructure.Memory;
+
+public static class MemoryRegistration
+{
+    /// <summary>
+    /// Registers conversation memory and run checkpoints. With Cosmos DB, the host must register a
+    /// <see cref="CosmosClient"/>, such as with Aspire's AddAzureCosmosClient.
+    /// </summary>
+    public static IServiceCollection AddMemory(this IServiceCollection services)
+    {
+        services.AddOptions<MemoryOptions>().BindConfiguration(MemoryOptions.Section).ValidateDataAnnotations().ValidateOnStart();
+        services.TryAddSingleton(TimeProvider.System);
+        services.AddSingleton<InMemoryConversationMemory>();
+        services.AddSingleton<InMemoryRunStore>();
+        services.AddSingleton<IConversationMemory>(provider => IsCosmos(provider)
+            ? ActivatorUtilities.CreateInstance<CosmosConversationMemory>(provider)
+            : provider.GetRequiredService<InMemoryConversationMemory>());
+        services.AddSingleton<IRunStore>(provider => IsCosmos(provider)
+            ? ActivatorUtilities.CreateInstance<CosmosRunStore>(provider)
+            : provider.GetRequiredService<InMemoryRunStore>());
+        return services;
+    }
+
+    private static bool IsCosmos(IServiceProvider provider) =>
+        provider.GetRequiredService<IOptions<MemoryOptions>>().Value.Store is MemoryStore.Cosmos;
+}

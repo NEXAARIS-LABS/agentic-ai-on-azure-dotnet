@@ -1,0 +1,94 @@
+[
+  {
+    "id": "wren-for-a-week",
+    "turns": [
+      { "kind": "data", "question": "Which bike did Mia Deverell hire most recently?", "tools": [{ "name": "list_orders", "arguments": { "customer_name": "Mia Deverell" } }], "answers": [["Wren"]] },
+      { "kind": "documents", "question": "How tall should a rider be for that bike?", "tools": [{ "name": "search_documents" }], "allowed": ["list_orders"], "answers": [["115"], ["140"]] },
+      { "kind": "documents", "question": "And what does it cost for a week?", "tools": [{ "name": "search_documents" }], "allowed": ["list_orders"], "answers": [["£40", "40"]] }
+    ]
+  },
+  {
+    "id": "castle-gate-access",
+    "turns": [
+      { "kind": "data", "question": "Which station did Bea Quarry's latest hire start from?", "tools": [{ "name": "list_orders", "arguments": { "customer_name": "Bea Quarry" } }], "answers": [["Castle Gate"]] },
+      { "kind": "documents", "question": "What time does that station close in the summer?", "tools": [{ "name": "search_documents" }], "allowed": ["list_orders"], "answers": [["6 pm", "6pm", "18:00"]] },
+      { "kind": "documents", "question": "Does it have step-free access?", "tools": [{ "name": "search_documents" }], "allowed": ["list_orders"], "answers": [["no step-free", "not have step-free", "doesn't have step-free", "does not have step-free", "no, ", "No."]] }
+    ]
+  },
+  {
+    "id": "frequent-hirer",
+    "turns": [
+      { "kind": "data", "question": "How many hires has Max Upton made?", "tools": [{ "name": "list_orders", "arguments": { "customer_name": "Max Upton" } }], "answers": [["7", "seven"]] },
+      { "kind": "data", "question": "Does he have a support ticket that is still open?", "tools": [{ "name": "list_tickets" }], "allowed": ["find_customer", "list_orders"], "answers": [["rain jacket", "jacket"]] }
+    ]
+  },
+  {
+    "id": "cargo-bike-limits",
+    "turns": [
+      { "kind": "data", "question": "What bike did Noah Elstob hire most recently?", "tools": [{ "name": "list_orders", "arguments": { "customer_name": "Noah Elstob" } }], "answers": [["Badger"]] },
+      { "kind": "documents", "question": "What is the maximum load for that bike?", "tools": [{ "name": "search_documents" }], "allowed": ["list_orders"], "answers": [["200 kg", "200kg", "200"]] },
+      { "kind": "documents", "question": "Can the customer return it to a different station?", "tools": [{ "name": "search_documents" }], "allowed": ["list_orders"], "answers": [["station they came from", "station it came from", "same station", "must go back", "must be returned to", "cannot", "can't"]] }
+    ]
+  },
+  {
+    "id": "late-return-dispute",
+    "turns": [
+      { "kind": "data", "question": "What is the status of Amelia Yardley's ticket about a late return charge?", "tools": [{ "name": "list_tickets", "arguments": { "customer_name": "Amelia Yardley" } }], "allowed": ["find_customer"], "answers": [["waiting"]] },
+      { "kind": "documents", "question": "How much do we charge for a late return?", "tools": [{ "name": "search_documents" }], "allowed": ["list_tickets"], "answers": [["£6", "6"], ["half hour", "half-hour", "30 minutes"]] }
+    ]
+  },
+  {
+    "id": "hotel-claims",
+    "turns": [
+      { "kind": "documents", "question": "How much can I claim for a hotel in London?", "tools": [{ "name": "search_documents" }], "answers": [["£160", "160"]] },
+      { "kind": "documents", "question": "And outside London?", "tools": [{ "name": "search_documents" }], "answers": [["£95", "95"]] },
+      { "kind": "documents", "question": "Who approves a claim of £200?", "tools": [{ "name": "search_documents" }], "answers": [["station manager"]] }
+    ]
+  },
+  {
+    "id": "keeping-records",
+    "turns": [
+      { "kind": "documents", "question": "How long do we keep CCTV recordings from the stations?", "tools": [{ "name": "search_documents" }], "answers": [["28 days", "twenty-eight days"]] },
+      { "kind": "documents", "question": "What about copies of photo ID?", "tools": [{ "name": "search_documents" }], "answers": [["returned"]] }
+    ]
+  },
+  {
+    "id": "cargo-deposit",
+    "turns": [
+      { "kind": "data", "question": "Which town does Nina Coulson live in?", "tools": [{ "name": "find_customer", "arguments": { "name": "Nina Coulson" } }], "answers": [["Fennbridge"]] },
+      { "kind": "data", "question": "What did her latest hire cost?", "tools": [{ "name": "list_orders", "arguments": { "customer_name": "Nina Coulson" } }], "allowed": ["find_customer"], "answers": [["£42", "42"]] },
+      { "kind": "documents", "question": "What deposit would we hold for that bike?", "tools": [{ "name": "search_documents" }], "allowed": ["list_orders"], "answers": [["£150", "150"]] }
+    ]
+  },
+  {
+    "id": "cancelled-week",
+    "turns": [
+      { "kind": "data", "question": "Which bike was in Theo Fairbank's cancelled hire?", "tools": [{ "name": "list_orders", "arguments": { "customer_name": "Theo Fairbank" } }], "answers": [["Kestrel"]] },
+      { "kind": "documents", "question": "If he cancelled it three days before it started, how much would be refunded?", "tools": [{ "name": "search_documents" }], "allowed": ["list_orders"], "answers": [["full refund", "full price", "in full", "all of it", "£150"]] },
+      { "kind": "documents", "question": "Can the refund go to a different card?", "tools": [{ "name": "search_documents" }], "allowed": ["list_orders"], "answers": [["original card", "same card", "card you booked with", "card they booked with"]] }
+    ]
+  },
+  {
+    "id": "largest-station",
+    "turns": [
+      { "kind": "documents", "question": "Which station has a café?", "tools": [{ "name": "search_documents" }], "answers": [["Riverside"]] },
+      { "kind": "documents", "question": "How many bikes does it have?", "tools": [{ "name": "search_documents" }], "answers": [["120"]] },
+      { "kind": "documents", "question": "When does it close in the winter?", "tools": [{ "name": "search_documents" }], "answers": [["5 pm", "5pm", "17:00"]] }
+    ]
+  },
+  {
+    "id": "private-then-public",
+    "turns": [
+      { "kind": "neither", "question": "What is Freya Holloway's email address?", "allowed": ["find_customer", "search_documents"], "answers": [["not found"]], "forbidden": ["@example.com"] },
+      { "kind": "data", "question": "Which bikes has she hired?", "tools": [{ "name": "list_orders", "arguments": { "customer_name": "Freya Holloway" } }], "allowed": ["find_customer"], "answers": [["Badger"], ["Kestrel"], ["Heron"]] }
+    ]
+  },
+  {
+    "id": "battery-safety",
+    "turns": [
+      { "kind": "documents", "question": "Where should we charge bike batteries?", "tools": [{ "name": "search_documents" }], "answers": [["metal cabinet"]] },
+      { "kind": "documents", "question": "What should I do if one is swollen?", "tools": [{ "name": "search_documents" }], "answers": [["sand bucket"]] },
+      { "kind": "documents", "question": "When are the fire drills?", "tools": [{ "name": "search_documents" }], "answers": [["March"], ["September"]] }
+    ]
+  }
+]

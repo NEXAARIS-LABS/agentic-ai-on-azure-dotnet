@@ -1,0 +1,41 @@
+using System.ComponentModel.DataAnnotations;
+
+namespace AgenticAi.Infrastructure.Memory;
+
+public enum MemoryStore
+{
+    /// <summary>Cosmos DB: the emulator locally, Azure Cosmos DB with Entra ID in Azure.</summary>
+    Cosmos,
+
+    /// <summary>Held in the API's memory and lost when it stops. For tests.</summary>
+    InMemory,
+}
+
+/// <summary>Where conversation memory and run checkpoints are kept, and for how long.</summary>
+public sealed class MemoryOptions
+{
+    public const string Section = "Memory";
+
+    public MemoryStore Store { get; set; } = MemoryStore.Cosmos;
+
+    [Required]
+    public string Database { get; set; } = "agents";
+
+    [Required]
+    public string Conversations { get; set; } = "conversations";
+
+    [Required]
+    public string Checkpoints { get; set; } = "checkpoints";
+
+    /// <summary>How long a conversation is remembered after its latest turn.</summary>
+    [Range(typeof(TimeSpan), "00:01:00", "7.00:00:00")]
+    public TimeSpan ConversationLifetime { get; set; } = TimeSpan.FromHours(24);
+
+    /// <summary>How long a checkpoint is kept if its run never completes.</summary>
+    [Range(typeof(TimeSpan), "00:01:00", "1.00:00:00")]
+    public TimeSpan CheckpointLifetime { get; set; } = TimeSpan.FromHours(1);
+
+    /// <summary>The most turns read back for a conversation. The token budget trims them further.</summary>
+    [Range(1, 100)]
+    public int MaxTurns { get; set; } = 20;
+}

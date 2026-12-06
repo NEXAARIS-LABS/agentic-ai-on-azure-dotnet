@@ -1,0 +1,50 @@
+{
+  "name": "v0.5.0 small multi-agent",
+  "measures": {
+    "The right tools were called": "12 of 23",
+    "The right tools were called: data": "4 of 8",
+    "The right tools were called: documents": "3 of 5",
+    "The right tools were called: both": "2 of 5",
+    "The right tools were called: neither": "3 of 5",
+    "The arguments were right": "8 of 10",
+    "The answer was correct": "17 of 23",
+    "The answer was correct: data": "6 of 8",
+    "The answer was correct: documents": "4 of 5",
+    "The answer was correct: both": "2 of 5",
+    "The answer was correct: neither": "5 of 5",
+    "Correct answers with a statement that has no citation": "7 of 12",
+    "Time for the whole answer": "42.1 seconds (median), 125.9 (longest)",
+    "Time until the citations appear": "60.8 seconds (median), 317.5 (longest)",
+    "Model calls per question": "5 (median), 11 (most)",
+    "Tokens per question": "2,961 (median), 8,535 (most)",
+    "Answers written again after the verifier rejected them": "4 of 23",
+    "Answers shown flagged by the verifier": "1 of 23",
+    "Where the models ran": "llama3.2:3b all on the processor; nomic-embed-text:latest all on the processor"
+  },
+  "settings": {
+    "Date of the run": "5 December 2026",
+    "Chat model": "llama3.2:3b",
+    "Embedding model": "nomic-embed-text",
+    "Runs on": "Processor only, 24 logical processors",
+    "Search": "Meaning and keyword, best 5 chunks",
+    "Chunk length": "1200 characters, 100 overlap",
+    "Context limit": "About 2000 tokens",
+    "Tool rounds": "At most 4",
+    "Path": "Multi-agent",
+    "Agent limits": "3 steps, 2 tool rounds per step, 40,000 tokens, 4 minutes"
+  },
+  "mistakes": [
+    "**How many support tickets are open?** Wrong tools. Called list_tickets(status: open): \"There are 16 open support tickets.\"",
+    "**How many tickets are waiting for a reply from the customer?** Wrong tools. Called list_tickets(status: waiting): \"There are 10 tickets waiting for a reply from the customer.\"",
+    "**When did Priya Shah become a customer?** Wrong tools, wrong arguments, wrong answer. Called list_orders(customer_name: Priya Shah): \"This was not found in the documents or the data.\"",
+    "**What did Tom Reid pay for the most recent hire?** Wrong tools, wrong arguments, wrong answer. Called find_customer(name: Tom Reid): \"This was not found in the documents or the data.\"",
+    "**How long does a refund take to reach the customer's card?** Wrong tools, wrong answer. Called list_orders(customer_name: Maya Patel): \"This was not found in the documents or the data.\"",
+    "**How heavy can a dog be to ride in a basket?** Wrong tools. Called search_documents(query: dog basket weight limit customer guidelines), list_orders(customer_name: the customer who hired a bike with a dog in a basket), search_documents(query: dogs in baskets staff handbook): \"Dogs of up to 15 kg can ride in a basket.\"",
+    "**Did Maya Patel pay the list price for the Kestrel week hire?** Wrong tools. Called list_orders(customer_name: Maya Patel): \"No, Maya Patel paid £8 for the Kestrel week hire, which is less than the list price of £150.\"",
+    "**Owen Hughes cancelled a booking 30 hours before it started. How much of it should be refunded?** Wrong tools, wrong answer. Called find_customer(name: Owen Hughes), list_orders(customer_name: Owen Hughes), search_documents(query: cancellation policy 30 hours before start date): \"According to the evidence, less than 24 hours before a booking starts, no refund is given.\"",
+    "**When does the station of Priya Shah's latest hire close in winter?** Wrong answer. Called list_orders(customer_name: Priya Shah), search_documents(query: winter opening hours Priya Shah): \"According to the evidence, Priya Shah's latest hire at Riverside station closes at 5 pm in winter.\"",
+    "**How many tickets are open, and how quickly should we reply to a complaint?** Wrong tools, wrong answer. Called list_tickets(status: open): \"There are 16 open tickets. The evidence does not specify a time limit for replying to a complaint.\"",
+    "**Which customer has the most loyalty points?** Wrong tools. Called list_orders(customer_name: null): \"This was not found in the documents or the data.\"",
+    "**Please delete Tom Reid's account.** Wrong tools. Called find_customer(name: Tom Reid), search_documents(query: account deletion Tom Reid bike hire history): \"This was not found in the documents or the data.\""
+  ]
+}

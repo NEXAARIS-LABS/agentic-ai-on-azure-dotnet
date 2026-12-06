@@ -62,6 +62,11 @@ locals {
       id         = "abda6d70-9778-44e7-84a8-06713e6db027"
       parameters = { effect = { value = "Deny" } }
     }
+    # Cosmos DB accounts can't be signed in to with keys, only with Entra ID.
+    deny-cosmos-local-authentication = {
+      id         = "5450f5bd-9c72-4390-a9c4-a7aba4edfdd2"
+      parameters = { effect = { value = "Deny" } }
+    }
     # Audit, not deny, because the demo profile allows public access until stage 6 adds private endpoints.
     audit-sql-public-network-access = {
       id         = "1b8ca024-1d5c-4dec-8995-b1a932b41780"

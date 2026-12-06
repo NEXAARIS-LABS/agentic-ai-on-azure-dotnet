@@ -50,6 +50,21 @@ public sealed class ChatReply
     /// <summary>What was sent to the model and what it called, so that the conversation can go on. Set when the reply ends.</summary>
     internal IReadOnlyList<ChatMessage> Messages { get; set; } = [];
 
+    /// <summary>The agent run behind the reply, which can be resumed if it stops. Null on the single-agent path.</summary>
+    public string? RunId { get; internal set; }
+
+    /// <summary>True once the agents have finished, so the run's checkpoints can be deleted.</summary>
+    public bool IsComplete { get; internal set; }
+
+    /// <summary>The question being answered. A resumed run has it from its checkpoint.</summary>
+    public string? Question { get; internal set; }
+
+    /// <summary>True once this reply has streamed an answer. A run resumed straight into the check hasn't.</summary>
+    internal bool AnswerShown { get; set; }
+
+    /// <summary>The conversation the reply belongs to.</summary>
+    public string? SessionId { get; internal set; }
+
     internal Citation AddSource(string source, string? section, int? page, string text)
     {
         lock (_lock)
@@ -61,6 +76,17 @@ public sealed class ChatReply
     }
 
     internal void Record(ToolCall call) => _pending.Enqueue(new ToolPart(call));
+
+    internal void Add(ReplyPart part) => _pending.Enqueue(part);
+
+    /// <summary>Puts back the sources of a run that resumed from a checkpoint, with their numbers.</summary>
+    internal void RestoreFrom(Agents.RunState state)
+    {
+        lock (_lock)
+        {
+            _sources.AddRange(state.Sources.Skip(_sources.Count));
+        }
+    }
 
     internal void MarkDataUnavailable()
     {

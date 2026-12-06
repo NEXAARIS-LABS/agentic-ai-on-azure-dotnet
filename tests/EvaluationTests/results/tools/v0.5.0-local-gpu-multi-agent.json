@@ -1,0 +1,40 @@
+{
+  "name": "v0.5.0 local-gpu multi-agent",
+  "measures": {
+    "The right tools were called": "22 of 23",
+    "The right tools were called: data": "7 of 8",
+    "The right tools were called: documents": "5 of 5",
+    "The right tools were called: both": "5 of 5",
+    "The right tools were called: neither": "5 of 5",
+    "The arguments were right": "10 of 10",
+    "The answer was correct": "22 of 23",
+    "The answer was correct: data": "7 of 8",
+    "The answer was correct: documents": "5 of 5",
+    "The answer was correct: both": "5 of 5",
+    "The answer was correct: neither": "5 of 5",
+    "Correct answers with a statement that has no citation": "1 of 17",
+    "Time for the whole answer": "3.8 seconds (median), 97 (longest)",
+    "Time until the citations appear": "4.6 seconds (median), 97.8 (longest)",
+    "Model calls per question": "5 (median), 7 (most)",
+    "Tokens per question": "2,703 (median), 5,219 (most)",
+    "Answers written again after the verifier rejected them": "1 of 23",
+    "Answers shown flagged by the verifier": "1 of 23",
+    "Where the models ran": "gemma4:26b all on the graphics card; nomic-embed-text:latest all on the graphics card",
+    "Graphics card memory in use, largest seen": "19.7 of 23.9 GiB, including other programs"
+  },
+  "settings": {
+    "Date of the run": "5 December 2026",
+    "Chat model": "gemma4:26b",
+    "Embedding model": "nomic-embed-text",
+    "Runs on": "NVIDIA GeForce RTX 5090 Laptop GPU, 24463 MiB",
+    "Search": "Meaning and keyword, best 5 chunks",
+    "Chunk length": "1200 characters, 100 overlap",
+    "Context limit": "About 2000 tokens",
+    "Tool rounds": "At most 4",
+    "Path": "Multi-agent",
+    "Agent limits": "3 steps, 2 tool rounds per step, 40,000 tokens, 4 minutes"
+  },
+  "mistakes": [
+    "**What did Tom Reid pay for the most recent hire?** Wrong tools, wrong answer. Called find_customer(name: Tom Reid), list_orders(customer_name: Tom Reid): \"Tom Reid paid 35 for his most recent hire on 11 October 2026.\""
+  ]
+}

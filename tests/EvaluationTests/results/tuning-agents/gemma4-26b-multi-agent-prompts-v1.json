@@ -1,0 +1,47 @@
+{
+  "name": "gemma4 26b multi-agent prompts v1",
+  "measures": {
+    "The right tools were called": "16 of 16",
+    "The right tools were called: data": "5 of 5",
+    "The right tools were called: documents": "9 of 9",
+    "The right tools were called: both": "1 of 1",
+    "The right tools were called: neither": "1 of 1",
+    "The arguments were right": "4 of 4",
+    "The answer was correct": "10 of 16",
+    "The answer was correct: data": "0 of 5",
+    "The answer was correct: documents": "9 of 9",
+    "The answer was correct: both": "0 of 1",
+    "The answer was correct: neither": "1 of 1",
+    "Correct answers with a statement that has no citation": "0 of 9",
+    "Time for the whole answer": "3.9 seconds (median), 127.9 (longest)",
+    "Time until the citations appear": "4.7 seconds (median), 128.9 (longest)",
+    "Model calls per question": "5 (median), 7 (most)",
+    "Tokens per question": "2,992 (median), 5,397 (most)",
+    "Answers written again after the verifier rejected them": "0 of 16",
+    "Answers shown flagged by the verifier": "0 of 16",
+    "Where the models ran": "gemma4:26b all on the graphics card; nomic-embed-text:latest all on the graphics card",
+    "Graphics card memory in use, largest seen": "19.7 of 23.9 GiB, including other programs",
+    "Follow-up turns answered correctly": "7 of 8",
+    "Conversations with every turn correct": "3 of 8"
+  },
+  "settings": {
+    "Date of the run": "5 December 2026",
+    "Chat model": "gemma4:26b",
+    "Embedding model": "nomic-embed-text",
+    "Runs on": "NVIDIA GeForce RTX 5090 Laptop GPU, 24463 MiB",
+    "Search": "Meaning and keyword, best 5 chunks",
+    "Chunk length": "1200 characters, 100 overlap",
+    "Context limit": "About 2000 tokens",
+    "Tool rounds": "At most 4",
+    "Path": "Multi-agent",
+    "Agent limits": "3 steps, 2 tool rounds per step, 40,000 tokens, 4 minutes"
+  },
+  "mistakes": [
+    "four-mixed-turns, turn 1: **Which bike did Kiran Holloway hire most recently?** Wrong answer. Called list_orders(customer_name: Kiran Holloway): \"Kiran Holloway most recently hired a Kestrel on 19 October 2026, according to list_orders.\"",
+    "cancelled-station, turn 1: **Which station was Zara Fairbank's cancelled hire from?** Wrong answer. Called list_orders(customer_name: Zara Fairbank): \"Zara Fairbank's cancelled hire was from Castle Gate, according to list_orders.\"",
+    "two-ticket-states, turn 1: **Does Theo Holloway have an open support ticket?** Wrong answer. Called list_tickets(customer_name: Theo Holloway, status: open): \"Yes, Theo Holloway has one open support ticket, number 520, regarding being charged twice for one hire (list_tickets).\"",
+    "two-ticket-states, turn 2: **And is any of his tickets waiting for a reply?** Wrong answer. Called list_tickets(customer_name: Theo Holloway): \"Yes, Theo Holloway has one ticket (number 554) with a status of Waiting (list_tickets).\"",
+    "range-of-latest-hire, turn 1: **How far can the bike from Alfie Quarry's latest hire go on one charge?** Wrong answer. Called list_orders(customer_name: Alfie Quarry), search_documents(query: Kestrel bike range single charge): \"Alfie Quarry's latest hire was a Kestrel on 25 June 2026 (list_orders). A full battery for a Kestrel lasts for about 45 miles (bike-guide.pdf).\"",
+    "parking-at-latest-station, turn 1: **Which station did Jack Ashworth's latest hire start from?** Wrong answer. Called list_orders(customer_name: Jack Ashworth): \"Jack Ashworth's latest hire started from Castle Gate on 22 November 2026, according to list_orders.\""
+  ]
+}

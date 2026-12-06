@@ -162,3 +162,71 @@ button {
   font-size: 0.85rem;
   white-space: normal;
 }
+
+.steps {
+  margin: 0.25rem 0 0.5rem;
+  font-size: 0.85rem;
+  color: #4a5668;
+  white-space: normal;
+}
+
+.steps summary {
+  cursor: pointer;
+}
+
+.steps ol {
+  margin: 0.25rem 0;
+  padding-left: 1.25rem;
+}
+
+.steps strong {
+  display: inline;
+}
+
+.step.failed,
+.step.timed-out,
+.step.flagged,
+.step.rejected {
+  color: #7a4b00;
+}
+
+.usage {
+  display: block;
+  color: #52606d;
+}
+
+.agent {
+  margin-right: 0.25rem;
+  font-weight: 600;
+}
+
+.verdict {
+  display: block;
+  margin: 0.25rem 0 0.5rem;
+  padding: 0.25rem 0.5rem;
+  border-radius: 0.25rem;
+  font-size: 0.85rem;
+  white-space: normal;
+}
+
+.verdict.verified {
+  color: #1e5631;
+  background: #e8f5ec;
+  border: 1px solid #a7d7b5;
+}
+
+.verdict.flagged,
+.verdict.unchecked {
+  color: #6b4500;
+  background: #fff4e0;
+  border: 1px solid #e8c48a;
+}
+
+.flagged-statement {
+  display: block;
+  margin-top: 0.25rem;
+}
+
+.resume {
+  margin-bottom: 1rem;
+}

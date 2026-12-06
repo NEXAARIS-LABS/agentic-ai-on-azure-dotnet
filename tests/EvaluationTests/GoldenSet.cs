@@ -1,5 +1,6 @@
 using System.Text.Json;
 using System.Text.RegularExpressions;
+using AgenticAi.Application.Agents;
 
 namespace AgenticAi.EvaluationTests;
 
@@ -31,6 +32,24 @@ internal sealed record ToolQuestion(
 
 internal sealed record ExpectedTool(string Name, Dictionary<string, string>? Arguments);
 
+/// <summary>A conversation of several turns. Each turn is checked like a question for the tools.</summary>
+internal sealed record ConversationQuestions(string Id, ToolQuestion[] Turns)
+{
+    public static IReadOnlyList<ConversationQuestions> Load(string folder, string file) =>
+        JsonSerializer.Deserialize<ConversationQuestions[]>(File.ReadAllText(Path.Combine(folder, file)), JsonSerializerOptions.Web)!;
+}
+
+/// <summary>An answer with a known error, or none, and the evidence it was written from. For checking the verifier.</summary>
+/// <param name="Error">wrong_figure, unsupported or wrong_source. Null for a good answer.</param>
+/// <param name="Wrong">Text in the statement that holds the error.</param>
+internal sealed record SeededAnswer(string Id, string? Error, string Question, SeededSource[] Evidence, string Answer, string? Wrong)
+{
+    public static IReadOnlyList<SeededAnswer> Load(string folder, string file) =>
+        JsonSerializer.Deserialize<SeededAnswer[]>(File.ReadAllText(Path.Combine(folder, file)), JsonSerializerOptions.Web)!;
+}
+
+internal sealed record SeededSource(int Number, string Source, string Text);
+
 internal sealed record Passage(int Number, string Source, string Text);
 
 internal sealed record Statement(string Text, string Support, int? Source);
@@ -47,13 +66,23 @@ internal sealed record ToolCall(string Name, Dictionary<string, JsonElement> Arg
 }
 
 /// <summary>Everything the app sent back for one question.</summary>
+/// <param name="Usage">Model calls and tokens for each agent, without the quote check, which both paths make once.</param>
+/// <param name="Retried">The verifier rejected the first answer, so it was written again.</param>
+/// <param name="Flagged">The answer was shown flagged, because the verifier still rejected it.</param>
 internal sealed partial record Answer(
     string Reply,
     IReadOnlyList<ToolCall> Tools,
     IReadOnlyList<Statement> Statements,
     TimeSpan AnswerTime,
-    TimeSpan CitationTime)
+    TimeSpan CitationTime,
+    IReadOnlyList<AgentUsage> Usage,
+    bool Retried,
+    bool Flagged)
 {
+    public int ModelCalls => Usage.Sum(agent => agent.Calls);
+
+    public long Tokens => Usage.Sum(agent => agent.InputTokens + agent.OutputTokens);
+
     public const string Refusal = "not found in the documents";
 
     /// <summary>The passages that the document search returned.</summary>
@@ -132,4 +161,22 @@ internal sealed record ToolResult(ToolQuestion Question, Answer Answer)
         return given.Count == expected.Count && expected.All(argument =>
             given.TryGetValue(argument.Key, out var value) && string.Equals(value, argument.Value, StringComparison.OrdinalIgnoreCase));
     }
+}
+
+/// <summary>One turn of a conversation, checked like a question for the tools.</summary>
+internal sealed record TurnResult(string Conversation, int Turn, ToolResult Result);
+
+/// <summary>What the verifier said about a seeded answer.</summary>
+/// <param name="Verdicts">Each statement, with the verifier's verdict: Supported, WrongFigure, NotInSources or WrongSource.</param>
+/// <param name="IsReadable">False if the verifier didn't give exactly one verdict per statement.</param>
+internal sealed record VerifierResult(SeededAnswer Seeded, IReadOnlyList<(string Text, string Kind)> Verdicts, TimeSpan Time, bool IsReadable = true)
+{
+    public bool IsError => Seeded.Error is not null;
+
+    /// <summary>The verifier rejected at least one statement, so the answer would be written again or flagged.</summary>
+    public bool Rejected => Verdicts.Any(verdict => verdict.Kind != "Supported");
+
+    /// <summary>It rejected the statement that holds the error.</summary>
+    public bool RejectedTheWrongStatement => Seeded.Wrong is { } wrong
+        && Verdicts.Any(verdict => verdict.Kind != "Supported" && verdict.Text.Contains(wrong, StringComparison.OrdinalIgnoreCase));
 }

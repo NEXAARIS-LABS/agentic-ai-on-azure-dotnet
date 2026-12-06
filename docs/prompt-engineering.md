@@ -51,6 +51,27 @@ The model gets at most `Model:MaxToolRounds` rounds of tools, four by default. A
 
 Change prompts and descriptions only in response to the [tuning set](../tests/EvaluationTests/tuning-set-tools.json), never the golden sets or the [held-out set](../tests/EvaluationTests/held-out-set-tools.json), so the evaluation stays a fair test. Version 6 of the chat prompt broke this rule, and the [evaluation page](evaluation.md) says what that means for the version 0.4.0 results.
 
+## Agent prompts
+
+Each agent on the multi-agent path has its own prompt in [prompts/agents](../prompts/agents), with the same front matter and headings:
+
+| Prompt | Agent | What it does |
+|---|---|---|
+| `orchestrator` | Orchestrator | Plans which specialists to ask, in what order, and with what task. It holds the handoff rules. Its output is JSON with at most `Agents:MaxSteps` steps. |
+| `retriever` | Retriever | Searches the documents for its task. It can only call `search_documents`. |
+| `data` | Data agent | Looks up customers, hires and tickets for its task. It can only call the data tools. |
+| `answer` | Orchestrator | Writes the answer from the evidence the specialists found. |
+| `verifier` | Verifier | Checks each statement against the evidence, figures included, and returns a verdict for each as JSON. |
+
+The plan is made from the question and the earlier turns only, before anything is read. Evidence passes between agents only as JSON in a message of its own, and what a specialist writes is dropped. [Decision 18](adr/0018-orchestrator-and-verifier.md) explains why.
+
+The agents' prompts are changed only for the [agents tuning set](../tests/EvaluationTests/tuning-set-agents.json) and the [verifier tuning set](../tests/EvaluationTests/verifier-tuning-set.json). The multi-turn set and the verifier set are held out, and were committed before the first agent prompt was written.
+
+| Change | Why | Tuning set before | After |
+|---|---|---|---|
+| `answer` version 2: stop saying where facts came from, and never write a tool's name | With version 1, 6 of 16 answers in the agents tuning set named a tool, such as "according to list_orders". The tuning set checks for tool names, because the prompt already forbade mentioning tools. | 10 of 16 correct | 16 of 16 correct |
+| `verifier`: no change | It caught all 5 seeded errors in its tuning set, each on the right statement, and rejected none of the 3 good answers. | | |
+
 ## Token budget
 
 The passages have their own limit, `Model:MaxContextTokens`, and the lowest-ranked ones are dropped first.
@@ -65,7 +86,7 @@ Each model call records `gen_ai.prompt.name` and `gen_ai.prompt.version`. Each t
 
 1. Edit the file and raise its `version`. Git keeps the old text.
 2. For a new prompt, add it and its variables to [PromptDefinition](../src/Application/Prompts/PromptDefinition.cs).
-3. Add a question to the [golden set](../tests/IntegrationTests/golden-set.json) for the behaviour you want.
+3. Add a question to a tuning set for the behaviour you want, never to a golden or held-out set.
 4. Run the tests below, and open a pull request.
 
 ## How a change is tested
@@ -80,14 +101,22 @@ docker exec ollama ollama pull llama3.2:3b
 dotnet test --project tests/IntegrationTests
 ```
 
-**The evaluation** starts the whole app and asks the golden set for the tools, the held-out set, then the 25 questions about the documents. It takes 5 to 20 minutes and adds a column to [evaluation.md](evaluation.md). Give it the name of the release, and choose a profile in the same way as for the app:
+**The evaluation** starts the whole app and asks the golden set for the tools, the held-out set, the 25 questions about the documents, and the multi-turn set. It takes 10 minutes to two hours, depending on the profile and the path, and adds a column to [evaluation.md](evaluation.md). Give it the name of the release, and choose a profile and a path in the same way as for the app:
 
 ```shell
-RUN_EVALUATION=v0.4.0 dotnet test --project tests/EvaluationTests
-Ollama__Mode=Gpu Ollama__Profile=local-gpu RUN_EVALUATION=v0.4.0 dotnet test --project tests/EvaluationTests
+CHAT_MODE=SingleAgent RUN_EVALUATION=v0.5.0 dotnet test --project tests/EvaluationTests
+Ollama__Mode=Gpu Ollama__Profile=local-gpu CHAT_MODE=MultiAgent RUN_EVALUATION=v0.5.0 dotnet test --project tests/EvaluationTests
 ```
 
-It asks the golden sets and the held-out set, and records whether the models ran on the graphics card and how much of its memory was in use.
+It records the model calls and tokens for each question, whether the models ran on the graphics card, and how much of its memory was in use.
+
+**The verifier check** gives the verifier the held-out answers with known errors, and the good ones, through the app's own model client:
+
+```shell
+Ollama__Mode=Gpu Ollama__Profile=local-gpu RUN_VERIFIER=v0.5.0 dotnet test --project tests/EvaluationTests
+```
+
+**Tuning runs** use `RUN_AGENT_TUNING` for the agents tuning set and `RUN_VERIFIER` with `VERIFIER_SET=tuning` for the verifier tuning set. Give each one a label for the prompts being tried, such as `"prompts v2"`.
 
 To compare models, set `RUN_TUNING=1` instead. It asks the tuning set, and adds the model to the comparison on the same page.
 
