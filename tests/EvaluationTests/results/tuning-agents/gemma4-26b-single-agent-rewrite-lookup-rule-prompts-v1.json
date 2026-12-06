@@ -1,0 +1,42 @@
+{
+  "name": "gemma4 26b single-agent-rewrite-lookup-rule prompts v1",
+  "measures": {
+    "The right tools were called": "13 of 16",
+    "The right tools were called: data": "5 of 5",
+    "The right tools were called: documents": "7 of 9",
+    "The right tools were called: both": "0 of 1",
+    "The right tools were called: neither": "1 of 1",
+    "The arguments were right": "4 of 4",
+    "The answer was correct": "13 of 16",
+    "The answer was correct: data": "4 of 5",
+    "The answer was correct: documents": "7 of 9",
+    "The answer was correct: both": "1 of 1",
+    "The answer was correct: neither": "1 of 1",
+    "Correct answers with a statement that has no citation": "0 of 12",
+    "Time for the whole answer": "1.8 seconds (median), 90.8 (longest)",
+    "Time until the citations appear": "3.6 seconds (median), 92.2 (longest)",
+    "Model calls per question": "2 (median), 4 (most)",
+    "Tokens per question": "1,942 (median), 4,291 (most)",
+    "Where the models ran": "gemma4:26b all on the graphics card; nomic-embed-text:latest all on the graphics card",
+    "Graphics card memory in use, largest seen": "19.7 of 23.9 GiB, including other programs",
+    "Follow-up turns answered correctly": "5 of 8",
+    "Conversations with every turn correct": "5 of 8"
+  },
+  "settings": {
+    "Date of the run": "6 December 2026",
+    "Chat model": "gemma4:26b",
+    "Embedding model": "nomic-embed-text",
+    "Runs on": "NVIDIA GeForce RTX 5090 Laptop GPU, 24463 MiB",
+    "Search": "Meaning and keyword, best 5 chunks",
+    "Chunk length": "1200 characters, 100 overlap",
+    "Context limit": "About 2000 tokens",
+    "Tool rounds": "At most 4",
+    "Path": "Single agent with the lookup rule, with follow-up questions rewritten first"
+  },
+  "mistakes": [
+    "four-mixed-turns, turn 4: **What is the price of a Wren for two hours?** Wrong tools, wrong answer. Called no tools: \"A Wren costs £10.00 for a two-hour hire.\"",
+    "servicing, turn 2: **And a full service?** Wrong tools, wrong answer. Called no tools: \"A full service should be performed every 6 months.\"",
+    "two-ticket-states, turn 2: **And is any of his tickets waiting for a reply?** Wrong answer. Called list_tickets(customer_name: Theo Holloway): \"Yes, Theo Holloway has one ticket that is waiting for a reply regarding a bike fault.\"",
+    "range-of-latest-hire, turn 1: **How far can the bike from Alfie Quarry's latest hire go on one charge?** Wrong tools. Called find_customer(name: Alfie Quarry), list_orders(customer_name: Alfie Quarry), search_documents(query: Kestrel bike range charge): \"A full battery on the Kestrel electric bike lasts for about 45 miles.\""
+  ]
+}

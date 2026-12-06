@@ -34,7 +34,7 @@ public class SingleAgentVariantTests
         Assert.Equal([prompt], model.Requests.Select(request => request.Prompt).Distinct());
         Assert.Equal(
             lookupRule,
-            model.Requests.First().Messages[0].Text.Contains("Earlier answers in the conversation are not evidence", StringComparison.Ordinal));
+            model.Requests.First().Messages[0].Text.Contains("Earlier answers are not evidence", StringComparison.Ordinal));
     }
 
     [Fact]

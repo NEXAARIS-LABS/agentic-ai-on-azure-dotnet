@@ -86,6 +86,14 @@ In version 0.5.0, the multi-agent path answered far more follow-up questions tha
 
 A [new held-out multi-turn set](../tests/EvaluationTests/multi-turn-held-out-set.json) was committed before any variant was built. The version 0.5.0 multi-turn set is reported as seen.
 
+| Change | Why | Tuning set before | After |
+|---|---|---|---|
+| `chat-lookup` version 1: version 6 of `chat`, plus "Earlier answers in the conversation are not evidence. Use the tools again for every question" | The single agent's follow-up misses on `four-mixed-turns` and three other tuning conversations | Single agent: 10 of 16 correct | A: 14 of 16. C: 13 of 16 |
+| `rewrite` version 1 | To test whether the misses come from not knowing what "that bike" refers to | Single agent: 10 of 16 | B: 10 of 16, the same misses. Even follow-ups that stand alone, such as "How many bikes does Castle Gate have?", got no tool call. |
+| `chat-lookup` version 2: "Call at least one tool for every question before you answer, including a short follow-up, even if the conversation seems to answer it already", in the words of the orchestrator's rule | A and C still answered two follow-ups without a tool | A: 14 of 16. C: 13 of 16 | A: 15 of 16. C: 16 of 16. What was left were extra searches, not missing ones. |
+
+The prompts were then frozen for the evaluation: `chat-lookup` version 2 and `rewrite` version 1.
+
 ## Token budget
 
 The passages have their own limit, `Model:MaxContextTokens`, and the lowest-ranked ones are dropped first.
