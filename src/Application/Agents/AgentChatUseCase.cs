@@ -1,4 +1,3 @@
-using System.Collections.Concurrent;
 using System.Runtime.CompilerServices;
 using System.Text.Json;
 using System.Text.Json.Serialization;
@@ -24,6 +23,7 @@ public sealed class AgentChatUseCase(
     IKnowledgeSearch search,
     IDataTools dataTools,
     IRunStore runs,
+    IRunLeases leases,
     IOptions<ModelOptions> model,
     IOptions<AgentOptions> limits,
     TimeProvider time,
@@ -38,12 +38,9 @@ public sealed class AgentChatUseCase(
 
     private readonly CheckpointManager _checkpoints = CheckpointManager.CreateJson(runs, CheckpointJson);
 
-    // The runs executing in this API, so that a run isn't resumed while it is still going. Within one instance only:
-    // running several instances needs a lease in Cosmos DB, which stage 6 adds with the deployment.
-    private readonly ConcurrentDictionary<string, byte> _running = new();
-
-    /// <summary>Starts a run. Its parts stream as the agents work, and it can be resumed if it stops.</summary>
-    public async Task<ChatReply> ReplyAsync(string sessionId, Conversation conversation, CancellationToken cancellationToken = default)
+    /// <summary>Starts a run for the user. Its parts stream as the agents work, and the user can resume it if it stops.</summary>
+    public async Task<ChatReply> ReplyAsync(
+        string userId, string sessionId, Conversation conversation, CancellationToken cancellationToken = default)
     {
         var data = await dataTools.GetToolsAsync(cancellationToken);
         var question = conversation.Messages[^1].Text;
@@ -55,18 +52,27 @@ public sealed class AgentChatUseCase(
         var runId = Guid.NewGuid().ToString("N");
         var reply = new ChatReply(isDataAvailable: data is not null) { RunId = runId, SessionId = sessionId, Question = question };
         var start = RunState.Start(runId, sessionId, question, history, data is not null, time.GetUtcNow() + limits.Value.QuestionTimeout);
-        _running.TryAdd(runId, 0);
-        reply.Parts = RunAsync(start, null, data, new RunUsage([]), reply, cancellationToken);
+        await runs.SaveOwnerAsync(runId, userId, cancellationToken);
+        var lease = await leases.TryTakeAsync(runId, HoldFor, cancellationToken)
+            ?? throw new InvalidOperationException("The lease on a new run was already taken.");
+        reply.Parts = RunAsync(start, null, data, new RunUsage([]), reply, lease, cancellationToken);
         return reply;
     }
 
     /// <summary>
     /// Resumes a run from its latest checkpoint, without repeating the steps that finished. The run keeps its original
-    /// deadline. A run that is still executing can't be resumed.
+    /// deadline. A run that is still executing, on this instance or another, can't be resumed. Another user's run is
+    /// reported as not found, so that nobody learns whether it exists.
     /// </summary>
-    public async Task<ResumeOutcome> ResumeAsync(string runId, CancellationToken cancellationToken = default)
+    public async Task<ResumeOutcome> ResumeAsync(string runId, string userId, CancellationToken cancellationToken = default)
     {
-        if (!_running.TryAdd(runId, 0))
+        if (await runs.FindOwnerAsync(runId, cancellationToken) != userId)
+        {
+            return new(ResumeStatus.NotFound, null);
+        }
+
+        var lease = await leases.TryTakeAsync(runId, HoldFor, cancellationToken);
+        if (lease is null)
         {
             return new(ResumeStatus.Running, null);
         }
@@ -76,7 +82,7 @@ public sealed class AgentChatUseCase(
             var checkpoint = await _checkpoints.GetLatestCheckpointAsync(runId, cancellationToken);
             if (checkpoint is null)
             {
-                _running.TryRemove(runId, out _);
+                await lease.DisposeAsync();
                 return new(ResumeStatus.NotFound, null);
             }
 
@@ -84,15 +90,18 @@ public sealed class AgentChatUseCase(
             var reply = new ChatReply(isDataAvailable: data is not null) { RunId = runId };
 
             // The usage so far comes back with the state. Until then, this run starts counting from nothing.
-            reply.Parts = RunAsync(null, checkpoint, data, new RunUsage([]), reply, cancellationToken);
+            reply.Parts = RunAsync(null, checkpoint, data, new RunUsage([]), reply, lease, cancellationToken);
             return new(ResumeStatus.Resumed, reply);
         }
         catch
         {
-            _running.TryRemove(runId, out _);
+            await lease.DisposeAsync();
             throw;
         }
     }
+
+    // Longer than a run can take, so that the lease outlives the run however it ends, but not for ever.
+    private TimeSpan HoldFor => limits.Value.QuestionTimeout + TimeSpan.FromMinutes(1);
 
     private async IAsyncEnumerable<ReplyPart> RunAsync(
         RunState? start,
@@ -100,10 +109,11 @@ public sealed class AgentChatUseCase(
         IReadOnlyList<AIFunction>? data,
         RunUsage usage,
         ChatReply reply,
+        IAsyncDisposable lease,
         [EnumeratorCancellation] CancellationToken cancellationToken)
     {
         // The lease taken when the run started or resumed is released when the reply ends, however it ends.
-        using var lease = new Lease(_running, reply.RunId!);
+        await using var held = lease;
         yield return new RunPart(reply.RunId!);
 
         var team = new AgentTeam(client, prompts, toolDescriptions, search, data, model.Value, limits.Value, usage, reply);
@@ -150,10 +160,6 @@ public sealed class AgentChatUseCase(
         reply.IsComplete = true;
     }
 
-    private sealed class Lease(ConcurrentDictionary<string, byte> running, string runId) : IDisposable
-    {
-        public void Dispose() => running.TryRemove(runId, out _);
-    }
 }
 
 public enum ResumeStatus

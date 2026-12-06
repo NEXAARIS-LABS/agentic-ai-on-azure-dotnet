@@ -23,6 +23,9 @@ internal sealed record SummaryRequest(IReadOnlyList<Message> Messages);
 
 internal static partial class ChatEndpoint
 {
+    // Until sign-in arrives, every caller is the same local user. The stores already keep each user's data apart.
+    private const string LocalUser = "local";
+
     public static void MapChat(this IEndpointRouteBuilder routes)
     {
         routes.MapPost("/chat", ReplyAsync);
@@ -52,7 +55,7 @@ internal static partial class ChatEndpoint
         }
 
         var sessionId = request.SessionId ?? Guid.NewGuid().ToString("N");
-        var history = request.SessionId is null ? [] : await memory.LoadAsync(sessionId, cancellationToken);
+        var history = request.SessionId is null ? [] : await memory.LoadAsync(LocalUser, sessionId, cancellationToken);
         if (!Conversation.TryCreate([.. history, new(Speaker.User, request.Message)], out var conversation, out var error))
         {
             return TypedResults.Problem(error, statusCode: StatusCodes.Status400BadRequest);
@@ -60,7 +63,7 @@ internal static partial class ChatEndpoint
 
         var reply = mode.Value.Mode switch
         {
-            ChatMode.MultiAgent => await agents.ReplyAsync(sessionId, conversation, cancellationToken),
+            ChatMode.MultiAgent => await agents.ReplyAsync(LocalUser, sessionId, conversation, cancellationToken),
             ChatMode.SingleAgentVerified => await verified.ReplyAsync(conversation, cancellationToken),
             _ => await single.ReplyAsync(conversation, cancellationToken),
         };
@@ -81,7 +84,7 @@ internal static partial class ChatEndpoint
             return TypedResults.Problem("There is no run to resume with that id.", statusCode: StatusCodes.Status404NotFound);
         }
 
-        var outcome = await agents.ResumeAsync(runId, cancellationToken);
+        var outcome = await agents.ResumeAsync(runId, LocalUser, cancellationToken);
         return outcome.Status switch
         {
             ResumeStatus.Resumed => TypedResults.ServerSentEvents(ToEvents(citations, memory, runs, outcome.Reply!, null, null, cancellationToken)),
@@ -147,7 +150,7 @@ internal static partial class ChatEndpoint
         // so a page that closes as the reply ends doesn't lose the turn or leave a completed run resumable.
         if ((sessionId ?? reply.SessionId) is { } session && (question ?? reply.Question) is { } asked && answer.Length > 0)
         {
-            await memory.AppendAsync(session, asked, answer.ToString(), CancellationToken.None);
+            await memory.AppendAsync(LocalUser, session, asked, answer.ToString(), CancellationToken.None);
         }
 
         if (reply.RunId is { } runId && reply.IsComplete)

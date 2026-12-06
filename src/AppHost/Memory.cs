@@ -22,7 +22,8 @@ internal static class Memory
 #pragma warning restore ASPIRECERTIFICATES001
         var database = cosmos.AddCosmosDatabase("agents");
 
-        // One partition per conversation, and one per run. Items expire on their own. See decision 19.
+        // One partition per conversation, and one per run, which also holds its owner and its lease. Items expire on their
+        // own. See decision 19.
         Expire(database.AddContainer("conversations", "/sessionId"), TimeSpan.FromHours(24));
         Expire(database.AddContainer("checkpoints", "/runId"), TimeSpan.FromHours(1));
         return cosmos;

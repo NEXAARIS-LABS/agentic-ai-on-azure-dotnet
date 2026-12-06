@@ -251,7 +251,7 @@ public class AgentChatUseCaseTests
         };
         var chat = Create(model, new FakeDataTools(), new InMemoryRunStore(), new AgentOptions());
 
-        var reply = await chat.ReplyAsync("0123456789abcdef0123456789abcdef", Conversation(), stop.Token);
+        var reply = await chat.ReplyAsync(UserId, "0123456789abcdef0123456789abcdef", Conversation(), stop.Token);
 
         await Assert.ThrowsAnyAsync<OperationCanceledException>(async () => await reply.Parts.ToListAsync(stop.Token));
         Assert.False(reply.IsComplete);
@@ -279,12 +279,12 @@ public class AgentChatUseCaseTests
             },
         };
         var chat = Create(model, new FakeDataTools(), store, new AgentOptions(), search);
-        var first = await chat.ReplyAsync("0123456789abcdef0123456789abcdef", Conversation(), stop.Token);
+        var first = await chat.ReplyAsync(UserId, "0123456789abcdef0123456789abcdef", Conversation(), stop.Token);
         await Assert.ThrowsAnyAsync<OperationCanceledException>(async () => await first.Parts.ToListAsync(stop.Token));
         Assert.Equal(1, search.Calls);
         Assert.True(store.Count(first.RunId!) >= 2);
 
-        var resumed = (await chat.ResumeAsync(first.RunId!, Cancellation)).Reply!;
+        var resumed = (await chat.ResumeAsync(first.RunId!, UserId, Cancellation)).Reply!;
         var parts = await resumed.Parts.ToListAsync(Cancellation);
 
         Assert.True(resumed.IsComplete);
@@ -321,10 +321,10 @@ public class AgentChatUseCaseTests
             },
         };
         var chat = Create(model, new FakeDataTools(), store, new AgentOptions());
-        var first = await chat.ReplyAsync("0123456789abcdef0123456789abcdef", Conversation(), stop.Token);
+        var first = await chat.ReplyAsync(UserId, "0123456789abcdef0123456789abcdef", Conversation(), stop.Token);
         await Assert.ThrowsAnyAsync<OperationCanceledException>(async () => await first.Parts.ToListAsync(stop.Token));
 
-        var resumed = await chat.ResumeAsync(first.RunId!, Cancellation);
+        var resumed = await chat.ResumeAsync(first.RunId!, UserId, Cancellation);
         var parts = await resumed.Reply!.Parts.ToListAsync(Cancellation);
 
         // The answer comes from the checkpoint, not from another model call.
@@ -352,13 +352,13 @@ public class AgentChatUseCaseTests
             },
         };
         var chat = Create(model, new FakeDataTools(), store, new AgentOptions(), clock: clock);
-        var first = await chat.ReplyAsync("0123456789abcdef0123456789abcdef", Conversation(), stop.Token);
+        var first = await chat.ReplyAsync(UserId, "0123456789abcdef0123456789abcdef", Conversation(), stop.Token);
         await Assert.ThrowsAnyAsync<OperationCanceledException>(async () => await first.Parts.ToListAsync(stop.Token));
 
         // Resumed after the four minutes the question had.
         clock.Advance(TimeSpan.FromMinutes(5));
         var dataCalls = model.RequestsFor("data").Count();
-        var resumed = await chat.ResumeAsync(first.RunId!, Cancellation);
+        var resumed = await chat.ResumeAsync(first.RunId!, UserId, Cancellation);
         var parts = await resumed.Reply!.Parts.ToListAsync(Cancellation);
 
         Assert.Contains(parts, part => part is NoticePart { Notice: NoticePart.LimitReached });
@@ -382,14 +382,14 @@ public class AgentChatUseCaseTests
             },
         };
         var chat = Create(model, new FakeDataTools(), new InMemoryRunStore(), new AgentOptions());
-        var reply = await chat.ReplyAsync("0123456789abcdef0123456789abcdef", Conversation(), Cancellation);
+        var reply = await chat.ReplyAsync(UserId, "0123456789abcdef0123456789abcdef", Conversation(), Cancellation);
         var reading = reply.Parts.ToListAsync(Cancellation).AsTask();
         while (!model.RequestsFor("data").Any())
         {
             await Task.Delay(10, Cancellation);
         }
 
-        Assert.Equal(ResumeStatus.Running, (await chat.ResumeAsync(reply.RunId!, Cancellation)).Status);
+        Assert.Equal(ResumeStatus.Running, (await chat.ResumeAsync(reply.RunId!, UserId, Cancellation)).Status);
 
         release.SetResult();
         await reading;
@@ -397,11 +397,40 @@ public class AgentChatUseCaseTests
     }
 
     [Fact]
+    public async Task Doesnt_resume_another_users_run()
+    {
+        using var stop = CancellationTokenSource.CreateLinkedTokenSource(Cancellation);
+        var stopOnce = true;
+        var model = new AgentModel
+        {
+            BeforeCall = async (prompt, cancellationToken) =>
+            {
+                if (prompt == "data" && stopOnce)
+                {
+                    stopOnce = false;
+                    await AgentModel.StopDuringCallAsync(stop, cancellationToken);
+                }
+            },
+        };
+        var chat = Create(model, new FakeDataTools(), new InMemoryRunStore(), new AgentOptions());
+        var first = await chat.ReplyAsync(UserId, "0123456789abcdef0123456789abcdef", Conversation(), stop.Token);
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(async () => await first.Parts.ToListAsync(stop.Token));
+
+        // Reported as not found, as an unknown run is, so another user can't tell that it exists.
+        Assert.Equal(ResumeStatus.NotFound, (await chat.ResumeAsync(first.RunId!, "user-2", Cancellation)).Status);
+
+        var resumed = await chat.ResumeAsync(first.RunId!, UserId, Cancellation);
+        Assert.Equal(ResumeStatus.Resumed, resumed.Status);
+        await resumed.Reply!.Parts.ToListAsync(Cancellation);
+        Assert.True(resumed.Reply.IsComplete);
+    }
+
+    [Fact]
     public async Task Has_nothing_to_resume_for_an_unknown_run()
     {
         var chat = Create(new AgentModel(), new FakeDataTools(), new InMemoryRunStore(), new AgentOptions());
 
-        Assert.Equal(ResumeStatus.NotFound, (await chat.ResumeAsync("fedcba9876543210fedcba9876543210", Cancellation)).Status);
+        Assert.Equal(ResumeStatus.NotFound, (await chat.ResumeAsync("fedcba9876543210fedcba9876543210", UserId, Cancellation)).Status);
     }
 
     [Theory]
@@ -452,11 +481,13 @@ public class AgentChatUseCaseTests
         Assert.Contains(parts, part => part is StepPart { Step: { Agent: "verifier", Status: "failed", Detail: "empty reply, not checked" } });
     }
 
+    private const string UserId = "user-1";
+
     private static async Task<(ChatReply Reply, List<ReplyPart> Parts)> AskAsync(
         AgentModel model, FakeDataTools? dataTools = null, AgentOptions? limits = null)
     {
         var chat = Create(model, dataTools ?? new FakeDataTools(), new InMemoryRunStore(), limits ?? new AgentOptions());
-        var reply = await chat.ReplyAsync("0123456789abcdef0123456789abcdef", Conversation(), Cancellation);
+        var reply = await chat.ReplyAsync(UserId, "0123456789abcdef0123456789abcdef", Conversation(), Cancellation);
         return (reply, await reply.Parts.ToListAsync(Cancellation));
     }
 
@@ -469,6 +500,7 @@ public class AgentChatUseCaseTests
             search ?? new FakeSearch(),
             dataTools,
             store,
+            new InMemoryRunLeases(),
             Options.Create(new ModelOptions { Name = "test-model" }),
             Options.Create(limits),
             clock ?? TimeProvider.System,
