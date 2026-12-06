@@ -17,7 +17,17 @@ internal enum OllamaMode
 /// <summary>A pair of local models, and how the app answers by default with them: the path, and whether the single agent
 /// has the lookup rule. See decision 20.</summary>
 /// <param name="LookupRule">Off for a profile that doesn't set it, so that a profile written before version 0.5.1 still binds.</param>
-internal sealed record ModelProfile(string Chat, string Embedding, string ChatMode, bool LookupRule = false);
+/// <param name="Guard">The Granite Guardian model that checks questions, retrieved text and answers. See decision 22.</param>
+/// <param name="GuardianVersion">4 for Granite Guardian 4.1, 3 for Granite Guardian 3.</param>
+/// <param name="ContentSafety">Off, Local or Azure: whether the guard is on by default with this profile.</param>
+internal sealed record ModelProfile(
+    string Chat,
+    string Embedding,
+    string ChatMode,
+    bool LookupRule = false,
+    string? Guard = null,
+    int GuardianVersion = 4,
+    string ContentSafety = "Off");
 
 /// <summary>Where the local models run, and which ones they are.</summary>
 internal sealed record OllamaSettings(OllamaMode Mode, string Endpoint, string Profile, ModelProfile Models)

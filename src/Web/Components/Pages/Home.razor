@@ -66,6 +66,9 @@
     private List<Citation> _sources = [];
     private List<ToolCall> _tools = [];
     private List<string> _notices = [];
+
+    // The same words the API sends when the guard blocks a question.
+    private const string GuardRefusal = "This request can't be answered.";
     private List<AgentStep> _steps = [];
     private List<AgentUsage> _usage = [];
     private VerifierVerdict? _verdict;
@@ -147,6 +150,16 @@
                     case "retry":
                         // The verifier rejected the answer. The second one replaces it.
                         _reply = "";
+                        break;
+                    case "withheld":
+                        // Text the guard kept from the model. The page names where it came from.
+                        var withheld = Read<JsonElement>(item);
+                        _notices = [.. _notices, $"withheld:{withheld.GetProperty("source").GetString()}"];
+                        break;
+                    case "withdrawn":
+                        // The guard blocked the finished answer, so the refusal replaces it.
+                        _reply = GuardRefusal;
+                        _notices = [.. _notices, item.Data];
                         break;
                     case "verdict":
                         _verdict = Read<VerifierVerdict>(item);

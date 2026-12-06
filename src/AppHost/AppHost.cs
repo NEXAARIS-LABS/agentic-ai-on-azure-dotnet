@@ -1,4 +1,6 @@
+using System.Globalization;
 using AgenticAi.AppHost;
+using Microsoft.Extensions.Configuration;
 
 var builder = DistributedApplication.CreateBuilder(args);
 
@@ -8,17 +10,22 @@ var knowledge = builder.AddPostgres("postgres")
     .WithDataVolume()
     .AddDatabase("knowledge");
 
+// Documents and tickets that hide instructions to the assistant, only for the attack runs, with Samples:Attacks set to
+// true. They change what the other sets' questions find, so those are never run with them. See decision 22.
+var attacks = builder.Configuration.GetValue<bool>("Samples:Attacks");
+string[] documents = attacks ? ["../../samples/documents", "../../samples/attack-documents"] : ["../../samples/documents"];
+
 // Runs once at start-up. Restart it from the dashboard after changing the sample documents.
 var indexer = builder.AddDotnetProject("indexer", "../Indexer/Indexer.csproj")
     .WithReference(blobs).WaitFor(blobs)
     .WithReference(knowledge).WaitFor(knowledge)
-    .WithSampleDocuments(blobs, Path.Combine(builder.AppHostDirectory, "../../samples/documents"));
+    .WithSampleDocuments(blobs, [.. documents.Select(folder => Path.Combine(builder.AppHostDirectory, folder))]);
 
 // The labelled development users by default, or Entra ID with Auth:Mode set to Entra. See decision 21.
 var signIn = SignIn.Read(builder);
 
 // The API doesn't wait for the data tools, so that document questions work even when they are down.
-var dataTools = builder.AddBusinessData(signIn);
+var dataTools = builder.AddBusinessData(signIn, attacks);
 
 // Conversation memory and the agents' checkpoints.
 var memory = builder.AddMemory();
@@ -94,6 +101,12 @@ else
 
         var embeddingModel = ollama.AddModel("embedding", settings.Models.Embedding);
         api.WaitFor(ollama.AddModel("model", settings.Models.Chat));
+
+        // The guard model is downloaded only when it is used.
+        if (ContentSafety(builder.Configuration, settings.Models) == "Local" && settings.Models.Guard is { } guard)
+        {
+            api.WaitFor(ollama.AddModel("guard", guard));
+        }
         foreach (var service in new[] { api, indexer })
         {
             service.WithEnvironment("ModelProvider__Endpoint", ollama.GetEndpoint("http")).WaitFor(embeddingModel);
@@ -102,6 +115,22 @@ else
 }
 
 api.WithEnvironment("Chat__Mode", chatMode).WithEnvironment("Chat__LookupRule", lookupRule);
+
+// The guard: Off, Local for the profile's Granite Guardian model, or Azure for Azure AI Content Safety. It defaults by
+// profile, as decision 22 sets out, and ContentSafety:Provider overrides it. Foundry has no local guard.
+var foundry = builder.Configuration["ModelProvider:Provider"] == "Foundry";
+var guardProfile = foundry ? null : OllamaSettings.Read(builder.Configuration).Models;
+var contentSafety = foundry ? builder.Configuration["ContentSafety:Provider"] ?? "Off" : ContentSafety(builder.Configuration, guardProfile!);
+api.WithEnvironment("ContentSafety__Provider", contentSafety);
+if (contentSafety == "Local" && guardProfile is not null)
+{
+    api.WithEnvironment("ContentSafety__Model", guardProfile.Guard)
+        .WithEnvironment("ContentSafety__GuardianVersion", guardProfile.GuardianVersion.ToString(CultureInfo.InvariantCulture));
+}
+else if (contentSafety == "Azure")
+{
+    api.WithEnvironment("ContentSafety__Endpoint", builder.Configuration["ContentSafety:Endpoint"]);
+}
 
 // The version 0.5.1 experiment that wasn't kept, off unless set. See decision 20.
 if (builder.Configuration["Chat:RewriteFollowUps"] is { } rewrite)
@@ -124,3 +153,6 @@ if (signIn.IsEntra)
 }
 
 builder.Build().Run();
+
+static string ContentSafety(IConfiguration configuration, ModelProfile profile) =>
+    configuration["ContentSafety:Provider"] ?? profile.ContentSafety;

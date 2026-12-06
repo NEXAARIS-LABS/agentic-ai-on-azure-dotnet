@@ -27,6 +27,18 @@ public sealed record PromptDefinition(string Id, IReadOnlyList<string> Variables
 
     public static PromptDefinition Verifier { get; } = new("verifier", []);
 
+    /// <summary>The local guard model's criterion for the user's question. See decision 22.</summary>
+    public static PromptDefinition GuardInput { get; } = new("guard-input", []);
+
+    /// <summary>The local guard model's criterion for each passage and data row.</summary>
+    public static PromptDefinition GuardRetrieved { get; } = new("guard-retrieved", []);
+
+    /// <summary>The local guard model's criterion for the complete answer.</summary>
+    public static PromptDefinition GuardOutput { get; } = new("guard-output", []);
+
     public static IReadOnlyList<PromptDefinition> All { get; } =
-        [Chat, ChatWithLookupRule, Rewrite, Quotes, Summary, Orchestrator, Answer, Retriever, DataAgent, Verifier];
+    [
+        Chat, ChatWithLookupRule, Rewrite, Quotes, Summary, Orchestrator, Answer, Retriever, DataAgent, Verifier,
+        GuardInput, GuardRetrieved, GuardOutput,
+    ];
 }

@@ -8,7 +8,10 @@ public class PromptProviderTests
     private const string Settings = "id: greeting\nversion: 3\npurpose: Test\nowner: Test\nmax_output_tokens: 50";
     private static readonly PromptDefinition Greeting = new("greeting", ["name"]);
 
-    public static TheoryData<string> Needed => new(PromptDefinition.All.Select(definition => definition.Id));
+    // The guard's criteria are not prompts for a chat model, so they have their own test below.
+    public static TheoryData<string> Needed => new(PromptDefinition.All.Select(definition => definition.Id).Where(id => !id.StartsWith("guard-", StringComparison.Ordinal)));
+
+    public static TheoryData<string> GuardCriteria => new(PromptDefinition.All.Select(definition => definition.Id).Where(id => id.StartsWith("guard-", StringComparison.Ordinal)));
 
     [Theory]
     [MemberData(nameof(Needed))]
@@ -22,6 +25,24 @@ public class PromptProviderTests
         Assert.Equal(
             ["# Role", "# Scope", "# Rules", "# Output format", "# Refuse"],
             prompt.Text.Split('\n').Where(line => line.StartsWith('#')));
+    }
+
+    /// <summary>
+    /// A guard criterion goes to Granite Guardian as its system message: either one of its built-in names, or one
+    /// paragraph that says what meets the criterion.
+    /// </summary>
+    [Theory]
+    [MemberData(nameof(GuardCriteria))]
+    public void Every_guard_criterion_is_a_built_in_name_or_one_paragraph(string id)
+    {
+        var definition = PromptDefinition.All.Single(definition => definition.Id == id);
+
+        var criterion = PromptProvider.Load().Render(definition, new Dictionary<string, string>()).Text;
+
+        Assert.DoesNotContain('\n', criterion);
+        Assert.True(
+            criterion is "jailbreak" or "harm" || criterion.Contains("meets the criterion", StringComparison.Ordinal),
+            $"{id} is neither a built-in criterion nor says what meets the criterion.");
     }
 
     [Fact]

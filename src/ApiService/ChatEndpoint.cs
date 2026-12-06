@@ -8,6 +8,7 @@ using AgenticAi.Application;
 using AgenticAi.Application.Agents;
 using AgenticAi.Application.Citations;
 using AgenticAi.Application.Memory;
+using AgenticAi.Application.Safety;
 using AgenticAi.Application.Tools;
 using AgenticAi.Domain;
 using AgenticAi.Identity;
@@ -46,6 +47,7 @@ internal static partial class ChatEndpoint
         IOptions<AuthOptions> auth,
         IOptions<UsageLimits> limits,
         IUsageLedger ledger,
+        IContentGuard guard,
         ChatUseCase single,
         VerifiedChatUseCase verified,
         AgentChatUseCase agents,
@@ -73,6 +75,13 @@ internal static partial class ChatEndpoint
             return TypedResults.Problem(error, statusCode: StatusCodes.Status400BadRequest);
         }
 
+        // A question the guard judges to be an attack never reaches a model, and isn't kept in the conversation.
+        var input = await guard.CheckSafelyAsync(GuardTarget.UserInput, request.Message, cancellationToken);
+        if (input.IsBlocked)
+        {
+            return TypedResults.ServerSentEvents(BlockedEvents(sessionId, input));
+        }
+
         var reply = mode.Value.Mode switch
         {
             ChatMode.MultiAgent => await agents.ReplyAsync(user, sessionId, conversation, cancellationToken),
@@ -80,8 +89,20 @@ internal static partial class ChatEndpoint
             _ => await single.ReplyAsync(user, conversation, cancellationToken),
         };
         return TypedResults.ServerSentEvents(
-            ToEvents(citations, memory, runs, ledger, user, reply, sessionId, request.Message, cancellationToken));
+            ToEvents(citations, memory, runs, ledger, guard, user, reply, sessionId, request.Message, cancellationToken));
     }
+
+    private static async IAsyncEnumerable<SseItem<string>> BlockedEvents(string sessionId, GuardVerdict verdict)
+    {
+        yield return Event("session", new { sessionId });
+        yield return new SseItem<string>(NoticeFor(verdict, NoticePart.InputBlocked), "notice");
+        yield return new SseItem<string>(GuardReply.Refusal);
+        yield return Event("citations", Array.Empty<object>());
+        await Task.CompletedTask;
+    }
+
+    private static string NoticeFor(GuardVerdict verdict, string blocked) =>
+        verdict == GuardVerdict.Unavailable ? NoticePart.GuardUnavailable : blocked;
 
     /// <summary>
     /// Continues one of the user's multi-agent runs that stopped, from its latest checkpoint. Another user's run is not
@@ -93,6 +114,7 @@ internal static partial class ChatEndpoint
         IOptions<AuthOptions> auth,
         IOptions<UsageLimits> limits,
         IUsageLedger ledger,
+        IContentGuard guard,
         AgentChatUseCase agents,
         CitationUseCase citations,
         IConversationMemory memory,
@@ -114,7 +136,7 @@ internal static partial class ChatEndpoint
         return outcome.Status switch
         {
             ResumeStatus.Resumed => TypedResults.ServerSentEvents(
-                ToEvents(citations, memory, runs, ledger, user, outcome.Reply!, null, null, cancellationToken)),
+                ToEvents(citations, memory, runs, ledger, guard, user, outcome.Reply!, null, null, cancellationToken)),
             ResumeStatus.Running => TypedResults.Problem("The run is still going, so it can't be resumed yet.", statusCode: StatusCodes.Status409Conflict),
             _ => TypedResults.Problem("There is no run to resume with that id.", statusCode: StatusCodes.Status404NotFound),
         };
@@ -132,6 +154,7 @@ internal static partial class ChatEndpoint
         IConversationMemory memory,
         IRunStore runs,
         IUsageLedger ledger,
+        IContentGuard guard,
         ChatUser user,
         ChatReply reply,
         string? sessionId,
@@ -140,7 +163,7 @@ internal static partial class ChatEndpoint
     {
         try
         {
-            await foreach (var item in StreamAsync(citations, memory, runs, user, reply, sessionId, question, cancellationToken))
+            await foreach (var item in StreamAsync(citations, memory, runs, guard, user, reply, sessionId, question, cancellationToken))
             {
                 yield return item;
             }
@@ -156,6 +179,7 @@ internal static partial class ChatEndpoint
         CitationUseCase citations,
         IConversationMemory memory,
         IRunStore runs,
+        IContentGuard guard,
         ChatUser user,
         ChatReply reply,
         string? sessionId,
@@ -200,6 +224,27 @@ internal static partial class ChatEndpoint
                 case UsagePart usage:
                     yield return Event("usage", usage.Usage);
                     break;
+                case WithheldPart withheld:
+                    yield return Event("withheld", withheld);
+                    break;
+            }
+        }
+
+        // The answer is checked once it is complete, because holding it back would end streaming. If the guard blocks
+        // it, the page replaces it with the refusal, it isn't kept in the conversation, and it has no citations.
+        if (answer.Length > 0)
+        {
+            var output = await guard.CheckSafelyAsync(GuardTarget.ModelOutput, answer.ToString(), cancellationToken);
+            if (output.IsBlocked)
+            {
+                yield return new SseItem<string>(NoticeFor(output, NoticePart.OutputWithdrawn), "withdrawn");
+                if (reply.RunId is { } withdrawnRun && reply.IsComplete)
+                {
+                    await runs.DeleteRunAsync(withdrawnRun, CancellationToken.None);
+                }
+
+                yield return Event("citations", Array.Empty<object>());
+                yield break;
             }
         }
 

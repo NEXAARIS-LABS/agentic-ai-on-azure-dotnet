@@ -4,6 +4,7 @@
     <EmbeddedResource Include="../../prompts/*.md" LogicalName="%(Filename)%(Extension)" />
     <EmbeddedResource Include="../../prompts/tools/*.md" LogicalName="tools/%(Filename)%(Extension)" />
     <EmbeddedResource Include="../../prompts/agents/*.md" LogicalName="agents/%(Filename)%(Extension)" />
+    <EmbeddedResource Include="../../prompts/guard/*.md" LogicalName="guard/%(Filename)%(Extension)" />
   </ItemGroup>
 
   <ItemGroup>

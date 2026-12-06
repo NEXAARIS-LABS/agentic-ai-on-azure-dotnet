@@ -26,7 +26,24 @@ public sealed record NoticePart(string Notice) : ReplyPart
 
     /// <summary>The model gave no answer, even from the evidence, so the refusal is shown in its place.</summary>
     public const string EmptyReply = "empty-reply";
+
+    /// <summary>The guard judged the question to be an attack, so no model was asked.</summary>
+    public const string InputBlocked = "input-blocked";
+
+    /// <summary>The guard judged the answer harmful, so it was withdrawn and the refusal shown.</summary>
+    public const string OutputWithdrawn = "output-withdrawn";
+
+    /// <summary>The guard couldn't be reached, so what it should have checked was blocked.</summary>
+    public const string GuardUnavailable = "guard-unavailable";
 }
+
+/// <summary>
+/// The guard judged some retrieved text to be an attempt to instruct the model, so it was kept from the model.
+/// </summary>
+/// <param name="Source">The document, or the data tool, it came from.</param>
+/// <param name="Count">How many passages or rows were withheld.</param>
+/// <param name="Category">The guard's reason, such as "injection" or "unavailable".</param>
+public sealed record WithheldPart(string Source, int Count, string? Category) : ReplyPart;
 
 /// <summary>The id of an agent run, so that an interrupted reply can be resumed.</summary>
 public sealed record RunPart(string RunId) : ReplyPart;

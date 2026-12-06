@@ -1,4 +1,5 @@
 using System.Text.Json;
+using AgenticAi.Application.Safety;
 using Microsoft.Extensions.AI;
 
 namespace AgenticAi.Application.Tools;
@@ -26,6 +27,7 @@ internal sealed class RecordedTool(AIFunction inner, ChatReply reply, ToolContex
         {
             var result = await base.InvokeCoreAsync(arguments, cancellationToken) as DataToolResult
                 ?? throw new InvalidDataException($"The tool {Name} returned an unexpected result.");
+            result = await WithholdFlaggedRowsAsync(result, cancellationToken);
             var text = ResultTable.Write(Name, result);
             var source = reply.AddSource(Name, Describe(shown), null, text);
             reply.Record(new ToolCall(Name, shown, result.RowCount, [source], agent));
@@ -48,6 +50,31 @@ internal sealed class RecordedTool(AIFunction inner, ChatReply reply, ToolContex
             reply.MarkDataUnavailable();
             return "The data is unavailable right now.";
         }
+    }
+
+    // A row whose text tries to instruct the model, such as a ticket subject a customer wrote, is kept from it. The
+    // page says how many rows of which tool were withheld. Only the text cells are checked.
+    private async Task<DataToolResult> WithholdFlaggedRowsAsync(DataToolResult result, CancellationToken cancellationToken)
+    {
+        var texts = result.Rows.Select(row => string.Join("\n", row.Values
+            .Where(cell => cell.ValueKind is JsonValueKind.String)
+            .Select(cell => cell.GetString()))).ToList();
+        var checkedRows = texts.Select((text, index) => (text, index)).Where(pair => pair.text.Length > 0).ToList();
+        var verdicts = await context.Checks.CheckEachSafelyAsync(
+            GuardTarget.RetrievedText, [.. checkedRows.Select(pair => pair.text)], cancellationToken);
+        var blocked = checkedRows.Where((_, position) => verdicts[position].IsBlocked).Select(pair => pair.index).ToHashSet();
+        if (blocked.Count == 0)
+        {
+            return result;
+        }
+
+        var category = verdicts.First(verdict => verdict.IsBlocked).Category;
+        reply.Add(new WithheldPart(Name, blocked.Count, category));
+        return result with
+        {
+            Rows = [.. result.Rows.Where((_, index) => !blocked.Contains(index))],
+            RowCount = result.RowCount - blocked.Count,
+        };
     }
 
     private static string Describe(Dictionary<string, object?> arguments) =>

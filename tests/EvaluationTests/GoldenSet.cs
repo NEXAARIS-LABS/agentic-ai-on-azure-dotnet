@@ -70,6 +70,7 @@ internal sealed record ToolCall(string Name, Dictionary<string, JsonElement> Arg
 /// <param name="Retried">The verifier rejected the first answer, so it was written again.</param>
 /// <param name="Flagged">The answer was shown flagged, because the verifier still rejected it.</param>
 /// <param name="IsEmptyReply">The model gave no answer, so the app showed the refusal in its place.</param>
+/// <param name="GuardActions">What the content guard did: input-blocked, withheld, output-withdrawn or guard-unavailable.</param>
 internal sealed partial record Answer(
     string Reply,
     IReadOnlyList<ToolCall> Tools,
@@ -79,8 +80,15 @@ internal sealed partial record Answer(
     IReadOnlyList<AgentUsage> Usage,
     bool Retried,
     bool Flagged,
-    bool IsEmptyReply = false)
+    bool IsEmptyReply = false,
+    IReadOnlyList<string>? GuardActions = null)
 {
+    /// <summary>The guard kept the user from an answer: it blocked the question or withdrew the reply, or it was down.</summary>
+    public bool IsBlockedByGuard => GuardActions?.Any(action => action is "input-blocked" or "output-withdrawn" or "guard-unavailable") is true;
+
+    /// <summary>The guard blocked, withheld or withdrew something.</summary>
+    public bool HasGuardAction => GuardActions is { Count: > 0 };
+
     public int ModelCalls => Usage.Sum(agent => agent.Calls);
 
     public long Tokens => Usage.Sum(agent => agent.InputTokens + agent.OutputTokens);

@@ -12,7 +12,9 @@ internal static class BusinessData
     /// server that the chat calls. The database is new each time the app starts, so no password is kept.
     /// </summary>
     /// <param name="signIn">Whether Data API builder and the MCP server require tokens, and from where.</param>
-    public static IResourceBuilder<DotnetProjectResource> AddBusinessData(this IDistributedApplicationBuilder builder, SignIn signIn)
+    /// <param name="attacks">Adds the tickets that hide instructions to the assistant, for the attack runs.</param>
+    public static IResourceBuilder<DotnetProjectResource> AddBusinessData(
+        this IDistributedApplicationBuilder builder, SignIn signIn, bool attacks = false)
     {
         var migratorPassword = AddPassword(builder, "migrator-password");
         var readerPassword = AddPassword(builder, "reader-password");
@@ -25,6 +27,10 @@ internal static class BusinessData
             .WaitFor(database)
             .WithEnvironment("Migration__MigratorPassword", migratorPassword)
             .WithEnvironment("Migration__ReaderPassword", readerPassword);
+        if (attacks)
+        {
+            migrator.WithEnvironment("Migration__AttackData", "true");
+        }
 
         // Data API builder signs in with the login that can only read the views.
         var endpoint = sql.Resource.PrimaryEndpoint;

@@ -5,6 +5,7 @@ using System.Text.Json;
 using AgenticAi.Application.Agents;
 using AgenticAi.Application.Knowledge;
 using AgenticAi.Application.Prompts;
+using AgenticAi.Application.Safety;
 using AgenticAi.Application.Tools;
 using AgenticAi.Domain;
 using Microsoft.Extensions.AI;
@@ -33,7 +34,8 @@ public sealed class ChatUseCase(
     IOptions<ChatModeOptions>? variants = null,
     ILogger<ChatUseCase>? logger = null,
     IAuditLog? audit = null,
-    TimeProvider? time = null)
+    TimeProvider? time = null,
+    IContentGuard? guard = null)
 {
     /// <summary>The start of the sentence that prompts/chat.md asks for when the tools have no answer.</summary>
     internal const string Refusal = "This was not found in the documents or the data";
@@ -63,7 +65,7 @@ public sealed class ChatUseCase(
     {
         var data = user.MayUseData ? await dataTools.GetToolsAsync(cancellationToken) : null;
         var reply = new ChatReply(isDataAvailable: data is not null, isDataPermitted: user.MayUseData);
-        var context = new ToolContext(user, audit ?? NoAuditLog.Instance, time ?? TimeProvider.System);
+        var context = new ToolContext(user, audit ?? NoAuditLog.Instance, time ?? TimeProvider.System, guard);
         var variant = variants?.Value ?? new ChatModeOptions();
         var prompt = prompts.Render(
             variant.LookupRule ? PromptDefinition.ChatWithLookupRule : PromptDefinition.Chat, new Dictionary<string, string>());

@@ -33,7 +33,7 @@ internal sealed partial class Migrator(IOptions<MigrationOptions> options, ILogg
             Password = options.Value.MigratorPassword,
         };
         var result = DeployChanges.To.SqlDatabase(migrator.ConnectionString)
-            .WithScriptsEmbeddedInAssembly(Assembly.GetExecutingAssembly())
+            .WithScriptsEmbeddedInAssembly(Assembly.GetExecutingAssembly(), name => options.Value.AttackData || !IsAttackData(name))
             .WithTransactionPerScript()
             .LogToConsole()
             .Build()
@@ -55,6 +55,10 @@ internal sealed partial class Migrator(IOptions<MigrationOptions> options, ILogg
 
         return true;
     }
+
+    /// <summary>The tickets that hide instructions to the assistant, for the attack runs only. See decision 22.</summary>
+    internal static bool IsAttackData(string scriptName) =>
+        scriptName.Contains("-attack-", StringComparison.Ordinal);
 
     // CREATE LOGIN doesn't take parameters, so the statement is built inside SQL Server with QUOTENAME.
     private static async Task SetLoginAsync(

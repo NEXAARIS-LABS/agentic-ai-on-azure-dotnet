@@ -8,6 +8,7 @@ using AgenticAi.Infrastructure.BusinessData;
 using AgenticAi.Infrastructure.Knowledge;
 using AgenticAi.Infrastructure.Memory;
 using AgenticAi.Infrastructure.Models;
+using AgenticAi.Infrastructure.Safety;
 using AgenticAi.ServiceDefaults;
 using Microsoft.Extensions.Options;
 
@@ -22,6 +23,7 @@ builder.Services.AddKnowledgeSearch();
 builder.Services.AddDataToolsClient(http => http.AddServiceToken(Roles.ToolsCall));
 builder.Services.AddMemory();
 builder.Services.AddAuditLog();
+builder.Services.AddContentSafety();
 
 // Cosmos DB holds the conversation memory, the run checkpoints and the daily token counts. Locally the emulator; in
 // Azure, Entra ID.

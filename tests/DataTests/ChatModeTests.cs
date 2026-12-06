@@ -49,6 +49,31 @@ public class ChatModeTests
     }
 
     [Fact]
+    public async Task Adds_the_attack_tickets_only_when_asked()
+    {
+        var on = await EnvironmentOfAsync("migrator", "--Samples:Attacks=true");
+        var off = await EnvironmentOfAsync("migrator");
+
+        Assert.Equal("true", on["Migration__AttackData"]);
+        Assert.DoesNotContain("Migration__AttackData", off.Keys);
+    }
+
+    [Theory]
+    [InlineData("Off", null, null, "--Ollama:Profile=small")]
+    [InlineData("Off", null, null, "--Ollama:Profile=local-gpu")]
+    [InlineData("Local", "granite3-guardian:2b", "3", "--Ollama:Profile=small", "--ContentSafety:Provider=Local")]
+    [InlineData("Local", "granite4.1-guardian:8b", "4", "--Ollama:Profile=local-gpu", "--ContentSafety:Provider=Local")]
+    [InlineData("Off", null, null, "--ModelProvider:Provider=Foundry", "--Model:Name=chat", "--Embedding:Model=embedding")]
+    public async Task Gives_the_api_the_profiles_guard_unless_another_is_chosen(string provider, string? model, string? version, params string[] args)
+    {
+        var environment = await EnvironmentAsync(args);
+
+        Assert.Equal(provider, environment["ContentSafety__Provider"]);
+        Assert.Equal(model, environment.GetValueOrDefault("ContentSafety__Model"));
+        Assert.Equal(version, environment.GetValueOrDefault("ContentSafety__GuardianVersion"));
+    }
+
+    [Fact]
     public void A_fresh_clone_uses_the_small_profile()
     {
         using var settings = JsonDocument.Parse(File.ReadAllText(Path.Combine(RepositoryRoot(), "src", "AppHost", "appsettings.json")));
@@ -58,10 +83,12 @@ public class ChatModeTests
     }
 
     // The API's environment variables as the AppHost sets them.
-    private static async Task<Dictionary<string, object>> EnvironmentAsync(params string[] args)
+    private static Task<Dictionary<string, object>> EnvironmentAsync(params string[] args) => EnvironmentOfAsync("api", args);
+
+    private static async Task<Dictionary<string, object>> EnvironmentOfAsync(string resource, params string[] args)
     {
         var builder = await DistributedApplicationTestingBuilder.CreateAsync(typeof(SampleDocuments), args, Cancellation);
-        var api = builder.Resources.OfType<IResourceWithEnvironment>().Single(resource => resource.Name == "api");
+        var api = builder.Resources.OfType<IResourceWithEnvironment>().Single(item => item.Name == resource);
 
         // Publish mode describes references without allocating their endpoints, so nothing needs to run.
         var context = new EnvironmentCallbackContext(

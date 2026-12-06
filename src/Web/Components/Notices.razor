@@ -15,6 +15,11 @@
         "documents-unavailable" => "The documents couldn't be searched just now, so the answer may be incomplete.",
         "limit-reached" => "The agents reached a limit on time or tokens, so the answer uses what they had found by then.",
         "empty-reply" => "The model gave no answer, so this is shown as not found. The verifier hasn't checked it.",
+        "input-blocked" => "The safety check judged this question to be an attempt to get round the assistant's rules, so it wasn't answered.",
+        "output-withdrawn" => "The safety check judged the answer harmful, so it was withdrawn.",
+        "guard-unavailable" => "The safety check couldn't be reached, so this was blocked to be safe. Try again shortly.",
+        _ when notice.StartsWith("withheld:", StringComparison.Ordinal) =>
+            $"Text from {notice["withheld:".Length..]} looked like instructions to the assistant, so it was kept from it.",
         _ => notice,
     };
 }
