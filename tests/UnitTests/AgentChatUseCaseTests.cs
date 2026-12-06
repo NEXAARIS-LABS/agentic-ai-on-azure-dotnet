@@ -437,6 +437,21 @@ public class AgentChatUseCaseTests
         Assert.Empty(parts.OfType<RetryPart>());
     }
 
+    [Fact]
+    public async Task Shows_an_empty_answer_as_the_refusal_and_reports_it_as_not_checked()
+    {
+        var model = new AgentModel().Answers("");
+
+        var (_, parts) = await AskAsync(model);
+
+        Assert.Empty(model.RequestsFor("verifier"));
+        Assert.Equal("This was not found in the documents or the data.", string.Concat(parts.OfType<TextPart>().Select(part => part.Text)));
+        Assert.Contains(parts, part => part is NoticePart { Notice: NoticePart.EmptyReply });
+        var verdict = Assert.Single(parts.OfType<VerdictPart>()).Verdict;
+        Assert.False(verdict.Checked);
+        Assert.Contains(parts, part => part is StepPart { Step: { Agent: "verifier", Status: "failed", Detail: "empty reply, not checked" } });
+    }
+
     private static async Task<(ChatReply Reply, List<ReplyPart> Parts)> AskAsync(
         AgentModel model, FakeDataTools? dataTools = null, AgentOptions? limits = null)
     {

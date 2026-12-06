@@ -193,6 +193,16 @@ public class EvaluationTests
         await WritePageAsync();
     }
 
+    [Fact]
+    public void An_empty_reply_shown_as_the_refusal_is_not_counted_as_a_refusal()
+    {
+        static Answer Reply(bool isEmpty) =>
+            new("This was not found in the documents or the data.", [], [], TimeSpan.Zero, TimeSpan.Zero, [], false, false, isEmpty);
+
+        Assert.True(Reply(isEmpty: false).IsRefusal);
+        Assert.False(Reply(isEmpty: true).IsRefusal);
+    }
+
     /// <summary>
     /// Checks that the page shows the saved runs, so that it is never edited by hand. Set WRITE_EVALUATION_PAGE to
     /// write it again from the saved runs, without asking the models anything.
@@ -348,6 +358,7 @@ public class EvaluationTests
         var reply = "";
         var retried = false;
         var flagged = false;
+        var empty = false;
         await using var stream = await response.Content.ReadAsStreamAsync(Cancellation);
         await foreach (var item in SseParser.Create(stream).EnumerateAsync(Cancellation))
         {
@@ -376,7 +387,11 @@ public class EvaluationTests
                 case "citations":
                     statements = JsonSerializer.Deserialize<Statement[]>(item.Data, JsonSerializerOptions.Web)!;
                     break;
-                case "notice" or "run" or "step":
+                case "notice":
+                    // The model gave no answer, so the app showed the refusal. That isn't a real refusal.
+                    empty |= item.Data == "empty-reply";
+                    break;
+                case "run" or "step":
                     break;
                 default:
                     reply += item.Data;
@@ -384,7 +399,7 @@ public class EvaluationTests
             }
         }
 
-        return (new Answer(reply, tools, statements, answered, clock.Elapsed, usage, retried, flagged), sessionId);
+        return (new Answer(reply, tools, statements, answered, clock.Elapsed, usage, retried, flagged, empty), sessionId);
     }
 
     private static Dictionary<string, string> DescribeSettings(OllamaSettings ollama)

@@ -38,11 +38,16 @@ public sealed partial class VerifiedChatUseCase(
         IAsyncEnumerable<ReplyPart> answered, ChatReply reply, Conversation conversation, [EnumeratorCancellation] CancellationToken cancellationToken)
     {
         var text = new StringBuilder();
+        var empty = false;
         IReadOnlyList<AgentUsage> singleUsage = [];
         await foreach (var part in answered.WithCancellation(cancellationToken))
         {
             switch (part)
             {
+                case NoticePart { Notice: NoticePart.EmptyReply }:
+                    empty = true;
+                    yield return part;
+                    break;
                 // Held back, so the usage at the end covers the check as well.
                 case UsagePart counted:
                     singleUsage = counted.Usage;
@@ -68,6 +73,15 @@ public sealed partial class VerifiedChatUseCase(
         };
         var team = new AgentTeam(client, prompts, toolDescriptions, search, null, model.Value, limits.Value, usage, reply);
 
+        // An empty reply, shown as the refusal, is never checked, so it can't pass as verified.
+        if (empty || EmptyReply.IsEmpty(state.Answer))
+        {
+            yield return new StepPart(new(AgentTeam.Verifier, "verify", "failed", "empty reply, not checked"));
+            yield return new VerdictPart(new VerifierVerdict(false, false, 1, []));
+            yield return new UsagePart(usage.Snapshot());
+            yield break;
+        }
+
         yield return new StepPart(new(AgentTeam.Verifier, "verify", "started"));
         var (verdicts, isChecked) = await VerifyAsync(team, state, cancellationToken);
         var rejected = verdicts.Where(verdict => verdict.Kind is not VerdictKind.Supported).ToList();
@@ -89,6 +103,20 @@ public sealed partial class VerifiedChatUseCase(
 
             // The quote check goes on from the evidence the second answer was written from.
             reply.Messages = AgentTeam.EvidenceMessages(state);
+            if (EmptyReply.IsEmpty(state.Answer))
+            {
+                EmptyReply.Log(logger, "single agent, then the verifier");
+                foreach (var part in EmptyReply.Parts)
+                {
+                    yield return part;
+                }
+
+                yield return new StepPart(new(AgentTeam.Verifier, "verify", "failed", "empty reply, not checked"));
+                yield return new VerdictPart(new VerifierVerdict(false, false, state.Attempts, []));
+                yield return new UsagePart(usage.Snapshot());
+                yield break;
+            }
+
             yield return new StepPart(new(AgentTeam.Verifier, "verify", "started"));
             (verdicts, isChecked) = await VerifyAsync(team, state, cancellationToken);
             rejected = [.. verdicts.Where(verdict => verdict.Kind is not VerdictKind.Supported)];

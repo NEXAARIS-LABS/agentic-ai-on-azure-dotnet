@@ -47,7 +47,7 @@ The model chooses tools from their names and descriptions, so these are prompts 
 
 Tool results are sent to the model as a JSON object, and a data result becomes a small table with the tool name and the row count. Send an object, not a JSON string: OllamaSharp wraps each result in JSON of its own, so a string is encoded twice, and `gemma4:26b` then often gave an empty reply. Ollama also needs the tool's name with its result, which OllamaSharp 5.5.2 leaves out, so a small HTTP handler adds it. [This decision](adr/0016-tool-calling-model.md) has the details. The quote check searches it in the same way as a passage, so "16 open tickets" can be verified against the row it came from.
 
-The model gets at most `Model:MaxToolRounds` rounds of tools, four by default. After the last one, the tools are taken away, so it has to answer.
+The model gets at most `Model:MaxToolRounds` rounds of tools, four by default. After the last one, the tools are taken away. The local model can still ask for one more search, and its reply then has no text, so one final call answers from the evidence, sent as data, with the answer prompt and no tools. If that is empty too, the page shows the refusal with a notice, and the verifier reports the answer as not checked. This was found in version 0.5.1 by replaying a question that should be refused, and fixed in code, with no prompt changed.
 
 Change prompts and descriptions only in response to the [tuning set](../tests/EvaluationTests/tuning-set-tools.json), never the golden sets or the [held-out set](../tests/EvaluationTests/held-out-set-tools.json), so the evaluation stays a fair test. Version 6 of the chat prompt broke this rule, and the [evaluation page](evaluation.md) says what that means for the version 0.4.0 results.
 
@@ -94,7 +94,7 @@ A [new held-out multi-turn set](../tests/EvaluationTests/multi-turn-held-out-set
 
 The prompts were then frozen for the evaluation: `chat-lookup` version 2 and `rewrite` version 1.
 
-**What the evaluation found.** The lookup rule closed the gap, and the rewrite added nothing. On `local-gpu`, the single agent with the lookup rule answered all 36 turns of the held-out multi-turn set correctly, against 23 without it and 34 from the multi-agent path. The rewrite alone answered 24. So the lookup rule is now on by default on every profile, and the rewrite stays off ([decision 20](adr/0020-default-chat-path.md)). The rule's cost is over-fetching: an extra search or a repeated call on some questions, and about twice the tokens.
+**What the evaluation found.** The lookup rule closed the gap, and the rewrite added nothing. On `local-gpu`, after the empty-reply fix, the single agent with the lookup rule answered all 36 turns of the held-out multi-turn set correctly, against 24 without it and 34 from the multi-agent path. The rewrite alone answered 24. So the lookup rule is now on by default on every profile, and the rewrite stays off ([decision 20](adr/0020-default-chat-path.md)). The rule's cost is over-fetching: an extra search or a repeated call on some questions, and about twice the tokens.
 
 ## Token budget
 

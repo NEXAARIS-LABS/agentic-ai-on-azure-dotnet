@@ -69,6 +69,7 @@ internal sealed record ToolCall(string Name, Dictionary<string, JsonElement> Arg
 /// <param name="Usage">Model calls and tokens for each agent, without the quote check, which both paths make once.</param>
 /// <param name="Retried">The verifier rejected the first answer, so it was written again.</param>
 /// <param name="Flagged">The answer was shown flagged, because the verifier still rejected it.</param>
+/// <param name="IsEmptyReply">The model gave no answer, so the app showed the refusal in its place.</param>
 internal sealed partial record Answer(
     string Reply,
     IReadOnlyList<ToolCall> Tools,
@@ -77,7 +78,8 @@ internal sealed partial record Answer(
     TimeSpan CitationTime,
     IReadOnlyList<AgentUsage> Usage,
     bool Retried,
-    bool Flagged)
+    bool Flagged,
+    bool IsEmptyReply = false)
 {
     public int ModelCalls => Usage.Sum(agent => agent.Calls);
 
@@ -91,7 +93,8 @@ internal sealed partial record Answer(
 
     public IEnumerable<int> Cited => Statements.Where(statement => statement.Source is not null).Select(statement => statement.Source!.Value);
 
-    public bool IsRefusal => Reply.Contains(Refusal, StringComparison.OrdinalIgnoreCase);
+    /// <summary>A real refusal. The refusal the app shows for an empty reply doesn't count.</summary>
+    public bool IsRefusal => !IsEmptyReply && Reply.Contains(Refusal, StringComparison.OrdinalIgnoreCase);
 
     public bool HasUnsupportedStatement => Statements.Any(statement => statement.Support is "Missing" or "NotChecked");
 

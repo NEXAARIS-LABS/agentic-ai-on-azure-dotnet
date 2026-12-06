@@ -84,7 +84,8 @@ public sealed record RunState(
     VerifierVerdict? Verdict,
     IReadOnlyList<AgentUsage> Usage,
     string? StoppedBy,
-    DateTimeOffset Deadline)
+    DateTimeOffset Deadline,
+    bool IsEmptyReply = false)
 {
     /// <param name="deadline">No new step or retry starts after this. It is kept in the checkpoints, so a resumed run doesn't get more time.</param>
     public static RunState Start(

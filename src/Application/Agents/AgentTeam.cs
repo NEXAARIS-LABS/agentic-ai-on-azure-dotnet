@@ -120,13 +120,22 @@ internal sealed class AgentTeam
     }
 
     /// <summary>Writes the answer from the evidence, streaming it. On a retry, the rejected statements come with it.</summary>
-    public async IAsyncEnumerable<string> AnswerAsync(RunState state, [EnumeratorCancellation] CancellationToken cancellationToken)
+    public IAsyncEnumerable<string> AnswerAsync(RunState state, CancellationToken cancellationToken) =>
+        AnswerFromEvidenceAsync(new UsageMeterChatClient(_client, Orchestrator, _usage), Orchestrator, _prompts, _model, state, cancellationToken);
+
+    /// <summary>
+    /// Writes the answer with the answer prompt and no tools, from the evidence sent as data. The answer step uses it, and
+    /// so does the single agent when its reply has no text.
+    /// </summary>
+    /// <param name="client">The model, without function calling, counted under <paramref name="name"/>.</param>
+    internal static async IAsyncEnumerable<string> AnswerFromEvidenceAsync(
+        IChatClient client, string name, IPromptProvider prompts, ModelOptions model, RunState state, [EnumeratorCancellation] CancellationToken cancellationToken)
     {
-        var prompt = _prompts.Render(PromptDefinition.Answer, new Dictionary<string, string>());
-        var options = prompt.CreateOptions(_model);
+        var prompt = prompts.Render(PromptDefinition.Answer, new Dictionary<string, string>());
+        var options = prompt.CreateOptions(model);
         List<ChatMessage> messages = [new(ChatRole.System, prompt.Text), .. History(state), .. EvidenceMessages(state)];
 
-        await foreach (var update in CreateAgent(Orchestrator, options, withTools: false)
+        await foreach (var update in CreateAgent(client, name, options, toolRounds: null)
             .RunStreamingAsync(messages, cancellationToken: cancellationToken))
         {
             if (update.Text.Length > 0)

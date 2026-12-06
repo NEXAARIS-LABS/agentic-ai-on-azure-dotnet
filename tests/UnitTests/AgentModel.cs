@@ -39,6 +39,12 @@ internal sealed class AgentModel : IChatClient
 
     public UsageDetails Usage { get; set; } = new() { InputTokenCount = 100, OutputTokenCount = 20 };
 
+    /// <summary>
+    /// The single agent asks for another search every time, even when the tools have been taken away, as the local model
+    /// did at the tool-round limit. Its reply then has no text.
+    /// </summary>
+    public bool KeepsSearching { get; set; }
+
     /// <summary>What the rewrite prompt returns for a follow-up question.</summary>
     public string Rewritten { get; set; } = "How long does a Kestrel battery take to charge?";
 
@@ -85,6 +91,7 @@ internal sealed class AgentModel : IChatClient
         yield return prompt switch
         {
             "orchestrator" => Text(Plan),
+            "chat" or "chat-lookup" when KeepsSearching => Call("search_documents", new() { ["query"] = "refund" }),
             "retriever" or "chat" or "chat-lookup" when !hasToolResult => Call("search_documents", new() { ["query"] = "refund" }),
             "chat" or "chat-lookup" => Text(NextAnswer()),
             "rewrite" => Text(Rewritten),
