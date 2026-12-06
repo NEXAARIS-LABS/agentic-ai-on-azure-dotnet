@@ -245,8 +245,7 @@ public class AgentChatUseCaseTests
             {
                 if (prompt == "data")
                 {
-                    await stop.CancelAsync();
-                    cancellationToken.ThrowIfCancellationRequested();
+                    await AgentModel.StopDuringCallAsync(stop, cancellationToken);
                 }
             },
         };
@@ -275,10 +274,7 @@ public class AgentChatUseCaseTests
                 if (prompt == "data" && stopOnce)
                 {
                     stopOnce = false;
-                    await stop.CancelAsync();
-
-                    // As if the API stopped: this call doesn't finish.
-                    cancellationToken.ThrowIfCancellationRequested();
+                    await AgentModel.StopDuringCallAsync(stop, cancellationToken);
                 }
             },
         };
@@ -320,10 +316,7 @@ public class AgentChatUseCaseTests
                 if (prompt == "verifier" && stopOnce)
                 {
                     stopOnce = false;
-                    await stop.CancelAsync();
-
-                    // As if the API stopped: this call doesn't finish.
-                    cancellationToken.ThrowIfCancellationRequested();
+                    await AgentModel.StopDuringCallAsync(stop, cancellationToken);
                 }
             },
         };
@@ -354,10 +347,7 @@ public class AgentChatUseCaseTests
                 if (prompt == "data" && stopOnce)
                 {
                     stopOnce = false;
-                    await stop.CancelAsync();
-
-                    // As if the API stopped: this call doesn't finish.
-                    cancellationToken.ThrowIfCancellationRequested();
+                    await AgentModel.StopDuringCallAsync(stop, cancellationToken);
                 }
             },
         };

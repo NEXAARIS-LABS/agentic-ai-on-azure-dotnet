@@ -23,6 +23,19 @@ internal sealed class AgentModel : IChatClient
     /// <summary>Runs before each call, with the prompt id. A test can delay, fail or cancel there.</summary>
     public Func<string, CancellationToken, Task>? BeforeCall { get; set; }
 
+    /// <summary>
+    /// As if the API stopped during this call: cancels the question, then holds the call until the run cancels it, so
+    /// the call never finishes. The workflow's run loop has its own token, which is cancelled only when the stopped
+    /// reply is disposed, so the call has to wait for that rather than check its token at once. The question is
+    /// cancelled on another thread, so that the run isn't disposed from inside its own call.
+    /// </summary>
+    public static async Task StopDuringCallAsync(CancellationTokenSource question, CancellationToken call)
+    {
+        _ = Task.Run(() => question.Cancel(), CancellationToken.None);
+        await Task.Delay(TimeSpan.FromSeconds(30), call);
+        throw new TimeoutException("The run didn't cancel the call after the question was cancelled.");
+    }
+
     public UsageDetails Usage { get; set; } = new() { InputTokenCount = 100, OutputTokenCount = 20 };
 
     /// <summary>Every request, with the prompt id that made it.</summary>
