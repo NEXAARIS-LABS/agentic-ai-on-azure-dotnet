@@ -68,15 +68,17 @@ dotnet user-secrets --project src/AppHost set "Ollama:Profile" "local-gpu"
 dotnet user-secrets --project src/AppHost set "Chat:Mode" "SingleAgent"
 ```
 
-| `Chat:Mode` | What answers |
-|---|---|
-| `SingleAgent` | One agent with every tool. The default on every profile, with the lookup rule |
-| `MultiAgent` | The orchestrator, retriever, data agent and verifier. Shows each step, and can resume a reply that stopped |
-| `SingleAgentVerified` | The single agent, then the verifier |
+| `Chat:Mode` | What answers | When it is worth turning on |
+|---|---|---|
+| `SingleAgent` | One agent with every tool. The default on every profile, with the lookup rule | For most questions |
+| `SingleAgentVerified` | The single agent, then the verifier, which checks each statement against the sources | For high-stakes answers, or with a weaker model that makes more mistakes for the verifier to catch |
+| `MultiAgent` | The orchestrator, retriever, data agent and verifier. Shows each step, and can resume a reply that stopped | When agents need separate permissions, such as a data agent that alone can reach customer records, or for long workflows that must be resumed after a failure |
 
 `Chat:LookupRule` is `true` by default. It tells the single agent to call a tool for every question, including a short follow-up, because earlier answers are not evidence. Set it to `false` for the stage 3 single agent, which answered 21 of the 32 turns of the multi-turn set correctly on `local-gpu`, against 32 with the rule. **The rule over-fetches:** the single agent sometimes calls one tool more than it needs. On the golden set the right tools were called for 16 of 23 questions rather than 22, and the median question used about twice the tokens, with no answers lost.
 
-The [evaluation](docs/evaluation.md) compares them, and [this decision](docs/adr/0020-default-chat-path.md) explains the defaults.
+The [evaluation](docs/evaluation.md) compares them, and [this decision](docs/adr/0020-default-chat-path.md) explains the defaults. On `local-gpu`, the single agent with the lookup rule, the same with the follow-up rewrite, and the same followed by the verifier all answered 126 of 126 correctly, so the current sets can no longer tell the best paths apart. [Issue 16](https://github.com/NEXAARIS-LABS/agentic-ai-on-azure-dotnet/issues/16) proposes a harder set.
+
+**What the verifier found.** On `local-gpu` it caught 19 of 20 seeded errors. On the real sets in version 0.5.1, after the single agent with the lookup rule, it found no wrong answers, because there were none, and wrongly flagged 2 correct ones.
 
 **On `small`, the verifier's verdicts are not reliable.** It caught 15 of 20 seeded errors, below the 80% bar, missed 5 of 6 wrong sources, and rejected 2 of 10 good answers. On `local-gpu` it caught 19 of 20. `POST /chat` takes `{ "sessionId": "...", "message": "..." }`, and the first event of the reply gives the session id to send with the next message.
 
