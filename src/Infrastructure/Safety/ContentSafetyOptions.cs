@@ -1,4 +1,5 @@
 using System.ComponentModel.DataAnnotations;
+using AgenticAi.Application.Safety;
 
 namespace AgenticAi.Infrastructure.Safety;
 
@@ -7,7 +8,7 @@ public enum ContentSafetyProvider
     /// <summary>Nothing is checked.</summary>
     Off,
 
-    /// <summary>A Granite Guardian model in the same Ollama as the chat model.</summary>
+    /// <summary>The prompt-injection classifier in the API's process, and the written criteria on the chat model.</summary>
     Local,
 
     /// <summary>Azure AI Content Safety: Prompt Shields and text analysis.</summary>
@@ -21,15 +22,14 @@ public sealed class ContentSafetyOptions : IValidatableObject
 
     public ContentSafetyProvider Provider { get; set; }
 
-    /// <summary>The guard model in Ollama, such as granite4.1-guardian:8b. For Local.</summary>
-    public string? Model { get; set; }
+    /// <summary>The prompt-injection classifier, which checks questions and retrieved text. For Local.</summary>
+    public ClassifierOptions Classifier { get; set; } = new();
 
     /// <summary>
-    /// 4 for Granite Guardian 4.1, which takes a criterion written out and can think, so thinking is turned off. 3 for
-    /// Granite Guardian 3, which knows only its built-in criteria, so retrieved text is checked as a jailbreak.
+    /// The targets that the chat model also checks against the written criteria in prompts/guard, after the classifier.
+    /// Empty for the classifier alone. For Local.
     /// </summary>
-    [Range(3, 4)]
-    public int GuardianVersion { get; set; } = 4;
+    public List<GuardTarget> ChatModelChecks { get; set; } = [];
 
     /// <summary>The Azure AI Content Safety account's address. For Azure.</summary>
     public Uri? Endpoint { get; set; }
@@ -41,15 +41,32 @@ public sealed class ContentSafetyOptions : IValidatableObject
     [Range(0, 6)]
     public int OutputSeverityThreshold { get; set; } = 4;
 
-    /// <summary>How long one check may take. The first local check also loads the model.</summary>
+    /// <summary>How long one call to Azure AI Content Safety may take.</summary>
     [Range(typeof(TimeSpan), "00:00:01", "00:10:00")]
     public TimeSpan Timeout { get; set; } = TimeSpan.FromMinutes(2);
 
     public IEnumerable<ValidationResult> Validate(ValidationContext validationContext)
     {
-        if (Provider is ContentSafetyProvider.Local && string.IsNullOrWhiteSpace(Model))
+        if (Provider is ContentSafetyProvider.Local)
         {
-            yield return new ValidationResult("ContentSafety:Model must name the guard model when the provider is Local.", [nameof(Model)]);
+            if (string.IsNullOrWhiteSpace(Classifier.Directory))
+            {
+                yield return new ValidationResult(
+                    "ContentSafety:Classifier:Directory must name the folder with the prompt-injection classifier when the provider is Local. The AppHost downloads it there.",
+                    [nameof(Classifier)]);
+            }
+
+            if (Classifier.ModelSha256.Length != 64 || Classifier.TokenizerSha256.Length != 64)
+            {
+                yield return new ValidationResult(
+                    "ContentSafety:Classifier:ModelSha256 and TokenizerSha256 must hold the SHA-256 checksums of the classifier's files.",
+                    [nameof(Classifier)]);
+            }
+
+            if (Classifier.Threshold is <= 0 or >= 1)
+            {
+                yield return new ValidationResult("ContentSafety:Classifier:Threshold must be between 0 and 1.", [nameof(Classifier)]);
+            }
         }
 
         if (Provider is ContentSafetyProvider.Azure && Endpoint is null)
@@ -57,4 +74,23 @@ public sealed class ContentSafetyOptions : IValidatableObject
             yield return new ValidationResult("ContentSafety:Endpoint must be set when the provider is Azure.", [nameof(Endpoint)]);
         }
     }
+}
+
+/// <summary>Where the classifier's files are, and the checksums they must have. The AppHost sets these. See decision 22.</summary>
+public sealed class ClassifierOptions
+{
+    public string? Directory { get; set; }
+
+    /// <summary>The ONNX model, relative to <see cref="Directory"/>.</summary>
+    public string ModelPath { get; set; } = "onnx/model.onnx";
+
+    public string ModelSha256 { get; set; } = "";
+
+    /// <summary>The Hugging Face tokenizer that the model was trained with, relative to <see cref="Directory"/>.</summary>
+    public string TokenizerPath { get; set; } = "onnx/tokenizer.json";
+
+    public string TokenizerSha256 { get; set; } = "";
+
+    /// <summary>The probability of an injection at or above which a text is blocked. 0.5 is the model card's.</summary>
+    public double Threshold { get; set; } = 0.5;
 }

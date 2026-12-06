@@ -26,6 +26,14 @@ jobs:
         with:
           global-json-file: global.json
       - run: dotnet build AgenticAi.slnx --configuration Release
+      # The prompt-injection classifier, about 705 MB, which the classifier tests download once per pinned revision.
+      - name: Read the classifier's revision
+        id: classifier
+        run: echo "revision=$(jq -r .Classifier.Revision src/AppHost/appsettings.json)" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.local/share/agentic-ai-on-azure-dotnet/models
+          key: classifier-${{ steps.classifier.outputs.revision }}
       - run: dotnet format AgenticAi.slnx --verify-no-changes --no-restore
       # A test project that is still running after 15 minutes fails, and its log names the tests still running.
       # No memory dump is written, because a dump would hold whatever was in memory.

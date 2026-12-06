@@ -59,18 +59,34 @@ public class ChatModeTests
     }
 
     [Theory]
-    [InlineData("Off", null, null, "--Ollama:Profile=small")]
-    [InlineData("Off", null, null, "--Ollama:Profile=local-gpu")]
-    [InlineData("Local", "granite3-guardian:2b", "3", "--Ollama:Profile=small", "--ContentSafety:Provider=Local")]
-    [InlineData("Local", "granite4.1-guardian:8b", "4", "--Ollama:Profile=local-gpu", "--ContentSafety:Provider=Local")]
-    [InlineData("Off", null, null, "--ModelProvider:Provider=Foundry", "--Model:Name=chat", "--Embedding:Model=embedding")]
-    public async Task Gives_the_api_the_profiles_guard_unless_another_is_chosen(string provider, string? model, string? version, params string[] args)
+    [InlineData("Local", "RetrievedText", "--Ollama:Profile=small")]
+    [InlineData("Local", "UserInput,RetrievedText,ModelOutput", "--Ollama:Profile=local-gpu")]
+    [InlineData("Off", "", "--Ollama:Profile=local-gpu", "--ContentSafety:Provider=Off")]
+    [InlineData("Off", "", "--ModelProvider:Provider=Foundry", "--Model:Name=chat", "--Embedding:Model=embedding")]
+    public async Task Gives_the_api_the_profiles_guard_unless_another_is_chosen(string provider, string checks, params string[] args)
     {
         var environment = await EnvironmentAsync(args);
 
         Assert.Equal(provider, environment["ContentSafety__Provider"]);
-        Assert.Equal(model, environment.GetValueOrDefault("ContentSafety__Model"));
-        Assert.Equal(version, environment.GetValueOrDefault("ContentSafety__GuardianVersion"));
+        Assert.Equal(
+            checks,
+            string.Join(",", environment.Where(pair => pair.Key.StartsWith("ContentSafety__ChatModelChecks__", StringComparison.Ordinal))
+                .OrderBy(pair => pair.Key, StringComparer.Ordinal).Select(pair => pair.Value)));
+        Assert.Equal(provider == "Local", environment.ContainsKey("ContentSafety__Classifier__ModelSha256"));
+    }
+
+    [Fact]
+    public void Pins_the_classifier_to_a_revision_with_a_checksum_for_each_file()
+    {
+        using var settings = JsonDocument.Parse(File.ReadAllText(Path.Combine(RepositoryRoot(), "src", "AppHost", "appsettings.json")));
+        var classifier = settings.RootElement.GetProperty("Classifier");
+
+        Assert.Matches("^[0-9a-f]{40}$", classifier.GetProperty("Revision").GetString());
+        Assert.All(classifier.GetProperty("Files").EnumerateArray(), file =>
+        {
+            Assert.Matches("^[0-9a-f]{64}$", file.GetProperty("Sha256").GetString());
+            Assert.True(file.GetProperty("Bytes").GetInt64() > 0);
+        });
     }
 
     [Fact]

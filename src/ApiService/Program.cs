@@ -24,6 +24,7 @@ builder.Services.AddDataToolsClient(http => http.AddServiceToken(Roles.ToolsCall
 builder.Services.AddMemory();
 builder.Services.AddAuditLog();
 builder.Services.AddContentSafety();
+builder.Services.AddHostedService<GuardWarmUp>();
 
 // Cosmos DB holds the conversation memory, the run checkpoints and the daily token counts. Locally the emulator; in
 // Azure, Entra ID.

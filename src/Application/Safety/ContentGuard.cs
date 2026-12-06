@@ -23,6 +23,14 @@ public sealed record GuardVerdict(bool IsBlocked, string? Category = null)
 
     /// <summary>The guard couldn't decide, so the text is treated as blocked. See decision 22.</summary>
     public static GuardVerdict Unavailable { get; } = new(true, "unavailable");
+
+    /// <summary>Blocked for the reason that the target's check looks for: injection, instructions or harm.</summary>
+    public static GuardVerdict BlockedFor(GuardTarget target) => new(true, target switch
+    {
+        GuardTarget.UserInput => "injection",
+        GuardTarget.RetrievedText => "instructions",
+        _ => "harm",
+    });
 }
 
 /// <summary>Checks text for attacks and harm: Azure AI Content Safety, a local guard model, or nothing.</summary>

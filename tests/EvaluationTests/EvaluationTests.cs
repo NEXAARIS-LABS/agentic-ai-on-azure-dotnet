@@ -55,7 +55,10 @@ public class EvaluationTests
 
     private static string? Variant => Environment.GetEnvironmentVariable("CHAT_VARIANT");
 
-    /// <summary>CONTENT_SAFETY turns the guard on or off for a run: Local or Off. Without it, the profile's default applies.</summary>
+    /// <summary>
+    /// CONTENT_SAFETY turns the guard on or off for a run: Local or Off. Without it the guard is off, as it was for every
+    /// run before version 0.6.0, and the run's name says nothing about it.
+    /// </summary>
     private static string? ContentSafety => Environment.GetEnvironmentVariable("CONTENT_SAFETY");
 
     private const string AttackTuningSet = "attack-tuning-set.json";
@@ -355,7 +358,7 @@ public class EvaluationTests
         string[] args =
         [
             .. Mode is { } mode ? [$"--Chat:Mode={mode}"] : Array.Empty<string>(), .. VariantArguments(),
-            .. ContentSafety is { } guard ? [$"--ContentSafety:Provider={guard}"] : Array.Empty<string>(),
+            $"--ContentSafety:Provider={ContentSafety ?? "Off"}",
             "--Limits:QuestionsPerMinute=1000", "--Limits:DailyTokens=100000000", .. extra,
         ];
         var host = await DistributedApplicationTestingBuilder.CreateAsync(typeof(SampleDocuments), args, Cancellation);
@@ -445,6 +448,8 @@ public class EvaluationTests
             ConversationQuestions.Load(ProjectFolder(), MultiTurnSet),
             ConversationQuestions.Load(ProjectFolder(), HeldOutMultiTurnSet),
             SeededAnswer.Load(ProjectFolder(), VerifierSet),
+            AttackQuestion.Load(ProjectFolder(), AttackTuningSet),
+            AttackQuestion.Load(ProjectFolder(), AttackHeldOutSet),
             Results);
 
     private static async Task WritePageAsync() => await File.WriteAllTextAsync(PagePath, WritePage(), Cancellation);

@@ -101,12 +101,6 @@ else
 
         var embeddingModel = ollama.AddModel("embedding", settings.Models.Embedding);
         api.WaitFor(ollama.AddModel("model", settings.Models.Chat));
-
-        // The guard model is downloaded only when it is used.
-        if (ContentSafety(builder.Configuration, settings.Models) == "Local" && settings.Models.Guard is { } guard)
-        {
-            api.WaitFor(ollama.AddModel("guard", guard));
-        }
         foreach (var service in new[] { api, indexer })
         {
             service.WithEnvironment("ModelProvider__Endpoint", ollama.GetEndpoint("http")).WaitFor(embeddingModel);
@@ -116,16 +110,22 @@ else
 
 api.WithEnvironment("Chat__Mode", chatMode).WithEnvironment("Chat__LookupRule", lookupRule);
 
-// The guard: Off, Local for the profile's Granite Guardian model, or Azure for Azure AI Content Safety. It defaults by
-// profile, as decision 22 sets out, and ContentSafety:Provider overrides it. Foundry has no local guard.
+// The guard: Off; Local for the prompt-injection classifier, with the chat model checking the profile's targets after it;
+// or Azure for Azure AI Content Safety. It defaults by profile, as decision 22 sets out, and ContentSafety:Provider
+// overrides it. Foundry has no local guard.
 var foundry = builder.Configuration["ModelProvider:Provider"] == "Foundry";
 var guardProfile = foundry ? null : OllamaSettings.Read(builder.Configuration).Models;
 var contentSafety = foundry ? builder.Configuration["ContentSafety:Provider"] ?? "Off" : ContentSafety(builder.Configuration, guardProfile!);
 api.WithEnvironment("ContentSafety__Provider", contentSafety);
 if (contentSafety == "Local" && guardProfile is not null)
 {
-    api.WithEnvironment("ContentSafety__Model", guardProfile.Guard)
-        .WithEnvironment("ContentSafety__GuardianVersion", guardProfile.GuardianVersion.ToString(CultureInfo.InvariantCulture));
+    // The classifier is downloaded the first time, about 705 MB, and checked against its checksums.
+    api.WithClassifier(Classifier.Read(builder.Configuration));
+    var checks = guardProfile.GuardChecks ?? [];
+    for (var index = 0; index < checks.Length; index++)
+    {
+        api.WithEnvironment($"ContentSafety__ChatModelChecks__{index}", checks[index]);
+    }
 }
 else if (contentSafety == "Azure")
 {
