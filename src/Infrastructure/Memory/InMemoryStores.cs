@@ -92,6 +92,28 @@ public sealed class InMemoryRunStore : JsonCheckpointStore, IRunStore
     }
 }
 
+/// <summary>The daily token counts in the API's own memory, lost when it stops. For tests.</summary>
+public sealed class InMemoryUsageLedger(TimeProvider time) : IUsageLedger
+{
+    private readonly ConcurrentDictionary<(string User, DateOnly Day), long> _tokens = new();
+
+    public InMemoryUsageLedger()
+        : this(TimeProvider.System)
+    {
+    }
+
+    public Task<long> TokensUsedTodayAsync(string userId, CancellationToken cancellationToken) =>
+        Task.FromResult(_tokens.GetValueOrDefault((userId, Today())));
+
+    public Task AddTokensAsync(string userId, long tokens, CancellationToken cancellationToken)
+    {
+        _tokens.AddOrUpdate((userId, Today()), tokens, (_, used) => used + tokens);
+        return Task.CompletedTask;
+    }
+
+    private DateOnly Today() => DateOnly.FromDateTime(time.GetUtcNow().UtcDateTime);
+}
+
 /// <summary>Run leases in the API's own memory, so they only work within one instance. For tests.</summary>
 public sealed class InMemoryRunLeases(TimeProvider time) : IRunLeases
 {

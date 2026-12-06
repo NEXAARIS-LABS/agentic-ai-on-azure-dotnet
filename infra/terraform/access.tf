@@ -1,7 +1,10 @@
 # Each app signs in as its own managed identity, with only the roles it needs. Data API builder's identity gets no
-# Azure role: infra/sql/managed-identity-user.sql makes it a database user that can only read the views.
+# Azure role: infra/sql/managed-identity-user.sql makes it a database user that can only read the views. In stage 6 the
+# web, API and MCP identities also replace the local client secrets: each gets a federated credential on its Entra app
+# registration, and the services call each other with the app roles of decision 21. Key Vault and Content Safety
+# grant their roles in their modules.
 resource "azurerm_user_assigned_identity" "app" {
-  for_each = toset(["api", "indexer", "dab"])
+  for_each = toset(["web", "api", "mcp", "dab", "indexer"])
 
   name                = "${module.naming.managed_identity}-${each.key}"
   resource_group_name = azurerm_resource_group.main.name

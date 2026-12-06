@@ -1,6 +1,8 @@
 using System.Collections.Concurrent;
 using System.Diagnostics;
+using System.Net.Http.Headers;
 using AgenticAi.AppHost;
+using AgenticAi.Identity;
 using Aspire.Hosting;
 using Aspire.Hosting.ApplicationModel;
 using Aspire.Hosting.Dotnet;
@@ -19,15 +21,18 @@ namespace AgenticAi.DataTests;
 public sealed class DataChain : ICollectionFixture<DataApp>;
 
 /// <inheritdoc cref="DataChain" />
-public sealed class DataApp : IAsyncLifetime
+public class DataApp : IAsyncLifetime
 {
     private static readonly HashSet<string> DataResources = ["sql", "business", "migrator", "dab", "mcp"];
 
     private DistributedApplication? _app;
 
-    public string? SkipReason { get; private set; }
+    public string? SkipReason { get; protected set; }
 
-    public async ValueTask InitializeAsync()
+    /// <summary>Arguments for the AppHost, as on its command line.</summary>
+    protected virtual string[] Arguments => [];
+
+    public virtual async ValueTask InitializeAsync()
     {
         if (Environment.GetEnvironmentVariable("CI") is null && !await IsDockerAvailableAsync())
         {
@@ -36,7 +41,7 @@ public sealed class DataApp : IAsyncLifetime
         }
 
         using var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(6));
-        var builder = await DistributedApplicationTestingBuilder.CreateAsync(typeof(SampleDocuments), timeout.Token);
+        var builder = await DistributedApplicationTestingBuilder.CreateAsync(typeof(SampleDocuments), Arguments, timeout.Token);
         foreach (var resource in builder.Resources.Where(IsRestOfApp).ToList())
         {
             builder.Resources.Remove(resource);
@@ -69,6 +74,8 @@ public sealed class DataApp : IAsyncLifetime
         {
             await _app.DisposeAsync();
         }
+
+        GC.SuppressFinalize(this);
     }
 
     public DistributedApplication App
@@ -82,21 +89,35 @@ public sealed class DataApp : IAsyncLifetime
 
     public Uri DataApiBuilder => App.GetEndpoint("dab", "http");
 
-    public async Task<McpClient> ConnectAsync(CancellationToken cancellationToken) =>
-        await McpClient.CreateAsync(
-            new HttpClientTransport(new HttpClientTransportOptions
-            {
-                Endpoint = new Uri(App.GetEndpoint("mcp", "http"), "/mcp"),
-                TransportMode = HttpTransportMode.StreamableHttp,
-            }),
+    /// <summary>Connects as the API does, with a token signed with the key the AppHost generated for this run.</summary>
+    public virtual async Task<McpClient> ConnectAsync(CancellationToken cancellationToken)
+    {
+        var key = await Parameter("development-signing-key").GetValueAsync(cancellationToken);
+        return await ConnectAsync(DevelopmentTokens.ForService(key!, "mcp", "api", Roles.ToolsCall, TimeProvider.System), cancellationToken);
+    }
+
+    /// <summary>Connects to the MCP server with the given token.</summary>
+    public async Task<McpClient> ConnectAsync(string token, CancellationToken cancellationToken)
+    {
+        var http = new HttpClient();
+        http.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);
+        return await McpClient.CreateAsync(
+            new HttpClientTransport(
+                new HttpClientTransportOptions
+                {
+                    Endpoint = new Uri(App.GetEndpoint("mcp", "http"), "/mcp"),
+                    TransportMode = HttpTransportMode.StreamableHttp,
+                },
+                http,
+                ownsHttpClient: true),
             cancellationToken: cancellationToken);
+    }
 
     /// <summary>Signs in as the login that Data API builder uses.</summary>
     public async Task<SqlConnection> OpenAsReaderAsync(CancellationToken cancellationToken)
     {
         var admin = await App.GetConnectionStringAsync("business", cancellationToken);
-        var password = App.Services.GetRequiredService<DistributedApplicationModel>().Resources
-            .OfType<ParameterResource>().Single(resource => resource.Name == "reader-password");
+        var password = Parameter("reader-password");
         var reader = new SqlConnectionStringBuilder(admin)
         {
             UserID = "data_api_reader",
@@ -106,6 +127,10 @@ public sealed class DataApp : IAsyncLifetime
         await connection.OpenAsync(cancellationToken);
         return connection;
     }
+
+    private ParameterResource Parameter(string name) =>
+        App.Services.GetRequiredService<DistributedApplicationModel>().Resources
+            .OfType<ParameterResource>().Single(resource => resource.Name == name);
 
     // Parameters stay, and so does the resource that builds the projects before they start, which Aspire adds itself.
     private static bool IsRestOfApp(IResource resource) =>

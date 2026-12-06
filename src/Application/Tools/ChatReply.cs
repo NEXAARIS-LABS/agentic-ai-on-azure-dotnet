@@ -11,11 +11,17 @@ public sealed class ChatReply
     private readonly List<Citation> _sources = [];
     private readonly ConcurrentQueue<ReplyPart> _pending = new();
     private bool _isDataAvailable;
+    private long _tokensUsed;
 
-    internal ChatReply(bool isDataAvailable)
+    /// <param name="isDataPermitted">False if the user's role allows document search only.</param>
+    internal ChatReply(bool isDataAvailable, bool isDataPermitted = true)
     {
-        _isDataAvailable = isDataAvailable;
-        if (!isDataAvailable)
+        _isDataAvailable = isDataAvailable && isDataPermitted;
+        if (!isDataPermitted)
+        {
+            _pending.Enqueue(new NoticePart(NoticePart.DataNotPermitted));
+        }
+        else if (!isDataAvailable)
         {
             _pending.Enqueue(new NoticePart(NoticePart.DataUnavailable));
         }
@@ -24,7 +30,7 @@ public sealed class ChatReply
     /// <summary>The tool calls, the answer and any notices, in the order they happen.</summary>
     public IAsyncEnumerable<ReplyPart> Parts { get; internal set; } = AsyncEnumerable.Empty<ReplyPart>();
 
-    /// <summary>False if the data tools couldn't be reached, or one of them failed.</summary>
+    /// <summary>False if the data tools couldn't be reached, one of them failed, or the user may not use them.</summary>
     public bool IsDataAvailable
     {
         get
@@ -35,6 +41,12 @@ public sealed class ChatReply
             }
         }
     }
+
+    /// <summary>
+    /// The tokens the model used for this reply so far, for the daily budget. A resumed run counts only what it used
+    /// after resuming. The quote check isn't counted.
+    /// </summary>
+    public long TokensUsed => Interlocked.Read(ref _tokensUsed);
 
     public IReadOnlyList<Citation> Sources
     {
@@ -76,6 +88,8 @@ public sealed class ChatReply
     }
 
     internal void Record(ToolCall call) => _pending.Enqueue(new ToolPart(call));
+
+    internal void AddTokens(long tokens) => Interlocked.Add(ref _tokensUsed, tokens);
 
     internal void Add(ReplyPart part) => _pending.Enqueue(part);
 

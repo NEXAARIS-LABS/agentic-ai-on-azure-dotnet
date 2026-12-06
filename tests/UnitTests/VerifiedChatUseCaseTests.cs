@@ -94,7 +94,7 @@ public class VerifiedChatUseCaseTests
             Options.Create(new AgentOptions()), NullLogger<VerifiedChatUseCase>.Instance);
         Assert.True(Conversation.TryCreate([new(Speaker.User, "How long does a refund take?")], out var conversation, out _));
 
-        var reply = await verified.ReplyAsync(conversation, Cancellation);
+        var reply = await verified.ReplyAsync(TestUsers.DocumentsAndData, conversation, Cancellation);
         return (reply, await reply.Parts.ToListAsync(Cancellation));
     }
 

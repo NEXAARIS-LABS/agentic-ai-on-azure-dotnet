@@ -14,13 +14,15 @@ public class DependencyRuleTests
         { "Domain", "" },
         { "Application", "Domain" },
         { "Infrastructure", "Application Domain" },
-        { "ApiService", "Infrastructure Application Domain ServiceDefaults" },
+        { "ApiService", "Infrastructure Application Domain ServiceDefaults Identity" },
         { "Indexer", "Infrastructure Application Domain ServiceDefaults" },
-        { "McpServer", "Infrastructure Application Domain ServiceDefaults" },
+        { "McpServer", "Infrastructure Application Domain ServiceDefaults Identity" },
         // The migrator only runs SQL scripts, so it needs none of the layers.
         { "DatabaseMigrator", "ServiceDefaults" },
-        { "Web", "ServiceDefaults" },
+        { "Web", "ServiceDefaults Identity" },
         { "ServiceDefaults", "" },
+        // Sign-in and tokens are a concern of the hosts, like the service defaults, so no layer uses it.
+        { "Identity", "" },
     };
 
     [Theory]

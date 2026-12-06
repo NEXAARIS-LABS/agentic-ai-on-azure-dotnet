@@ -75,12 +75,28 @@ public class CosmosMemoryTests(CosmosApp cosmos)
     [Theory]
     [InlineData("conversations", "/sessionId", 86_400)]
     [InlineData("checkpoints", "/runId", 3_600)]
+    [InlineData("usage", "/userId", 172_800)]
     public async Task Creates_each_container_with_its_partition_key_and_time_to_live(string name, string partitionKey, int timeToLive)
     {
         var container = await cosmos.Client.GetContainer("agents", name).ReadContainerAsync(cancellationToken: Cancellation);
 
         Assert.Equal(partitionKey, container.Resource.PartitionKeyPath);
         Assert.Equal(timeToLive, container.Resource.DefaultTimeToLive);
+    }
+
+    [Fact]
+    public async Task Adds_up_each_users_tokens_for_the_day_including_replies_that_end_at_once()
+    {
+        var ledger = new CosmosUsageLedger(cosmos.Client, Options(), TimeProvider.System);
+        var user = NewId();
+        var other = NewId();
+
+        await Task.WhenAll(Enumerable.Range(1, 5).Select(_ => ledger.AddTokensAsync(user, 100, Cancellation)));
+        await ledger.AddTokensAsync(other, 7, Cancellation);
+
+        Assert.Equal(500, await ledger.TokensUsedTodayAsync(user, Cancellation));
+        Assert.Equal(7, await ledger.TokensUsedTodayAsync(other, Cancellation));
+        Assert.Equal(0, await ledger.TokensUsedTodayAsync(NewId(), Cancellation));
     }
 
     [Fact]
@@ -183,15 +199,15 @@ public class CosmosMemoryTests(CosmosApp cosmos)
         var second = CreateChat(model, store, new CountingSearch());
         Assert.True(Conversation.TryCreate([new(Speaker.User, "How many tickets does Anna Cole have?")], out var conversation, out _));
 
-        var reply = await first.ReplyAsync("user-1", NewId(), conversation, Cancellation);
+        var reply = await first.ReplyAsync(TestUsers.DocumentsAndData, NewId(), conversation, Cancellation);
         var reading = reply.Parts.ToListAsync(Cancellation).AsTask();
         while (!model.RequestsFor("data").Any())
         {
             await Task.Delay(50, Cancellation);
         }
 
-        Assert.Equal(ResumeStatus.Running, (await second.ResumeAsync(reply.RunId!, "user-1", Cancellation)).Status);
-        Assert.Equal(ResumeStatus.NotFound, (await second.ResumeAsync(reply.RunId!, "user-2", Cancellation)).Status);
+        Assert.Equal(ResumeStatus.Running, (await second.ResumeAsync(reply.RunId!, TestUsers.DocumentsAndData, Cancellation)).Status);
+        Assert.Equal(ResumeStatus.NotFound, (await second.ResumeAsync(reply.RunId!, TestUsers.Other, Cancellation)).Status);
 
         release.SetResult();
         await reading;
@@ -246,11 +262,11 @@ public class CosmosMemoryTests(CosmosApp cosmos)
         var chat = CreateChat(model, store, search);
         Assert.True(Conversation.TryCreate([new(Speaker.User, "How many tickets does Anna Cole have?")], out var conversation, out _));
 
-        var first = await chat.ReplyAsync("user-1", NewId(), conversation, stop.Token);
+        var first = await chat.ReplyAsync(TestUsers.DocumentsAndData, NewId(), conversation, stop.Token);
         await Assert.ThrowsAnyAsync<OperationCanceledException>(async () => await first.Parts.ToListAsync(stop.Token));
         Assert.NotEmpty(await store.RetrieveIndexAsync(first.RunId!));
 
-        var resumed = (await chat.ResumeAsync(first.RunId!, "user-1", Cancellation)).Reply!;
+        var resumed = (await chat.ResumeAsync(first.RunId!, TestUsers.DocumentsAndData, Cancellation)).Reply!;
         var parts = await resumed.Parts.ToListAsync(Cancellation);
 
         Assert.True(resumed.IsComplete);

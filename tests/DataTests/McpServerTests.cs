@@ -2,8 +2,12 @@ extern alias McpServerApp;
 
 using System.Collections.Concurrent;
 using System.Diagnostics;
+using System.Net;
+using System.Net.Http.Headers;
+using System.Net.Http.Json;
 using System.Text.Json;
 using AgenticAi.Application.BusinessData;
+using AgenticAi.Identity;
 using AgenticAi.Infrastructure.Prompts;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
@@ -94,6 +98,50 @@ public class McpServerTests(McpServerFactory factory) : IClassFixture<McpServerF
         Assert.Contains("The data is unavailable.", error.Message, StringComparison.Ordinal);
     }
 
+    [Theory]
+    [InlineData(null)]
+    [InlineData("other-audience")]
+    [InlineData("other-key")]
+    public async Task Refuses_a_request_without_a_valid_token_and_points_to_its_metadata(string? token)
+    {
+        using var client = factory.CreateClient();
+        client.DefaultRequestHeaders.Authorization = token switch
+        {
+            null => null,
+            "other-audience" => Bearer(DevelopmentTokens.ForService(McpServerFactory.SigningKey, "api", "api", Roles.ToolsCall, TimeProvider.System)),
+            _ => Bearer(DevelopmentTokens.ForService("another-signing-key", "mcp", "api", Roles.ToolsCall, TimeProvider.System)),
+        };
+
+        using var response = await client.PostAsJsonAsync("/mcp", Initialize, Cancellation);
+
+        Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+        var challenge = Assert.Single(response.Headers.WwwAuthenticate);
+        Assert.Contains("resource_metadata=", challenge.Parameter, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData(Roles.DataRead)]
+    [InlineData(Roles.DocumentsAndData)]
+    public async Task Refuses_a_caller_without_the_tools_role(string role)
+    {
+        using var client = factory.CreateClient();
+        client.DefaultRequestHeaders.Authorization = Bearer(DevelopmentTokens.ForService(McpServerFactory.SigningKey, "mcp", "caller", role, TimeProvider.System));
+
+        using var response = await client.PostAsJsonAsync("/mcp", Initialize, Cancellation);
+
+        Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
+    }
+
+    private static readonly object Initialize = new
+    {
+        jsonrpc = "2.0",
+        id = 1,
+        method = "initialize",
+        @params = new { protocolVersion = "2025-06-18", capabilities = new { }, clientInfo = new { name = "tests", version = "1" } },
+    };
+
+    private static AuthenticationHeaderValue Bearer(string token) => new("Bearer", token);
+
     [Fact]
     public async Task Keeps_the_arguments_and_the_rows_out_of_the_traces()
     {
@@ -133,10 +181,13 @@ public class McpServerTests(McpServerFactory factory) : IClassFixture<McpServerF
 }
 
 /// <summary>
-/// Runs the MCP server in memory. Without an address for Data API builder, the data is one fake order.
+/// Runs the MCP server in memory with the development sign-in, and connects as the API does, with a token for the
+/// MCP server that has the Tools.Call role. Without an address for Data API builder, the data is one fake order.
 /// </summary>
 public sealed class McpServerFactory : WebApplicationFactory<McpServerApp::Program>
 {
+    public const string SigningKey = "mcp-tests-signing-key";
+
     public Uri? DataApiBuilder { get; init; }
 
     public async Task<McpClient> ConnectAsync(CancellationToken cancellationToken) =>
@@ -151,8 +202,19 @@ public sealed class McpServerFactory : WebApplicationFactory<McpServerApp::Progr
                 ownsHttpClient: true),
             cancellationToken: cancellationToken);
 
+    protected override void ConfigureClient(HttpClient client)
+    {
+        base.ConfigureClient(client);
+        client.DefaultRequestHeaders.Authorization =
+            new AuthenticationHeaderValue("Bearer", DevelopmentTokens.ForService(SigningKey, "mcp", "api", Roles.ToolsCall, TimeProvider.System));
+    }
+
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
+        builder.UseEnvironment("Development")
+            .UseSetting("Auth:Mode", "Development")
+            .UseSetting("Auth:SigningKey", SigningKey)
+            .UseSetting("Auth:ClientId", "mcp");
         if (DataApiBuilder is null)
         {
             builder.ConfigureTestServices(services => services.AddSingleton<IBusinessData>(new FakeBusinessData()));

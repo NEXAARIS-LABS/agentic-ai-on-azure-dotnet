@@ -31,7 +31,9 @@ public sealed class ChatUseCase(
     IDataTools dataTools,
     IOptions<ModelOptions> options,
     IOptions<ChatModeOptions>? variants = null,
-    ILogger<ChatUseCase>? logger = null)
+    ILogger<ChatUseCase>? logger = null,
+    IAuditLog? audit = null,
+    TimeProvider? time = null)
 {
     /// <summary>The start of the sentence that prompts/chat.md asks for when the tools have no answer.</summary>
     internal const string Refusal = "This was not found in the documents or the data";
@@ -53,24 +55,28 @@ public sealed class ChatUseCase(
         Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
     };
 
-    /// <summary>Gets the tools, then streams the reply: the tool calls as they happen, and the answer.</summary>
-    public async Task<ChatReply> ReplyAsync(Conversation conversation, CancellationToken cancellationToken = default)
+    /// <summary>
+    /// Gets the tools the user may use, then streams the reply: the tool calls as they happen, and the answer. A user who
+    /// may not use the data tools is never offered them, and the MCP server isn't contacted.
+    /// </summary>
+    public async Task<ChatReply> ReplyAsync(ChatUser user, Conversation conversation, CancellationToken cancellationToken = default)
     {
-        var data = await dataTools.GetToolsAsync(cancellationToken);
-        var reply = new ChatReply(isDataAvailable: data is not null);
+        var data = user.MayUseData ? await dataTools.GetToolsAsync(cancellationToken) : null;
+        var reply = new ChatReply(isDataAvailable: data is not null, isDataPermitted: user.MayUseData);
+        var context = new ToolContext(user, audit ?? NoAuditLog.Instance, time ?? TimeProvider.System);
         var variant = variants?.Value ?? new ChatModeOptions();
         var prompt = prompts.Render(
             variant.LookupRule ? PromptDefinition.ChatWithLookupRule : PromptDefinition.Chat, new Dictionary<string, string>());
         AITool[] tools =
         [
-            DocumentSearchTool.Create(toolDescriptions, search, options.Value, reply),
-            .. (data ?? []).Select(tool => new RecordedTool(tool, reply)),
+            DocumentSearchTool.Create(toolDescriptions, search, options.Value, reply, context),
+            .. (data ?? []).Select(tool => new RecordedTool(tool, reply, context)),
         ];
 
         var messages = CreateMessages(prompt, conversation);
 
         // Counted like the agents' calls, so that the two paths can be compared. The quote check isn't counted on either.
-        var usage = new RunUsage([]);
+        var usage = new RunUsage([], reply);
         var invoker = new FunctionInvokingChatClient(new UsageMeterChatClient(client, Agent, usage))
         {
             MaximumIterationsPerRequest = options.Value.MaxToolRounds,

@@ -8,8 +8,10 @@
   </ItemGroup>
 
   <ItemGroup>
-    <!-- The fake model of the unit tests, for the run that resumes from a Cosmos DB checkpoint. -->
+    <!-- The fake model and users of the unit tests, for the runs against Cosmos DB. -->
     <Compile Include="../UnitTests/AgentModel.cs" Link="AgentModel.cs" />
+    <Compile Include="../UnitTests/TestUsers.cs" Link="TestUsers.cs" />
+    <Compile Include="../IntegrationTests/EntraSettings.cs" Link="EntraSettings.cs" />
   </ItemGroup>
 
   <ItemGroup>

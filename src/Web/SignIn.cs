@@ -1,0 +1,129 @@
+using System.Security.Claims;
+using AgenticAi.Identity;
+using Microsoft.AspNetCore.Authentication;
+using Microsoft.AspNetCore.Authentication.Cookies;
+using Microsoft.AspNetCore.Authentication.OpenIdConnect;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.Identity.Web;
+
+namespace AgenticAi.Web;
+
+/// <summary>
+/// Signs people in: with the two labelled development users by default, or with Entra ID. Either way the page then
+/// calls the API with a token for the signed-in user. See decision 21.
+/// </summary>
+internal static class SignIn
+{
+    public const string SignInPath = "/account/sign-in";
+
+    public static AuthOptions AddSignIn(this WebApplicationBuilder builder)
+    {
+        var auth = AuthSettings.Read(builder);
+        if (auth.Mode is AuthMode.Development)
+        {
+            builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationScheme)
+                .AddCookie(cookie =>
+                {
+                    cookie.LoginPath = SignInPath;
+                    cookie.Cookie.Name = "agenticai-development";
+                    cookie.ExpireTimeSpan = TimeSpan.FromHours(8);
+                });
+            builder.Services.AddSingleton<IApiTokens, DevelopmentApiTokens>();
+        }
+        else
+        {
+            builder.Services.AddAuthentication(OpenIdConnectDefaults.AuthenticationScheme)
+                .AddMicrosoftIdentityWebApp(options =>
+                {
+                    options.Instance = auth.Instance;
+                    options.TenantId = auth.TenantId;
+                    options.ClientId = auth.ClientId;
+                    options.ClientSecret = auth.ClientSecret;
+                    options.CallbackPath = "/signin-oidc";
+                    options.SignedOutCallbackPath = "/signout-callback-oidc";
+                })
+                .EnableTokenAcquisitionToCallDownstreamApi([ApiScope(auth)])
+                .AddInMemoryTokenCaches();
+            builder.Services.AddScoped<IApiTokens, EntraApiTokens>();
+        }
+
+        builder.Services.AddCascadingAuthenticationState();
+        builder.Services.AddAuthorizationBuilder().SetFallbackPolicy(
+            new Microsoft.AspNetCore.Authorization.AuthorizationPolicyBuilder().RequireAuthenticatedUser().Build());
+        return auth;
+    }
+
+    /// <summary>The delegated scope for the API, which only the API's app registration defines.</summary>
+    public static string ApiScope(AuthOptions auth) => $"api://{auth.DownstreamClientId}/{Roles.ChatScope}";
+
+    public static void MapSignIn(this WebApplication app, AuthOptions auth)
+    {
+        var account = app.MapGroup("/account").AllowAnonymous();
+        if (auth.Mode is AuthMode.Development)
+        {
+            account.MapPost("/development-sign-in", async ([FromForm] string user, HttpContext context) =>
+            {
+                var chosen = DevelopmentUser.All.SingleOrDefault(candidate => candidate.Id == user);
+                if (chosen is null)
+                {
+                    return Results.BadRequest();
+                }
+
+                var identity = new ClaimsIdentity(
+                    [
+                        new Claim(Roles.ObjectIdClaim, chosen.Id),
+                        new Claim(Roles.NameClaim, chosen.Name),
+                        new Claim(Roles.RoleClaim, chosen.Role),
+                    ],
+                    CookieAuthenticationDefaults.AuthenticationScheme,
+                    Roles.NameClaim,
+                    Roles.RoleClaim);
+                await context.SignInAsync(new ClaimsPrincipal(identity));
+                return Results.LocalRedirect("/");
+            });
+        }
+        else
+        {
+            account.MapGet("/entra-sign-in", () => Results.Challenge(
+                new AuthenticationProperties { RedirectUri = "/" }, [OpenIdConnectDefaults.AuthenticationScheme]));
+        }
+
+        account.MapPost("/sign-out", async (HttpContext context) =>
+        {
+            await context.SignOutAsync(CookieAuthenticationDefaults.AuthenticationScheme);
+            if (auth.Mode is AuthMode.Entra)
+            {
+                await context.SignOutAsync(OpenIdConnectDefaults.AuthenticationScheme, new AuthenticationProperties { RedirectUri = "/" });
+                return Results.Empty;
+            }
+
+            return Results.LocalRedirect(SignInPath);
+        });
+    }
+}
+
+/// <summary>Gets a token for the API on behalf of the signed-in user.</summary>
+internal interface IApiTokens
+{
+    Task<string> GetAsync(ClaimsPrincipal user, CancellationToken cancellationToken);
+}
+
+/// <summary>Signs a development token for the chosen development user, with the generated key.</summary>
+internal sealed class DevelopmentApiTokens(Microsoft.Extensions.Options.IOptions<AuthOptions> options, TimeProvider time) : IApiTokens
+{
+    public Task<string> GetAsync(ClaimsPrincipal user, CancellationToken cancellationToken)
+    {
+        var id = user.FindFirst(Roles.ObjectIdClaim)?.Value;
+        var chosen = DevelopmentUser.All.SingleOrDefault(candidate => candidate.Id == id)
+            ?? throw new InvalidOperationException("Sign in again: the development user wasn't recognised.");
+        var settings = options.Value;
+        return Task.FromResult(DevelopmentTokens.ForUser(settings.SigningKey!, settings.DownstreamClientId!, chosen, time));
+    }
+}
+
+/// <summary>Gets a token from Entra ID for the API's scope, from the signed-in user's token cache.</summary>
+internal sealed class EntraApiTokens(ITokenAcquisition tokens, Microsoft.Extensions.Options.IOptions<AuthOptions> options) : IApiTokens
+{
+    public Task<string> GetAsync(ClaimsPrincipal user, CancellationToken cancellationToken) =>
+        tokens.GetAccessTokenForUserAsync([SignIn.ApiScope(options.Value)], user: user);
+}

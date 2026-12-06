@@ -1,0 +1,95 @@
+{
+  "tag": "agentic-ai-on-azure-dotnet",
+  "namePrefix": "agenticai-",
+  "secretDays": 30,
+  "apps": [
+    {
+      "key": "api",
+      "displayName": "agenticai-api",
+      "description": "The chat API. Holds the two chat roles and the scope the web app asks for.",
+      "identifierUri": true,
+      "secret": true,
+      "scopes": [
+        {
+          "value": "access_as_user",
+          "adminConsentDisplayName": "Use the chat as the signed-in user",
+          "adminConsentDescription": "Lets the web app call the chat API for the signed-in user, with the tools their role allows.",
+          "userConsentDisplayName": "Use the chat as you",
+          "userConsentDescription": "Lets the web app call the chat API for you, with the tools your role allows."
+        }
+      ],
+      "roles": [
+        {
+          "value": "Chat.DocumentsAndData",
+          "displayName": "Chat with documents and data",
+          "description": "Can ask about the documents and the business data.",
+          "allowedMemberTypes": [ "User", "Application" ]
+        },
+        {
+          "value": "Chat.DocumentsOnly",
+          "displayName": "Chat with documents only",
+          "description": "Can ask about the documents. The data tools are never offered.",
+          "allowedMemberTypes": [ "User", "Application" ]
+        }
+      ]
+    },
+    {
+      "key": "mcp",
+      "displayName": "agenticai-mcp",
+      "description": "The MCP server with the data tools. Only the API may call it.",
+      "identifierUri": true,
+      "secret": true,
+      "roles": [
+        {
+          "value": "Tools.Call",
+          "displayName": "Call the data tools",
+          "description": "Can call the MCP server's tools. Only the API holds it.",
+          "allowedMemberTypes": [ "Application" ]
+        }
+      ]
+    },
+    {
+      "key": "dab",
+      "displayName": "agenticai-dab",
+      "description": "Data API builder. Only the MCP server may call it.",
+      "identifierUri": true,
+      "secret": false,
+      "roles": [
+        {
+          "value": "Data.Read",
+          "displayName": "Read the business views",
+          "description": "Can read the four views through Data API builder. Only the MCP server holds it.",
+          "allowedMemberTypes": [ "Application" ]
+        }
+      ]
+    },
+    {
+      "key": "web",
+      "displayName": "agenticai-web",
+      "description": "The web app, which signs people in and calls the API for them.",
+      "secret": true,
+      "redirectUris": [ "https://localhost:5301/signin-oidc" ],
+      "logoutUrl": "https://localhost:5301/signout-callback-oidc",
+      "delegated": [ { "app": "api", "scope": "access_as_user" } ]
+    },
+    {
+      "key": "test-documents-and-data",
+      "displayName": "agenticai-test-documents-and-data",
+      "description": "A test client with the documents and data role, for the real-token tests.",
+      "secret": true
+    },
+    {
+      "key": "test-documents-only",
+      "displayName": "agenticai-test-documents-only",
+      "description": "A test client with the documents-only role, for the real-token tests.",
+      "secret": true
+    }
+  ],
+  "assignments": [
+    { "principal": "api", "resource": "mcp", "role": "Tools.Call" },
+    { "principal": "mcp", "resource": "dab", "role": "Data.Read" },
+    { "principal": "test-documents-and-data", "resource": "api", "role": "Chat.DocumentsAndData" },
+    { "principal": "test-documents-only", "resource": "api", "role": "Chat.DocumentsOnly" },
+    { "principal": "signed-in-user", "resource": "api", "role": "Chat.DocumentsAndData" }
+  ]
+}

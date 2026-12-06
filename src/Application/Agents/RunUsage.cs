@@ -8,10 +8,13 @@ internal sealed class RunUsage
 {
     private readonly Lock _lock = new();
     private readonly Dictionary<string, AgentUsage> _usage = [];
+    private readonly ChatReply? _reply;
 
     /// <param name="earlier">What the run used before it was resumed.</param>
-    public RunUsage(IEnumerable<AgentUsage> earlier)
+    /// <param name="reply">The reply whose tokens these are. Only calls made from now on are added to it, so that the daily budget doesn't count them twice.</param>
+    public RunUsage(IEnumerable<AgentUsage> earlier, ChatReply? reply = null)
     {
+        _reply = reply;
         foreach (var usage in earlier)
         {
             _usage[usage.Agent] = usage;
@@ -48,6 +51,7 @@ internal sealed class RunUsage
 
     public void Add(string agent, UsageDetails? details)
     {
+        _reply?.AddTokens((details?.InputTokenCount ?? 0) + (details?.OutputTokenCount ?? 0));
         lock (_lock)
         {
             var usage = _usage.GetValueOrDefault(agent) ?? new AgentUsage(agent, 0, 0, 0);

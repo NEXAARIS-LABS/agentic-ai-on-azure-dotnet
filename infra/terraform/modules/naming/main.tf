@@ -78,3 +78,13 @@ output "storage_account" {
     error_message = "The storage account name must be 3 to 24 lower-case letters and digits. Use a shorter workload name."
   }
 }
+
+output "key_vault" {
+  description = "Key Vault name: 24 characters at most, so no hyphens."
+  value       = "kv${var.workload}${var.environment}${local.unique}"
+}
+
+output "content_safety" {
+  description = "Azure AI Content Safety account name, also its subdomain."
+  value       = "cs-${local.suffix}-${local.unique}"
+}

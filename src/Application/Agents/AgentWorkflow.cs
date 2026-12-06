@@ -107,7 +107,7 @@ internal static partial class AgentWorkflow
 
             if (step.Specialist is Specialist.Data && !state.IsDataAvailable)
             {
-                await EmitAsync(team, context, new StepPart(new(agent, action, "skipped", "data unavailable")));
+                await EmitAsync(team, context, new StepPart(new(agent, action, "skipped", state.IsDataPermitted ? "data unavailable" : "not permitted")));
                 return WithUsage(team, state with { Steps = [.. state.Steps, new(state.Steps.Count, step.Specialist, step.Task, StepOutcome.Skipped, [])] });
             }
 

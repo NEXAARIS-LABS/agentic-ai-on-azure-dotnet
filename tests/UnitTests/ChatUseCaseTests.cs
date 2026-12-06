@@ -191,7 +191,7 @@ public class ChatUseCaseTests
         Assert.True(Conversation.TryCreate(
             [.. history, new(Speaker.User, "How much leave do I get?")], out var conversation, out _));
 
-        var reply = await chat.ReplyAsync(conversation, Cancellation);
+        var reply = await chat.ReplyAsync(TestUsers.DocumentsAndData, conversation, Cancellation);
         return await reply.Parts.ToListAsync(Cancellation);
     }
 

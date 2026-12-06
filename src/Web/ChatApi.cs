@@ -1,6 +1,9 @@
+using System.Net;
+using System.Net.Http.Headers;
 using System.Net.ServerSentEvents;
 using System.Runtime.CompilerServices;
 using System.Text.Json;
+using Microsoft.AspNetCore.Components.Authorization;
 
 namespace AgenticAi.Web;
 
@@ -35,7 +38,8 @@ internal sealed record ChatMessage(
     VerifierVerdict? Verdict,
     IReadOnlyList<AgentUsage> Usage);
 
-internal sealed class ChatApi(HttpClient http)
+/// <summary>Calls the API as the signed-in user, with a token for them on every request.</summary>
+internal sealed class ChatApi(HttpClient http, AuthenticationStateProvider authentication, IApiTokens tokens)
 {
     /// <summary>
     /// Streams the reply as events. "session" comes first, then on the multi-agent path "run" and "step". "tool" and
@@ -54,14 +58,14 @@ internal sealed class ChatApi(HttpClient http)
         for (var attempt = 1; ; attempt++)
         {
             using var request = new HttpRequestMessage(HttpMethod.Post, $"/chat/runs/{Uri.EscapeDataString(runId)}/resume");
-            using var response = await http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cancellationToken);
-            if (response.StatusCode is System.Net.HttpStatusCode.Conflict && attempt < 10)
+            using var response = await SendAsync(request, cancellationToken);
+            if (response.StatusCode is HttpStatusCode.Conflict && attempt < 10)
             {
                 await Task.Delay(TimeSpan.FromSeconds(1), cancellationToken);
                 continue;
             }
 
-            response.EnsureSuccessStatusCode();
+            await EnsureSuccessAsync(response, cancellationToken);
             await using var stream = await response.Content.ReadAsStreamAsync(cancellationToken);
             await foreach (var item in SseParser.Create(stream).EnumerateAsync(cancellationToken))
             {
@@ -77,8 +81,8 @@ internal sealed class ChatApi(HttpClient http)
     {
         using (request)
         {
-            using var response = await http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cancellationToken);
-            response.EnsureSuccessStatusCode();
+            using var response = await SendAsync(request, cancellationToken);
+            await EnsureSuccessAsync(response, cancellationToken);
 
             await using var stream = await response.Content.ReadAsStreamAsync(cancellationToken);
             await foreach (var item in SseParser.Create(stream).EnumerateAsync(cancellationToken))
@@ -86,5 +90,30 @@ internal sealed class ChatApi(HttpClient http)
                 yield return item;
             }
         }
+    }
+
+    private async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+    {
+        var state = await authentication.GetAuthenticationStateAsync();
+        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", await tokens.GetAsync(state.User, cancellationToken));
+        return await http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cancellationToken);
+    }
+
+    // The API explains a limit in the problem's detail, so the page can show it.
+    private static async Task EnsureSuccessAsync(HttpResponseMessage response, CancellationToken cancellationToken)
+    {
+        if (response.IsSuccessStatusCode)
+        {
+            return;
+        }
+
+        string? detail = null;
+        if (response.StatusCode is HttpStatusCode.TooManyRequests && response.Content.Headers.ContentType?.MediaType == "application/problem+json")
+        {
+            using var problem = JsonDocument.Parse(await response.Content.ReadAsStringAsync(cancellationToken));
+            detail = problem.RootElement.TryGetProperty("detail", out var value) ? value.GetString() : null;
+        }
+
+        throw new HttpRequestException(detail ?? $"The API answered {(int)response.StatusCode}.", null, response.StatusCode);
     }
 }

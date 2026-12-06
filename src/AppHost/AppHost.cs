@@ -14,8 +14,11 @@ var indexer = builder.AddDotnetProject("indexer", "../Indexer/Indexer.csproj")
     .WithReference(knowledge).WaitFor(knowledge)
     .WithSampleDocuments(blobs, Path.Combine(builder.AppHostDirectory, "../../samples/documents"));
 
+// The labelled development users by default, or Entra ID with Auth:Mode set to Entra. See decision 21.
+var signIn = SignIn.Read(builder);
+
 // The API doesn't wait for the data tools, so that document questions work even when they are down.
-var dataTools = builder.AddBusinessData();
+var dataTools = builder.AddBusinessData(signIn);
 
 // Conversation memory and the agents' checkpoints.
 var memory = builder.AddMemory();
@@ -27,6 +30,7 @@ var api = builder.AddDotnetProject("api", "../ApiService/ApiService.csproj")
     .WithReference(memory)
     .WaitFor(memory)
     .WaitForCompletion(indexer);
+signIn.Configure(api, "api", "mcp");
 
 // The path, SingleAgent, SingleAgentVerified or MultiAgent, and whether the single agent has the lookup rule. Both default by
 // model profile, as decision 20 sets out. Chat:Mode and Chat:LookupRule override them.
@@ -95,10 +99,18 @@ if (builder.Configuration["Chat:RewriteFollowUps"] is { } rewrite)
     api.WithEnvironment("Chat__RewriteFollowUps", rewrite);
 }
 
-builder.AddDotnetProject("web", "../Web/Web.csproj")
+var web = builder.AddDotnetProject("web", "../Web/Web.csproj")
     .WithExternalHttpEndpoints()
     .WithHttpHealthCheck("/health")
     .WithReference(api)
     .WaitFor(api);
+signIn.Configure(web, "web", "api");
+
+// Entra ID signs in over HTTPS only, at the address the setup script registered. This needs a trusted developer
+// certificate: dotnet dev-certs https --trust.
+if (signIn.IsEntra)
+{
+    web.WithHttpsEndpoint(port: SignIn.EntraWebPort, name: "https");
+}
 
 builder.Build().Run();

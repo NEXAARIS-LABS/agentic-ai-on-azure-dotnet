@@ -126,7 +126,7 @@ public class SingleAgentVariantTests
             Options.Create(options), Options.Create(variants));
         Assert.True(Conversation.TryCreate(messages, out var conversation, out _));
 
-        var reply = await chat.ReplyAsync(conversation, Cancellation);
+        var reply = await chat.ReplyAsync(TestUsers.DocumentsAndData, conversation, Cancellation);
         return await reply.Parts.ToListAsync(Cancellation);
     }
 
