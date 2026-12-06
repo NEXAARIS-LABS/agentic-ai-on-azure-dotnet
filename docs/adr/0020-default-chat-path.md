@@ -35,7 +35,7 @@ On `small`, only two paths were run, each taking over an hour on the processor, 
 | Single agent | 40 | 3 | 18 | 22 | 81 |
 | Single agent with the lookup rule | 40 | 6 | 17 | 22 | 82 |
 
-Before the fix they answered 81 and 85. After it the rule still refuses more of the questions that nothing answers, but on this profile it no longer helps with follow-ups: the same 22 held-out turns, and one seen turn fewer. Neither gave an empty reply. The two runs used different versions of the runner script: the lookup-rule run's adds a start-up watchdog for issue 12, drops the hang-dump options and stops a run by process id, none of which touches the app. Both shared the machine with other work, so their times aren't comparable.
+Before the fix they answered 81 and 85. After it the rule still refuses more of the questions that nothing answers, but on this profile it no longer helps with follow-ups: the same 13 of 23 held-out follow-ups, and 8 of 20 seen follow-ups rather than 10. Neither gave an empty reply. The two runs used different versions of the runner script: the lookup-rule run's adds a start-up watchdog for issue 12, drops the hang-dump options and stops a run by process id, none of which touches the app. Both shared the machine with other work, so their times aren't comparable.
 
 ## Decision
 
@@ -43,7 +43,7 @@ Each profile in the [AppHost settings](../../src/AppHost/appsettings.json) names
 
 | Profile | Default | Why |
 |---|---|---|
-| `small` (the default profile) | `SingleAgent`, with the lookup rule | It answered 82 of 126 correctly rather than 81 after the fix, refusing 6 of the 10 questions that nothing answers rather than 3, though it got one seen follow-up fewer, for about a tenth more tokens. The margin is small. It keeps one default on every profile. The multi-agent path is 3.5 times slower on this profile, and the verifier is not reliable on it. |
+| `small` (the default profile) | `SingleAgent`, with the lookup rule | It answered 82 of 126 correctly rather than 81 after the fix, refusing 6 of the 10 questions that nothing answers rather than 3, though it answered 8 of the 20 seen follow-ups rather than 10, for about a tenth more tokens. The margin is small. It keeps one default on every profile. The multi-agent path is 3.5 times slower on this profile, and the verifier is not reliable on it. |
 | `local-gpu` | `SingleAgent`, with the lookup rule | It ties for the most correct answers and costs the least of the paths that do. See below. |
 | Foundry | `SingleAgent`, with the lookup rule | Not measured. Foundry's models are large, so it follows `local-gpu`. |
 

@@ -109,7 +109,7 @@ internal static class EvaluationReport
 
             These figures come from the runs on `local-gpu` after the empty-reply fix, all seven paths with the same code, unless a bullet says otherwise.
 
-            - **The lookup rule closes the follow-up gap.** The single agent with the rule answered all 36 turns of the held-out multi-turn set and all 32 of the seen set correctly, against 24 and 21 without it, and 34 and 32 from the multi-agent path. It also answered all 53 single-turn questions and refused all 10 that nothing answers, against 51 and 50 single-turn answers without it and from the multi-agent path. On `small`, after the fix, the rule didn't help with follow-ups: both configurations answered 22 held-out turns and 40 single-turn questions, and the rule 17 seen turns rather than 18. It refused 6 of the 10 questions that nothing answers rather than 3, so it answered 82 of 126 rather than 81. Before the fix it answered 85 rather than 81.
+            - **The lookup rule closes the follow-up gap.** The single agent with the rule answered all 36 turns of the held-out multi-turn set and all 32 of the seen set correctly, against 24 and 21 without it, and 34 and 32 from the multi-agent path. It also answered all 53 single-turn questions and refused all 10 that nothing answers, against 51 and 50 single-turn answers without it and from the multi-agent path. On `small`, after the fix, the rule didn't help with follow-ups: both configurations answered 22 held-out turns, 13 of them follow-ups, and 40 single-turn questions, and on the seen set the rule answered 8 of 20 follow-ups rather than 10, and 17 turns in all rather than 18. It refused 6 of the 10 questions that nothing answers rather than 3, so it answered 82 of 126 rather than 81. Before the fix it answered 85 rather than 81.
             - **The rewrite adds nothing.** Alone, it answered 24 held-out turns, the same as the single agent, and 19 seen turns against 21. With the lookup rule, it scored the same as the rule alone, for an extra model call on every follow-up.
             - **The verifier didn't add correct answers.** It caught 19 of 20 seeded errors, but on the real sets, after the single agent with the lookup rule, it found no wrong answers, because there were none, and wrongly flagged 2 correct ones. After the single agent without the rule, it turned invented follow-up answers into refusals rather than right answers, and two right golden answers became wrong: 96 of 126, against 101 without it.
             - **Empty replies are fixed.** Before the fix, the single agent with the lookup rule gave 1 empty reply and the same path with the verifier gave 2, all to questions that should have been refused. After it, no path gave one, on either profile. The fallback fired 2 times in 126 answers for the single agent with the lookup rule, never for the single agent without it, and at most 2 times on any path, as the comparison's last rows show.
@@ -546,12 +546,21 @@ internal static class EvaluationReport
                 text.Append(CultureInfo.InvariantCulture, $" On the held-out multi-turn set, out of {heldOutMultiTurnTotal}: {string.Join(", ", shown.Select(path => $"{path.Label.ToLowerInvariant()} {Correct([heldOutMultiTurn], path.Name)}"))}.");
             }
 
+            // These runs shared the machine with other work, so their times are shown but not compared.
+            var timesComparable = prefix != $"{Fixed} small";
             foreach (var path in shown.Skip(1))
             {
                 double? Ratio(string measure) => Median(Value(tools, path.Name, measure)) / Median(Value(tools, "single-agent", measure));
                 if (Ratio("Model calls per question") is { } calls && Ratio("Tokens per question") is { } tokens && Ratio("Time for the whole answer") is { } time)
                 {
-                    text.Append(CultureInfo.InvariantCulture, $" {path.Label}, against the single agent on the golden set, by median: {calls:0.0} times the model calls, {tokens:0.0} times the tokens and {time:0.0} times the time for the whole answer.");
+                    if (timesComparable)
+                    {
+                        text.Append(CultureInfo.InvariantCulture, $" {path.Label}, against the single agent on the golden set, by median: {calls:0.0} times the model calls, {tokens:0.0} times the tokens and {time:0.0} times the time for the whole answer.");
+                    }
+                    else
+                    {
+                        text.Append(CultureInfo.InvariantCulture, $" {path.Label}, against the single agent on the golden set, by median: {calls:0.0} times the model calls and {tokens:0.0} times the tokens. Their times aren't compared, because both runs shared the machine with other work.");
+                    }
                 }
             }
 
