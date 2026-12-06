@@ -38,6 +38,17 @@ public class ChatModeTests
     }
 
     [Fact]
+    public async Task Passes_the_usage_limits_to_the_api_only_when_set()
+    {
+        var on = await EnvironmentAsync("--Limits:QuestionsPerMinute=1000", "--Limits:DailyTokens=100000000");
+        var off = await EnvironmentAsync();
+
+        Assert.Equal("1000", on["Limits__QuestionsPerMinute"]);
+        Assert.Equal("100000000", on["Limits__DailyTokens"]);
+        Assert.DoesNotContain(off.Keys, key => key.StartsWith("Limits__", StringComparison.Ordinal));
+    }
+
+    [Fact]
     public void A_fresh_clone_uses_the_small_profile()
     {
         using var settings = JsonDocument.Parse(File.ReadAllText(Path.Combine(RepositoryRoot(), "src", "AppHost", "appsettings.json")));

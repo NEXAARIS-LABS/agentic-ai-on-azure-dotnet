@@ -32,6 +32,16 @@ var api = builder.AddDotnetProject("api", "../ApiService/ApiService.csproj")
     .WaitForCompletion(indexer);
 signIn.Configure(api, "api", "mcp");
 
+// Each user's questions a minute and tokens a day. Passed on only when set, as the evaluation does so that a run isn't
+// throttled.
+foreach (var limit in new[] { "QuestionsPerMinute", "DailyTokens" })
+{
+    if (builder.Configuration[$"Limits:{limit}"] is { } value)
+    {
+        api.WithEnvironment($"Limits__{limit}", value);
+    }
+}
+
 // The path, SingleAgent, SingleAgentVerified or MultiAgent, and whether the single agent has the lookup rule. Both default by
 // model profile, as decision 20 sets out. Chat:Mode and Chat:LookupRule override them.
 var chatMode = builder.Configuration["Chat:Mode"];

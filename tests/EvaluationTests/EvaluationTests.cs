@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Globalization;
+using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Net.ServerSentEvents;
 using System.Runtime.CompilerServices;
@@ -8,6 +9,7 @@ using AgenticAi.AppHost;
 using AgenticAi.Application;
 using AgenticAi.Application.Agents;
 using AgenticAi.Application.Prompts;
+using AgenticAi.Identity;
 using AgenticAi.Infrastructure.Models;
 using Aspire.Hosting;
 using Aspire.Hosting.ApplicationModel;
@@ -250,7 +252,12 @@ public class EvaluationTests
 
     private static async Task<RunningApp> StartAsync()
     {
-        string[] args = [.. Mode is { } mode ? [$"--Chat:Mode={mode}"] : Array.Empty<string>(), .. VariantArguments()];
+        // The limits are raised, so that a run of every set is neither throttled nor stopped by the daily budget.
+        string[] args =
+        [
+            .. Mode is { } mode ? [$"--Chat:Mode={mode}"] : Array.Empty<string>(), .. VariantArguments(),
+            "--Limits:QuestionsPerMinute=1000", "--Limits:DailyTokens=100000000",
+        ];
         var host = await DistributedApplicationTestingBuilder.CreateAsync(typeof(SampleDocuments), args, Cancellation);
         var app = await host.BuildAsync(Cancellation);
         await app.StartAsync(Cancellation);
@@ -259,6 +266,12 @@ public class EvaluationTests
         await notifications.WaitForResourceHealthyAsync("mcp", Cancellation);
         var api = app.CreateHttpClient("api");
         api.Timeout = TimeSpan.FromMinutes(10);
+
+        // Asks as the development user with documents and data, with a token signed by the key generated for this run.
+        var signingKey = await app.Services.GetRequiredService<DistributedApplicationModel>().Resources.OfType<ParameterResource>()
+            .Single(resource => resource.Name == "development-signing-key").GetValueAsync(Cancellation);
+        api.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue(
+            "Bearer", DevelopmentTokens.ForUser(signingKey!, "api", DevelopmentUser.DocumentsAndData, TimeProvider.System));
 
         var settings = OllamaSettings.Read(host.Configuration);
         var ollama = new HttpClient
