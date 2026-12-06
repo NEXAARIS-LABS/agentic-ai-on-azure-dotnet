@@ -18,6 +18,7 @@ public class ChatModeTests
     [InlineData("SingleAgentVerified", "True", "--Ollama:Profile=local-gpu", "--Chat:Mode=SingleAgentVerified")]
     [InlineData("SingleAgent", "false", "--Ollama:Profile=local-gpu", "--Chat:Mode=SingleAgent", "--Chat:LookupRule=false")]
     [InlineData("SingleAgent", "True", "--ModelProvider:Provider=Foundry", "--Model:Name=chat", "--Embedding:Model=embedding")]
+    [InlineData("SingleAgent", "False", "--Ollama:Profile=custom", "--ModelProfiles:custom:Chat=chat", "--ModelProfiles:custom:Embedding=embedding", "--ModelProfiles:custom:ChatMode=SingleAgent")]
     public async Task Gives_the_api_the_profiles_defaults_unless_others_are_chosen(string mode, string lookupRule, params string[] args)
     {
         var environment = await EnvironmentAsync(args);

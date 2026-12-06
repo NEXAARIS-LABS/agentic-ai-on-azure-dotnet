@@ -60,6 +60,14 @@ public class EvaluationTests
             release.Length > 0,
             "Set RUN_EVALUATION to a release name to run the evaluation. It needs Docker and takes several minutes.");
 
+        // Checked before the app starts, as a run can take over an hour. The path names the saved results.
+        if (Mode is null)
+        {
+            throw new InvalidOperationException("Set CHAT_MODE, so that the saved results say which path answered.");
+        }
+
+        _ = ModeLabel();
+
         await using var app = await StartAsync();
         var tools = new List<ToolResult>();
         foreach (var question in ToolQuestion.Load(ProjectFolder(), GoldenToolSet))
@@ -449,7 +457,7 @@ public class EvaluationTests
         else if (Mode is "SingleAgentVerified")
         {
             described["Path"] = Variant is "lookup-rule" ? "Single agent with the lookup rule, then the verifier" : "Single agent, then the verifier";
-            if (Variant is "lookup-rule")
+            if (Variant is "lookup-rule" && Environment.GetEnvironmentVariable("RUN_EVALUATION") is "v0.5.1" or "v0.5.1-fix")
             {
                 described["When it was run"] = "After the held-out multi-turn set had been read, with no prompts changed";
             }

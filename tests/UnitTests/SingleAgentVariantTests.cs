@@ -71,6 +71,8 @@ public class SingleAgentVariantTests
     [Theory]
     [InlineData("")]
     [InlineData("How long does it take to charge?\nThe Kestrel takes 4 hours.")]
+    [InlineData("How long does it take to charge?\rThe Kestrel takes 4 hours.")]
+    [InlineData("How long does it take to charge?\u2028The Kestrel takes 4 hours.")]
     public async Task Keeps_the_question_when_the_rewrite_is_not_one_line(string rewritten)
     {
         var model = new AgentModel { Rewritten = rewritten };
@@ -78,6 +80,27 @@ public class SingleAgentVariantTests
         await AskAsync(model, new ChatModeOptions { RewriteFollowUps = true }, FollowUp);
 
         Assert.Equal("How long does it take to charge?", model.RequestsFor("chat").First().Messages[^1].Text);
+    }
+
+    [Fact]
+    public async Task Keeps_the_question_when_the_rewrite_was_cut_off()
+    {
+        var model = new AgentModel { Rewritten = "How long does a Kestrel battery", RewriteFinish = ChatFinishReason.Length };
+
+        await AskAsync(model, new ChatModeOptions { RewriteFollowUps = true }, FollowUp);
+
+        Assert.Equal("How long does it take to charge?", model.RequestsFor("chat").First().Messages[^1].Text);
+    }
+
+    [Fact]
+    public async Task Doesnt_rewrite_when_trimming_left_no_earlier_turn()
+    {
+        var model = new AgentModel();
+        Message[] longFollowUp = [new(Speaker.User, new string('a', 4000)), new(Speaker.Assistant, new string('b', 4000)), FollowUp[^1]];
+
+        await AskAsync(model, new ChatModeOptions { RewriteFollowUps = true }, new ModelOptions { Name = "test-model", MaxHistoryTokens = 100 }, longFollowUp);
+
+        Assert.Empty(model.RequestsFor("rewrite"));
     }
 
     [Fact]
@@ -93,11 +116,14 @@ public class SingleAgentVariantTests
         Assert.Equal("How long does it take to charge?", model.RequestsFor("chat").First().Messages[^1].Text);
     }
 
-    private static async Task<List<ReplyPart>> AskAsync(AgentModel model, ChatModeOptions variants, params Message[] messages)
+    private static Task<List<ReplyPart>> AskAsync(AgentModel model, ChatModeOptions variants, params Message[] messages) =>
+        AskAsync(model, variants, new ModelOptions { Name = "test-model" }, messages);
+
+    private static async Task<List<ReplyPart>> AskAsync(AgentModel model, ChatModeOptions variants, ModelOptions options, params Message[] messages)
     {
         var chat = new ChatUseCase(
             model, PromptProvider.Load(), ToolDescriptionProvider.Load(), new OnePassage(), new NoData(),
-            Options.Create(new ModelOptions { Name = "test-model" }), Options.Create(variants));
+            Options.Create(options), Options.Create(variants));
         Assert.True(Conversation.TryCreate(messages, out var conversation, out _));
 
         var reply = await chat.ReplyAsync(conversation, Cancellation);

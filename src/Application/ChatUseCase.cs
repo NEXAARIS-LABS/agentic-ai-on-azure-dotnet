@@ -42,6 +42,8 @@ public sealed class ChatUseCase(
     /// <summary>The name in the usage of the call that rewrites a follow-up question.</summary>
     internal const string Rewriter = "rewrite";
 
+    private static readonly char[] LineBreaks = ['\n', '\r', '\u0085', '\u2028', '\u2029'];
+
     /// <summary>The name in the usage of the final call, which answers from the evidence when the reply had no text.</summary>
     internal const string FinalAnswer = "final-answer";
 
@@ -103,7 +105,11 @@ public sealed class ChatUseCase(
             var response = await new UsageMeterChatClient(client, Rewriter, usage).GetResponseAsync(
                 [new(ChatRole.System, prompt.Text), new(ChatRole.User, input)], prompt.CreateOptions(options.Value), cancellationToken);
             var rewritten = response.Text.Trim().Trim('"').Trim();
-            return rewritten.Length is > 0 and <= 500 && !rewritten.Contains('\n', StringComparison.Ordinal) ? rewritten : question;
+
+            // A rewrite cut off at the output limit, or on more than one line, isn't a question to trust.
+            return response.FinishReason != ChatFinishReason.Length
+                && rewritten.Length is > 0 and <= 500
+                && rewritten.IndexOfAny(LineBreaks) < 0 ? rewritten : question;
         }
         catch (Exception exception) when (exception is not OperationCanceledException)
         {
@@ -133,7 +139,8 @@ public sealed class ChatUseCase(
         Conversation conversation,
         [EnumeratorCancellation] CancellationToken cancellationToken)
     {
-        if (rewrite)
+        // Only when an earlier turn is still there after the history was trimmed, as otherwise there is nothing to resolve.
+        if (rewrite && messages.Count > 2)
         {
             // The earlier turns stay in the conversation. Only the latest question is replaced.
             messages[^1] = new ChatMessage(ChatRole.User, await RewriteAsync(messages, usage, cancellationToken));

@@ -16,7 +16,8 @@ internal enum OllamaMode
 
 /// <summary>A pair of local models, and how the app answers by default with them: the path, and whether the single agent
 /// has the lookup rule. See decision 20.</summary>
-internal sealed record ModelProfile(string Chat, string Embedding, string ChatMode, bool LookupRule);
+/// <param name="LookupRule">Off for a profile that doesn't set it, so that a profile written before version 0.5.1 still binds.</param>
+internal sealed record ModelProfile(string Chat, string Embedding, string ChatMode, bool LookupRule = false);
 
 /// <summary>Where the local models run, and which ones they are.</summary>
 internal sealed record OllamaSettings(OllamaMode Mode, string Endpoint, string Profile, ModelProfile Models)

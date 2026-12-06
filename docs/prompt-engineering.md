@@ -125,11 +125,11 @@ docker exec ollama ollama pull llama3.2:3b
 dotnet test --project tests/IntegrationTests
 ```
 
-**The evaluation** starts the whole app and asks the golden set for the tools, the held-out set, the 25 questions about the documents, the multi-turn set, and the held-out multi-turn set. It takes 10 minutes to two hours, depending on the profile and the path, and adds a column to [evaluation.md](evaluation.md). Give it the name of the release, and choose a profile and a path in the same way as for the app:
+**The evaluation** starts the whole app and asks the golden set for the tools, the held-out set, the 25 questions about the documents, the multi-turn set, and the held-out multi-turn set. It takes 10 minutes to two hours, depending on the profile and the path, and adds a column to [evaluation.md](evaluation.md). Give it a name for the run, and choose a profile and a path in the same way as for the app. `CHAT_MODE` is required. Use a name that isn't in the results folder already, because a run with the same name, profile and path replaces the saved results:
 
 ```shell
-CHAT_MODE=SingleAgent RUN_EVALUATION=v0.5.0 dotnet test --project tests/EvaluationTests
-Ollama__Mode=Gpu Ollama__Profile=local-gpu CHAT_MODE=MultiAgent RUN_EVALUATION=v0.5.0 dotnet test --project tests/EvaluationTests
+CHAT_MODE=SingleAgent CHAT_VARIANT=lookup-rule RUN_EVALUATION=my-run dotnet test --project tests/EvaluationTests
+Ollama__Mode=Gpu Ollama__Profile=local-gpu CHAT_MODE=MultiAgent RUN_EVALUATION=my-run dotnet test --project tests/EvaluationTests
 ```
 
 It records the model calls and tokens for each question, whether the models ran on the graphics card, and how much of its memory was in use. With `CHAT_MODE=SingleAgent`, `CHAT_VARIANT` chooses one of the version 0.5.1 experiments: `lookup-rule`, `rewrite` or `rewrite-lookup-rule`.
@@ -137,7 +137,7 @@ It records the model calls and tokens for each question, whether the models ran 
 **The verifier check** gives the verifier the held-out answers with known errors, and the good ones, through the app's own model client:
 
 ```shell
-Ollama__Mode=Gpu Ollama__Profile=local-gpu RUN_VERIFIER=v0.5.0 dotnet test --project tests/EvaluationTests
+Ollama__Mode=Gpu Ollama__Profile=local-gpu RUN_VERIFIER=my-run dotnet test --project tests/EvaluationTests
 ```
 
 **Tuning runs** use `RUN_AGENT_TUNING` for the agents tuning set and `RUN_VERIFIER` with `VERIFIER_SET=tuning` for the verifier tuning set. Give each one a label for the prompts being tried, such as `"prompts v2"`.

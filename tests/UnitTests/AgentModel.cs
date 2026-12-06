@@ -48,6 +48,9 @@ internal sealed class AgentModel : IChatClient
     /// <summary>What the rewrite prompt returns for a follow-up question.</summary>
     public string Rewritten { get; set; } = "How long does a Kestrel battery take to charge?";
 
+    /// <summary>Why the rewrite stopped, as the provider reports it.</summary>
+    public ChatFinishReason? RewriteFinish { get; set; }
+
     /// <summary>Every request, with the prompt id that made it.</summary>
     public ConcurrentQueue<(string Prompt, IReadOnlyList<ChatMessage> Messages, ChatOptions? Options)> Requests { get; } = new();
 
@@ -94,7 +97,7 @@ internal sealed class AgentModel : IChatClient
             "chat" or "chat-lookup" when KeepsSearching => Call("search_documents", new() { ["query"] = "refund" }),
             "retriever" or "chat" or "chat-lookup" when !hasToolResult => Call("search_documents", new() { ["query"] = "refund" }),
             "chat" or "chat-lookup" => Text(NextAnswer()),
-            "rewrite" => Text(Rewritten),
+            "rewrite" => new ChatResponseUpdate(ChatRole.Assistant, Rewritten) { FinishReason = RewriteFinish },
             "data" when !hasToolResult => Call("list_tickets", []),
             "retriever" or "data" => Text("done"),
             "answer" => Text(NextAnswer()),
