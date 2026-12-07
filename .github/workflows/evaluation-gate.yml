@@ -56,8 +56,9 @@ jobs:
           else
             echo "evaluate=false" >> "$GITHUB_OUTPUT"
           fi
-          # The baseline changes only in a pull request of its own: with the gate's pins and docs, and nothing else.
-          if echo "$changed" | grep -qx 'tests/EvaluationTests/gate-baseline.json'; then
+          # The baseline changes only in a pull request of its own: with the gate's pins and docs, and nothing else. The
+          # pull request that first adds it is exempt.
+          if echo "$changed" | grep -qx 'tests/EvaluationTests/gate-baseline.json'             && git cat-file -e "$BASE:tests/EvaluationTests/gate-baseline.json" 2>/dev/null; then
             others=$(echo "$changed" | grep -vxE 'tests/EvaluationTests/gate-baseline\.json|\.github/workflows/evaluation-gate\.yml|.*\.md' || true)
             if [ -n "$others" ]; then
               echo "baseline=mixed" >> "$GITHUB_OUTPUT"
