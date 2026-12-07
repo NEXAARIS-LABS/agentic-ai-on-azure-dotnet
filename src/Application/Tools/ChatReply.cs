@@ -77,6 +77,9 @@ public sealed class ChatReply
     /// <summary>The conversation the reply belongs to.</summary>
     public string? SessionId { get; internal set; }
 
+    /// <summary>The guard's checks of the passages and rows the tools returned, with their timings and reasons.</summary>
+    public Safety.GuardLog GuardLog { get; } = new();
+
     internal Citation AddSource(string source, string? section, int? page, string text)
     {
         lock (_lock)

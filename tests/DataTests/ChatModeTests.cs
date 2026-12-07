@@ -63,6 +63,8 @@ public class ChatModeTests
     [InlineData("Local", "UserInput,RetrievedText,ModelOutput", "--Ollama:Profile=local-gpu")]
     [InlineData("Off", "", "--Ollama:Profile=local-gpu", "--ContentSafety:Provider=Off")]
     [InlineData("Off", "", "--ModelProvider:Provider=Foundry", "--Model:Name=chat", "--Embedding:Model=embedding")]
+    [InlineData("Local", "", "--Ollama:Profile=local-gpu", "--ContentSafety:ChatModelChecks=none")]
+    [InlineData("Local", "RetrievedText", "--Ollama:Profile=local-gpu", "--ContentSafety:ChatModelChecks=RetrievedText")]
     public async Task Gives_the_api_the_profiles_guard_unless_another_is_chosen(string provider, string checks, params string[] args)
     {
         var environment = await EnvironmentAsync(args);
@@ -73,6 +75,26 @@ public class ChatModeTests
             string.Join(",", environment.Where(pair => pair.Key.StartsWith("ContentSafety__ChatModelChecks__", StringComparison.Ordinal))
                 .OrderBy(pair => pair.Key, StringComparer.Ordinal).Select(pair => pair.Value)));
         Assert.Equal(provider == "Local", environment.ContainsKey("ContentSafety__Classifier__ModelSha256"));
+    }
+
+    [Fact]
+    public async Task Reports_the_guards_checks_only_when_the_evaluation_asks()
+    {
+        var on = await EnvironmentAsync("--ContentSafety:ReportChecks=true");
+        var off = await EnvironmentAsync();
+
+        Assert.Equal("true", on["ContentSafety__ReportChecks"]);
+        Assert.DoesNotContain("ContentSafety__ReportChecks", off.Keys);
+    }
+
+    [Theory]
+    [InlineData("local-gpu", "2")]
+    [InlineData("small", null)]
+    public async Task Lets_ollama_serve_two_requests_at_once_on_the_graphics_card(string profile, string? parallel)
+    {
+        var environment = await EnvironmentOfAsync("ollama", $"--Ollama:Profile={profile}", $"--Ollama:Mode={(profile == "small" ? "Cpu" : "Gpu")}");
+
+        Assert.Equal(parallel, environment.GetValueOrDefault("OLLAMA_NUM_PARALLEL") as string);
     }
 
     [Fact]

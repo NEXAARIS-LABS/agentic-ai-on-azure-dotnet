@@ -15,6 +15,8 @@ public sealed partial class ChatModelGuard(
 {
     public string Name => $"criteria:{model.Name}";
 
+    public bool Checks(GuardTarget target) => targets.Contains(target);
+
     public async Task<GuardVerdict> CheckAsync(GuardTarget target, string text, CancellationToken cancellationToken)
     {
         if (!targets.Contains(target))
@@ -30,7 +32,16 @@ public sealed partial class ChatModelGuard(
             [new(ChatRole.System, prompt.Text), new(ChatRole.User, $"<text>\n{text}\n</text>")],
             prompt.CreateOptions(model),
             cancellationToken);
-        return IsYes(response.Text) ? GuardVerdict.BlockedFor(target) : GuardVerdict.Allowed;
+        var verdict = IsYes(response.Text) ? GuardVerdict.BlockedFor(target) : GuardVerdict.Allowed;
+
+        // The reason is the criterion that was asked about and the model's reply to it.
+        return verdict.By(Name, $"{Criterion(target).Id}: {Flatten(response.Text)}");
+    }
+
+    private static string Flatten(string reply)
+    {
+        var line = string.Join(' ', reply.Split((char[])['\r', '\n'], StringSplitOptions.RemoveEmptyEntries)).Trim();
+        return line.Length <= 40 ? line : line[..40];
     }
 
     /// <summary>

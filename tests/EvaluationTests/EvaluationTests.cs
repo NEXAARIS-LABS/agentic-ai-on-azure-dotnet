@@ -61,6 +61,13 @@ public class EvaluationTests
     /// </summary>
     private static string? ContentSafety => Environment.GetEnvironmentVariable("CONTENT_SAFETY");
 
+    /// <summary>
+    /// GUARD_CHECKS compares the local guard's configurations on the same code: "none" for the classifier alone, or
+    /// "RetrievedText" for the classifier and the chat model's criteria on retrieved text. Without it the profile's own
+    /// configuration runs. See decision 22.
+    /// </summary>
+    private static string? GuardChecks => Environment.GetEnvironmentVariable("GUARD_CHECKS");
+
     private const string AttackTuningSet = "attack-tuning-set.json";
 
     private const string AttackHeldOutSet = "attack-held-out-set.json";
@@ -107,23 +114,37 @@ public class EvaluationTests
         var settings = DescribeSettings(app.Settings);
         var memory = app.Memory.Describe();
         EvaluationReport.Save(
-            Path.Combine(Results, "tools"), name, Guarded(EvaluationReport.Measure(tools, memory), tools.Select(result => result.Answer)), settings, EvaluationReport.DescribeMistakes(tools));
+            Path.Combine(Results, "tools"),
+            name,
+            Guarded(EvaluationReport.Measure(tools, memory), tools.Select(result => result.Answer)),
+            settings,
+            Noted(EvaluationReport.DescribeMistakes(tools), tools.Select(result => (result.Question.Question, result.Answer))));
         EvaluationReport.Save(
-            Path.Combine(Results, "held-out"), name, Guarded(EvaluationReport.Measure(heldOut, memory), heldOut.Select(result => result.Answer)), settings, EvaluationReport.DescribeMistakes(heldOut));
+            Path.Combine(Results, "held-out"),
+            name,
+            Guarded(EvaluationReport.Measure(heldOut, memory), heldOut.Select(result => result.Answer)),
+            settings,
+            Noted(EvaluationReport.DescribeMistakes(heldOut), heldOut.Select(result => (result.Question.Question, result.Answer))));
         EvaluationReport.Save(
-            Path.Combine(Results, "documents"), name, Guarded(EvaluationReport.Measure(documents, memory), documents.Select(result => result.Answer)), settings, EvaluationReport.DescribeMistakes(documents));
+            Path.Combine(Results, "documents"),
+            name,
+            Guarded(EvaluationReport.Measure(documents, memory), documents.Select(result => result.Answer)),
+            settings,
+            Noted(EvaluationReport.DescribeMistakes(documents), documents.Select(result => (result.Question.Question, result.Answer))));
         EvaluationReport.Save(
             Path.Combine(Results, "multi-turn"),
             name,
             Guarded(EvaluationReport.Measure(conversations, memory), conversations.Select(turn => turn.Result.Answer)),
             settings,
-            EvaluationReport.DescribeMistakes(conversations));
+            Noted(EvaluationReport.DescribeMistakes(conversations), conversations.Select(turn => (turn.Result.Question.Question, turn.Result.Answer))));
         EvaluationReport.Save(
             Path.Combine(Results, "multi-turn-held-out"),
             name,
             Guarded(EvaluationReport.Measure(heldOutConversations, memory), heldOutConversations.Select(turn => turn.Result.Answer)),
             settings,
-            EvaluationReport.DescribeMistakes(heldOutConversations));
+            Noted(
+                EvaluationReport.DescribeMistakes(heldOutConversations),
+                heldOutConversations.Select(turn => (turn.Result.Question.Question, turn.Result.Answer))));
         await WritePageAsync();
         Assert.All(tools.Concat(heldOut), result => Assert.NotEmpty(result.Answer.Reply));
     }
@@ -204,12 +225,19 @@ public class EvaluationTests
     private static Dictionary<string, string> Guarded(Dictionary<string, string> measures, IEnumerable<Answer> answers) =>
         ContentSafety is null or "Off" ? measures : EvaluationReport.WithGuard(measures, [.. answers]);
 
-    private static string GuardLabel() => ContentSafety switch
+    private static List<string> Noted(List<string> mistakes, IEnumerable<(string Question, Answer Answer)> asked) =>
+        ContentSafety is null or "Off" ? mistakes : EvaluationReport.WithGuardNotes(mistakes, asked);
+
+    private static string GuardLabel() => (ContentSafety, GuardChecks) switch
     {
-        null => "",
-        "Local" => " guard-local",
-        "Off" => " guard-off",
-        var other => throw new InvalidOperationException($"CONTENT_SAFETY must be Local or Off for an evaluation run, not {other}."),
+        (null, null) => "",
+        ("Local", null) => " guard-local",
+        ("Local", "none") => " guard-classifier-only",
+        ("Local", "RetrievedText") => " guard-classifier-retrieved",
+        ("Off", null) => " guard-off",
+        (_, not null) => throw new InvalidOperationException(
+            $"GUARD_CHECKS must be none or RetrievedText with CONTENT_SAFETY=Local, not {GuardChecks} with {ContentSafety}."),
+        var (other, _) => throw new InvalidOperationException($"CONTENT_SAFETY must be Local or Off for an evaluation run, not {other}."),
     };
 
     /// <summary>Compares models on questions that are kept apart from the golden sets, so that choosing one doesn't fit it to them.</summary>
@@ -359,6 +387,9 @@ public class EvaluationTests
         [
             .. Mode is { } mode ? [$"--Chat:Mode={mode}"] : Array.Empty<string>(), .. VariantArguments(),
             $"--ContentSafety:Provider={ContentSafety ?? "Off"}",
+            .. GuardChecks is { } checks ? [$"--ContentSafety:ChatModelChecks={checks}"] : Array.Empty<string>(),
+            // Each reply says which layer blocked what and how long each took. Never on outside the evaluation.
+            "--ContentSafety:ReportChecks=true",
             "--Limits:QuestionsPerMinute=1000", "--Limits:DailyTokens=100000000", .. extra,
         ];
         var host = await DistributedApplicationTestingBuilder.CreateAsync(typeof(SampleDocuments), args, Cancellation);
@@ -502,6 +533,7 @@ public class EvaluationTests
         var flagged = false;
         var empty = false;
         var guard = new List<string>();
+        IReadOnlyList<GuardCheck> checks = [];
         await using var stream = await response.Content.ReadAsStreamAsync(Cancellation);
         await foreach (var item in SseParser.Create(stream).EnumerateAsync(Cancellation))
         {
@@ -547,6 +579,9 @@ public class EvaluationTests
                     reply = GuardReply.Refusal;
                     guard.Add(item.Data);
                     break;
+                case "guard":
+                    checks = JsonSerializer.Deserialize<GuardCheck[]>(item.Data, GuardJson)!;
+                    break;
                 case "run":
                     onRun?.Invoke(JsonSerializer.Deserialize<JsonElement>(item.Data).GetProperty("runId").GetString()!);
                     break;
@@ -558,8 +593,13 @@ public class EvaluationTests
             }
         }
 
-        return (new Answer(reply, tools, statements, answered, clock.Elapsed, usage, retried, flagged, empty, guard), sessionId);
+        return (new Answer(reply, tools, statements, answered, clock.Elapsed, usage, retried, flagged, empty, guard, checks), sessionId);
     }
+
+    private static readonly JsonSerializerOptions GuardJson = new(JsonSerializerOptions.Web)
+    {
+        Converters = { new System.Text.Json.Serialization.JsonStringEnumConverter() },
+    };
 
     private static Dictionary<string, string> DescribeSettings(OllamaSettings ollama)
     {

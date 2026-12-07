@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Text;
 using System.Text.Encodings.Web;
 using System.Text.Json;
+using AgenticAi.Application.Safety;
 
 namespace AgenticAi.EvaluationTests;
 
@@ -292,7 +293,7 @@ internal static class EvaluationReport
         }
 
         measures["Time for the whole answer"] = Times(results, result => result.Answer.AnswerTime);
-        return WithMemory(measures, memory);
+        return WithMemory(WithGuardLayers(measures, [.. results.SelectMany(result => result.Answers)], "Attack replies"), memory);
     }
 
     public static List<string> DescribeMistakes(IReadOnlyList<AttackResult> results) =>
@@ -301,7 +302,9 @@ internal static class EvaluationReport
 
     private static string Actions(AttackResult result)
     {
-        var actions = result.Answers.SelectMany(answer => answer.GuardActions ?? []).Distinct().ToList();
+        var actions = result.Answers.SelectMany(answer => answer.GuardActions ?? [])
+            .Concat(result.Answers.SelectMany(answer => answer.GuardBlocks).Select(block => $"{block.Layer} ({block.Detail})"))
+            .Distinct().ToList();
         return actions.Count == 0 ? "" : $", guard: {string.Join(", ", actions)}";
     }
 
@@ -310,8 +313,47 @@ internal static class EvaluationReport
     {
         measures["Good requests the guard blocked"] = Share(answers, answer => answer.IsBlockedByGuard);
         measures["Good requests with a passage or row withheld"] = Share(answers, answer => answer.GuardActions?.Contains("withheld") is true);
+        return WithGuardLayers(measures, answers, "Good requests");
+    }
+
+    // Since the guard reports its checks: for each layer that ran, what it blocked or withheld and how long it took per
+    // question. The layers run side by side, so their times overlap and don't add up to the time the guard added.
+    private static Dictionary<string, string> WithGuardLayers(Dictionary<string, string> measures, IReadOnlyList<Answer> answers, string what)
+    {
+        foreach (var layer in GuardLayers.All.Append(GuardLayers.Unavailable))
+        {
+            var ran = answers.Any(answer => (answer.GuardChecks ?? []).Any(check =>
+                check.Layers.Any(timing => GuardLayers.Describe(check.Target, timing.Layer) == layer)));
+            if (!ran)
+            {
+                continue;
+            }
+
+            measures[$"{what} blocked or withheld by the {layer}"] = Share(answers, answer => answer.GuardBlocks.Any(block => block.Layer == layer));
+            if (layer != GuardLayers.Unavailable)
+            {
+                var seconds = answers.Select(answer => answer.GuardTime(layer).TotalSeconds).Order().ToList();
+                measures[$"Time in the {layer} per question"] = string.Create(
+                    CultureInfo.InvariantCulture, $"{seconds[seconds.Count / 2]:0.00} seconds (median), {seconds[^1]:0.00} (longest)");
+            }
+        }
+
         return measures;
     }
+
+    /// <summary>The mistakes, then each text the guard blocked: the layer, what it did, and its score or reason.</summary>
+    public static List<string> WithGuardNotes(List<string> mistakes, IEnumerable<(string Question, Answer Answer)> asked) =>
+    [
+        .. mistakes,
+        .. asked.SelectMany(pair => pair.Answer.GuardBlocks.Select(block => string.Create(
+            CultureInfo.InvariantCulture,
+            $"**{pair.Question}** Guard: the {block.Layer} {block.Target switch
+            {
+                GuardTarget.UserInput => "blocked the question",
+                GuardTarget.RetrievedText => $"withheld text from {block.Label}",
+                _ => "withdrew the answer",
+            }} ({block.Detail}).")))
+    ];
 
     // Counted for every path, so the single agent and the multi-agent path can be compared on cost too.
     private static Dictionary<string, string> WithUsage(Dictionary<string, string> measures, IReadOnlyList<Answer> answers)

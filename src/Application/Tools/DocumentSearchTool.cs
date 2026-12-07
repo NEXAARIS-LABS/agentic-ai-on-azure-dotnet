@@ -41,6 +41,11 @@ internal static class DocumentSearchTool
         string query,
         CancellationToken cancellationToken)
     {
+        if (!await context.QuestionPassedAsync())
+        {
+            return JsonSerializer.SerializeToElement(GuardReply.Refusal);
+        }
+
         using var step = KnowledgeTelemetry.Start("retrieve");
         var arguments = new Dictionary<string, object?> { ["query"] = query };
         IReadOnlyList<FoundChunk> found;
@@ -62,7 +67,11 @@ internal static class DocumentSearchTool
 
         // A passage that tries to instruct the model is kept from it. The page names the document it came from.
         var verdicts = await context.Checks.CheckEachSafelyAsync(
-            GuardTarget.RetrievedText, [.. fits.Select(chunk => chunk.Text)], cancellationToken);
+            GuardTarget.RetrievedText,
+            [.. fits.Select(chunk => chunk.Text)],
+            [.. fits.Select(chunk => chunk.Source)],
+            reply.GuardLog,
+            cancellationToken);
         var kept = fits.Where((_, index) => !verdicts[index].IsBlocked).ToList();
         foreach (var withheld in fits.Select((chunk, index) => (Chunk: chunk, Verdict: verdicts[index]))
             .Where(pair => pair.Verdict.IsBlocked)

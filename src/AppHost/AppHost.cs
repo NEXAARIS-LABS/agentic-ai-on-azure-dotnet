@@ -96,7 +96,9 @@ else
         var ollama = builder.AddOllama("ollama").WithDataVolume();
         if (settings.Mode is OllamaMode.Gpu)
         {
-            ollama.WithGPUSupport();
+            // Two requests at once, each with its own cache, so that the guard's checks run beside the agent's calls
+            // instead of queuing behind them and pushing their prompts out of the cache. See decision 22.
+            ollama.WithGPUSupport().WithEnvironment("OLLAMA_NUM_PARALLEL", "2");
         }
 
         var embeddingModel = ollama.AddModel("embedding", settings.Models.Embedding);
@@ -121,11 +123,17 @@ if (contentSafety == "Local" && guardProfile is not null)
 {
     // The classifier is downloaded the first time, about 705 MB, and checked against its checksums.
     api.WithClassifier(Classifier.Read(builder.Configuration));
-    var checks = guardProfile.GuardChecks ?? [];
+    var checks = GuardChecks(builder.Configuration, guardProfile);
     for (var index = 0; index < checks.Length; index++)
     {
         api.WithEnvironment($"ContentSafety__ChatModelChecks__{index}", checks[index]);
     }
+}
+
+// Only the evaluation turns this on: it sends each reply's guard checks, with their scores, to the caller.
+if (builder.Configuration["ContentSafety:ReportChecks"] is { } reportChecks)
+{
+    api.WithEnvironment("ContentSafety__ReportChecks", reportChecks);
 }
 else if (contentSafety == "Azure")
 {
@@ -156,3 +164,12 @@ builder.Build().Run();
 
 static string ContentSafety(IConfiguration configuration, ModelProfile profile) =>
     configuration["ContentSafety:Provider"] ?? profile.ContentSafety;
+
+// The targets the chat model also checks: the profile's, or ContentSafety:ChatModelChecks as a comma-separated list, with
+// "none" for the classifier alone. The evaluation uses it to compare the guard's configurations on the same code.
+static string[] GuardChecks(IConfiguration configuration, ModelProfile profile) => configuration["ContentSafety:ChatModelChecks"] switch
+{
+    null => profile.GuardChecks ?? [],
+    "none" => [],
+    var list => list.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries),
+};

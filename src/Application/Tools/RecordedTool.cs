@@ -14,6 +14,10 @@ internal sealed class RecordedTool(AIFunction inner, ChatReply reply, ToolContex
         AIFunctionArguments arguments, CancellationToken cancellationToken)
     {
         var shown = arguments.ToDictionary(argument => argument.Key, argument => argument.Value);
+        if (!await context.QuestionPassedAsync())
+        {
+            return GuardReply.Refusal;
+        }
 
         // A data tool is only offered to a user who may use it. Checked again here, so that no path can get round it.
         if (!context.User.MayUseData)
@@ -61,7 +65,11 @@ internal sealed class RecordedTool(AIFunction inner, ChatReply reply, ToolContex
             .Select(cell => cell.GetString()))).ToList();
         var checkedRows = texts.Select((text, index) => (text, index)).Where(pair => pair.text.Length > 0).ToList();
         var verdicts = await context.Checks.CheckEachSafelyAsync(
-            GuardTarget.RetrievedText, [.. checkedRows.Select(pair => pair.text)], cancellationToken);
+            GuardTarget.RetrievedText,
+            [.. checkedRows.Select(pair => pair.text)],
+            [.. checkedRows.Select(pair => Name)],
+            reply.GuardLog,
+            cancellationToken);
         var blocked = checkedRows.Where((_, position) => verdicts[position].IsBlocked).Select(pair => pair.index).ToHashSet();
         if (blocked.Count == 0)
         {

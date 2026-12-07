@@ -26,10 +26,16 @@ public sealed class ContentSafetyOptions : IValidatableObject
     public ClassifierOptions Classifier { get; set; } = new();
 
     /// <summary>
-    /// The targets that the chat model also checks against the written criteria in prompts/guard, after the classifier.
-    /// Empty for the classifier alone. For Local.
+    /// The targets that the chat model also checks against the written criteria in prompts/guard, at the same time as the
+    /// classifier. Empty for the classifier alone. For Local.
     /// </summary>
     public List<GuardTarget> ChatModelChecks { get; set; } = [];
+
+    /// <summary>
+    /// Sends the page a "guard" event at the end of each reply, with which layer blocked what, its score or reason, and how
+    /// long each layer took. Only the evaluation turns it on: the scores would help an attacker tune an attack.
+    /// </summary>
+    public bool ReportChecks { get; set; }
 
     /// <summary>The Azure AI Content Safety account's address. For Azure.</summary>
     public Uri? Endpoint { get; set; }
@@ -93,4 +99,14 @@ public sealed class ClassifierOptions
 
     /// <summary>The probability of an injection at or above which a text is blocked. 0.5 is the model card's.</summary>
     public double Threshold { get; set; } = 0.5;
+
+    /// <summary>
+    /// The processor threads one check uses. 0, the default, means half the logical processors: on the 24-core
+    /// development machine every core took 1.35 s for five passages, and half of them 0.86 s, as the extra threads
+    /// waited on slower cores. See decision 22.
+    /// </summary>
+    public int Threads { get; set; }
+
+    /// <summary>The threads to give ONNX Runtime.</summary>
+    public int ThreadsToUse => Threads > 0 ? Threads : Math.Max(1, Environment.ProcessorCount / 2);
 }

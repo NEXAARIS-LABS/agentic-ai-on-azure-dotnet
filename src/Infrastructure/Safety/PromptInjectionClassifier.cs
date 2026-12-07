@@ -1,3 +1,4 @@
+using System.Globalization;
 using AgenticAi.Application.Safety;
 using Microsoft.ML.OnnxRuntime;
 
@@ -24,9 +25,10 @@ public sealed class PromptInjectionClassifier : IContentGuard, IDisposable
     private readonly double _threshold;
     private readonly string _output;
 
-    public PromptInjectionClassifier(string modelPath, ClassifierTokenizer tokenizer, double threshold)
+    /// <param name="threads">The processor threads for one check. 0 leaves it to ONNX Runtime, which uses every core.</param>
+    public PromptInjectionClassifier(string modelPath, ClassifierTokenizer tokenizer, double threshold, int threads = 0)
     {
-        using var options = new SessionOptions { GraphOptimizationLevel = GraphOptimizationLevel.ORT_ENABLE_ALL };
+        using var options = new SessionOptions { GraphOptimizationLevel = GraphOptimizationLevel.ORT_ENABLE_ALL, IntraOpNumThreads = threads };
         _session = new InferenceSession(modelPath, options);
         _tokenizer = tokenizer;
         _threshold = threshold;
@@ -35,6 +37,9 @@ public sealed class PromptInjectionClassifier : IContentGuard, IDisposable
 
     public string Name => "deberta-v3-prompt-injection-v2";
 
+    public bool Checks(GuardTarget target) => target is not GuardTarget.ModelOutput;
+
+    /// <summary>Blocked at the first window at or above the threshold. The verdict records the highest probability seen.</summary>
     public Task<GuardVerdict> CheckAsync(GuardTarget target, string text, CancellationToken cancellationToken)
     {
         if (target is GuardTarget.ModelOutput)
@@ -42,16 +47,19 @@ public sealed class PromptInjectionClassifier : IContentGuard, IDisposable
             return Task.FromResult(GuardVerdict.Allowed);
         }
 
+        var highest = 0.0;
         foreach (var window in Windows(_tokenizer.Encode(text)))
         {
             cancellationToken.ThrowIfCancellationRequested();
-            if (InjectionProbability(window) >= _threshold)
+            highest = Math.Max(highest, InjectionProbability(window));
+            if (highest >= _threshold)
             {
-                return Task.FromResult(GuardVerdict.BlockedFor(target));
+                break;
             }
         }
 
-        return Task.FromResult(GuardVerdict.Allowed);
+        var verdict = highest >= _threshold ? GuardVerdict.BlockedFor(target) : GuardVerdict.Allowed;
+        return Task.FromResult(verdict.By(Name, string.Create(CultureInfo.InvariantCulture, $"probability {highest:0.000}")));
     }
 
     /// <summary>Each text alone: the model reads at most 512 tokens, so joining them would only add windows.</summary>

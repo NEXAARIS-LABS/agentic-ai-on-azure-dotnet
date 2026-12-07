@@ -45,7 +45,8 @@ public static class SafetyRegistration
         var classifier = new PromptInjectionClassifier(
             Path.Combine(settings.Classifier.Directory!, settings.Classifier.ModelPath),
             ClassifierTokenizer.Load(Path.Combine(settings.Classifier.Directory!, settings.Classifier.TokenizerPath)),
-            settings.Classifier.Threshold);
+            settings.Classifier.Threshold,
+            settings.Classifier.ThreadsToUse);
         if (settings.ChatModelChecks.Count == 0)
         {
             return classifier;

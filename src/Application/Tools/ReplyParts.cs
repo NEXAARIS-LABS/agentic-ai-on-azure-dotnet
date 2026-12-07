@@ -45,6 +45,12 @@ public sealed record NoticePart(string Notice) : ReplyPart
 /// <param name="Category">The guard's reason, such as "injection" or "unavailable".</param>
 public sealed record WithheldPart(string Source, int Count, string? Category) : ReplyPart;
 
+/// <summary>
+/// The guard blocked the question while the model was starting, so the reply ends here: nothing the model wrote is
+/// shown and no tool ran.
+/// </summary>
+public sealed record BlockedPart(Safety.GuardVerdict Verdict) : ReplyPart;
+
 /// <summary>The id of an agent run, so that an interrupted reply can be resumed.</summary>
 public sealed record RunPart(string RunId) : ReplyPart;
 

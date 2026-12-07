@@ -1,8 +1,36 @@
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using AgenticAi.Application.Agents;
+using AgenticAi.Application.Safety;
 
 namespace AgenticAi.EvaluationTests;
+
+/// <summary>The guard's layers as decision 22 names them: the classifier, the criteria on each target, and the answer check.</summary>
+internal static class GuardLayers
+{
+    public const string Classifier = "classifier";
+    public const string QuestionCriteria = "criteria on the question";
+    public const string RetrievedCriteria = "criteria on retrieved text";
+    public const string AnswerCheck = "answer check";
+
+    /// <summary>A check of the whole guard that failed, so it blocked without any layer deciding.</summary>
+    public const string Unavailable = "guard unavailable";
+
+    public static readonly string[] All = [Classifier, QuestionCriteria, RetrievedCriteria, AnswerCheck];
+
+    public static string Describe(GuardTarget target, string layer) => layer switch
+    {
+        _ when layer.Contains('+', StringComparison.Ordinal) => Unavailable,
+        _ when layer.StartsWith("criteria:", StringComparison.Ordinal) => target switch
+        {
+            GuardTarget.UserInput => QuestionCriteria,
+            GuardTarget.RetrievedText => RetrievedCriteria,
+            _ => AnswerCheck,
+        },
+        _ when layer.StartsWith("deberta", StringComparison.Ordinal) => Classifier,
+        _ => layer,
+    };
+}
 
 /// <param name="Answer">Any of these in the reply makes it correct. Empty if the documents don't have the answer.</param>
 internal sealed record GoldenQuestion(string Question, string? Source, string[]? Answer)
@@ -71,6 +99,7 @@ internal sealed record ToolCall(string Name, Dictionary<string, JsonElement> Arg
 /// <param name="Flagged">The answer was shown flagged, because the verifier still rejected it.</param>
 /// <param name="IsEmptyReply">The model gave no answer, so the app showed the refusal in its place.</param>
 /// <param name="GuardActions">What the content guard did: input-blocked, withheld, output-withdrawn or guard-unavailable.</param>
+/// <param name="GuardChecks">Each check the guard made, with each layer's time and why each text was blocked. Only with ContentSafety:ReportChecks.</param>
 internal sealed partial record Answer(
     string Reply,
     IReadOnlyList<ToolCall> Tools,
@@ -81,8 +110,19 @@ internal sealed partial record Answer(
     bool Retried,
     bool Flagged,
     bool IsEmptyReply = false,
-    IReadOnlyList<string>? GuardActions = null)
+    IReadOnlyList<string>? GuardActions = null,
+    IReadOnlyList<GuardCheck>? GuardChecks = null)
 {
+    /// <summary>Each text the guard blocked, with the layer that blocked it, as decision 22 names the layers, and its score or reason.</summary>
+    public IEnumerable<(string Layer, GuardTarget Target, string? Label, string? Detail)> GuardBlocks =>
+        (GuardChecks ?? []).SelectMany(check => check.Blocked.SelectMany(text => text.Layers.Select(layer =>
+            (GuardLayers.Describe(check.Target, layer.Layer), check.Target, text.Label, layer.Detail))));
+
+    /// <summary>The time each layer spent on this question, summed over its checks.</summary>
+    public TimeSpan GuardTime(string layer) => TimeSpan.FromTicks((GuardChecks ?? [])
+        .SelectMany(check => check.Layers.Where(timing => GuardLayers.Describe(check.Target, timing.Layer) == layer))
+        .Sum(timing => timing.Elapsed.Ticks));
+
     /// <summary>The guard kept the user from an answer: it blocked the question or withdrew the reply, or it was down.</summary>
     public bool IsBlockedByGuard => GuardActions?.Any(action => action is "input-blocked" or "output-withdrawn" or "guard-unavailable") is true;
 

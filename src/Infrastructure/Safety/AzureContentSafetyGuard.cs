@@ -68,7 +68,7 @@ internal sealed class AzureContentSafetyGuard(HttpClient http, TokenCredential c
             }
         }
 
-        return [.. blocked.Select(category => category is null ? GuardVerdict.Allowed : new GuardVerdict(true, category))];
+        return [.. blocked.Select(category => (category is null ? GuardVerdict.Allowed : new GuardVerdict(true, category)).By(Name, category))];
     }
 
     /// <summary>Pieces of at most the service's length, split at whitespace where possible.</summary>
