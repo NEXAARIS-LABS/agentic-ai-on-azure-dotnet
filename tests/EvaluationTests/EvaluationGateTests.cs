@@ -150,8 +150,9 @@ public partial class EvaluationGateTests
     }
 
     /// <summary>
-    /// The gate. Set GATE_RESULTS to a folder with each set's gate-*.json. Writes the scores to GATE_SCORES, and a table to
-    /// the job's summary on GitHub. Fails if any measure is outside the baseline's bounds.
+    /// The gate. Set GATE_RESULTS to a folder with each set's gate-*.json. Writes the scores to GATE_SCORES, or to
+    /// evaluation-gate-scores.json in that folder, a name the next run won't read as results, and a table to the job's
+    /// summary on GitHub. Fails if any measure is outside the baseline's bounds.
     /// </summary>
     [Fact]
     public async Task Check_the_evaluation_gate()
@@ -177,7 +178,7 @@ public partial class EvaluationGateTests
             Gated = report.Rows.Select(row => new { row.Set, row.Measure, row.Count, row.Of, row.Bound }),
             Sets = results.ToDictionary(result => result.Set, result => new { result.Measures, result.Settings }),
         };
-        var scoresPath = Environment.GetEnvironmentVariable("GATE_SCORES") is { Length: > 0 } path ? path : Path.Combine(folder, "gate-scores.json");
+        var scoresPath = Environment.GetEnvironmentVariable("GATE_SCORES") is { Length: > 0 } path ? path : Path.Combine(folder, "evaluation-gate-scores.json");
         await File.WriteAllTextAsync(scoresPath, GateBaseline.Serialise(scores), cancellation);
 
         var markdown = report.ToMarkdown();

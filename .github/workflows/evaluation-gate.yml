@@ -56,10 +56,13 @@ jobs:
           else
             echo "evaluate=false" >> "$GITHUB_OUTPUT"
           fi
-          # The baseline changes only in a pull request of its own: with the gate's pins and docs, and nothing else. The
-          # pull request that first adds it is exempt.
-          if echo "$changed" | grep -qx 'tests/EvaluationTests/gate-baseline.json'             && git cat-file -e "$BASE:tests/EvaluationTests/gate-baseline.json" 2>/dev/null; then
-            others=$(echo "$changed" | grep -vxE 'tests/EvaluationTests/gate-baseline\.json|\.github/workflows/evaluation-gate\.yml|.*\.md' || true)
+          # The baseline changes only in a pull request of its own: with the gate's pins, the gate's sets (a set that
+          # changes size needs a new baseline) and the documentation, but no prompt, sample or code. The pull request
+          # that first adds it is exempt.
+          if echo "$changed" | grep -qx 'tests/EvaluationTests/gate-baseline.json' \
+            && git cat-file -e "$BASE:tests/EvaluationTests/gate-baseline.json" 2>/dev/null; then
+            allowed='tests/EvaluationTests/(gate-baseline|golden-set|golden-set-tools|multi-turn-set|attack-tuning-set)\.json|\.github/workflows/evaluation-gate\.yml|docs/.*\.md|README\.md|CONTRIBUTING\.md'
+            others=$(echo "$changed" | grep -vxE "$allowed" || true)
             if [ -n "$others" ]; then
               echo "baseline=mixed" >> "$GITHUB_OUTPUT"
               printf 'The baseline changed together with:\n%s\n' "$others"

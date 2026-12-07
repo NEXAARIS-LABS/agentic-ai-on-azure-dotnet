@@ -42,9 +42,9 @@ Until version 0.6.0 the evaluations ran only on a maintainer's computer. A chang
 
 ## Changing the baseline
 
-[`gate-baseline.json`](../../tests/EvaluationTests/gate-baseline.json) changes only in a pull request of its own. Its `reason` says why. The gate fails a pull request that changes the baseline along with anything other than the gate's workflow and documentation. Change it when:
+[`gate-baseline.json`](../../tests/EvaluationTests/gate-baseline.json) changes only in a pull request of its own. Its `reason` says why. Once the baseline exists, the gate fails a pull request that changes it along with anything other than the gate's workflow, the four gate sets and the documentation: never with a prompt, a sample document or code. Change it when:
 
-- a set changes size, or a measure is added;
+- a set changes size, or a measure is added. Change the set and the baseline in the same pull request: the set alone fails against the old count, and the baseline alone fails against the old set;
 - the model, Ollama or the classifier changes. Update the workflow's pins and the baseline together, with three new runs;
 - ten or more runs show the bounds are too tight or too loose.
 
