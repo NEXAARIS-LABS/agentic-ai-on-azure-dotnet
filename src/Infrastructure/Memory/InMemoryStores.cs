@@ -10,20 +10,21 @@ namespace AgenticAi.Infrastructure.Memory;
 /// <summary>Conversation memory in the API's own memory, lost when it stops. For tests.</summary>
 public sealed class InMemoryConversationMemory : IConversationMemory
 {
-    private readonly ConcurrentDictionary<string, List<Message>> _sessions = new();
+    // Keyed by user and session, so that one user's turns are never read back for another.
+    private readonly ConcurrentDictionary<(string User, string Session), List<Message>> _sessions = new();
 
-    public Task<IReadOnlyList<Message>> LoadAsync(string sessionId, CancellationToken cancellationToken)
+    public Task<IReadOnlyList<Message>> LoadAsync(string userId, string sessionId, CancellationToken cancellationToken)
     {
-        var messages = _sessions.GetValueOrDefault(sessionId) ?? [];
+        var messages = _sessions.GetValueOrDefault((userId, sessionId)) ?? [];
         lock (messages)
         {
             return Task.FromResult<IReadOnlyList<Message>>([.. messages]);
         }
     }
 
-    public Task AppendAsync(string sessionId, string question, string answer, CancellationToken cancellationToken)
+    public Task AppendAsync(string userId, string sessionId, string question, string answer, CancellationToken cancellationToken)
     {
-        var messages = _sessions.GetOrAdd(sessionId, _ => []);
+        var messages = _sessions.GetOrAdd((userId, sessionId), _ => []);
         lock (messages)
         {
             messages.Add(new Message(Speaker.User, question));
@@ -38,6 +39,7 @@ public sealed class InMemoryConversationMemory : IConversationMemory
 public sealed class InMemoryRunStore : JsonCheckpointStore, IRunStore
 {
     private readonly ConcurrentDictionary<string, List<(CheckpointInfo Key, string? Parent, JsonElement State)>> _runs = new();
+    private readonly ConcurrentDictionary<string, string> _owners = new();
 
     /// <summary>How many checkpoints each run has. Tests use it.</summary>
     public int Count(string runId) => _runs.TryGetValue(runId, out var run) ? run.Count : 0;
@@ -73,9 +75,61 @@ public sealed class InMemoryRunStore : JsonCheckpointStore, IRunStore
         }
     }
 
+    public Task SaveOwnerAsync(string runId, string userId, CancellationToken cancellationToken)
+    {
+        _owners[runId] = userId;
+        return Task.CompletedTask;
+    }
+
+    public Task<string?> FindOwnerAsync(string runId, CancellationToken cancellationToken) =>
+        Task.FromResult(_owners.GetValueOrDefault(runId));
+
     public Task DeleteRunAsync(string runId, CancellationToken cancellationToken)
     {
         _runs.TryRemove(runId, out _);
+        _owners.TryRemove(runId, out _);
         return Task.CompletedTask;
+    }
+}
+
+/// <summary>Run leases in the API's own memory, so they only work within one instance. For tests.</summary>
+public sealed class InMemoryRunLeases(TimeProvider time) : IRunLeases
+{
+    private readonly ConcurrentDictionary<string, Held> _held = new();
+
+    public InMemoryRunLeases()
+        : this(TimeProvider.System)
+    {
+    }
+
+    public Task<IAsyncDisposable?> TryTakeAsync(string runId, TimeSpan holdFor, CancellationToken cancellationToken)
+    {
+        var lease = new Held(this, runId, time.GetUtcNow() + holdFor);
+        while (true)
+        {
+            if (_held.TryAdd(runId, lease))
+            {
+                return Task.FromResult<IAsyncDisposable?>(lease);
+            }
+
+            // A lease whose time is up counts as released, as one in Cosmos DB would have expired.
+            if (_held.TryGetValue(runId, out var current) && current.Until > time.GetUtcNow())
+            {
+                return Task.FromResult<IAsyncDisposable?>(null);
+            }
+
+            _held.TryRemove(KeyValuePair.Create(runId, current!));
+        }
+    }
+
+    private sealed class Held(InMemoryRunLeases leases, string runId, DateTimeOffset until) : IAsyncDisposable
+    {
+        public DateTimeOffset Until => until;
+
+        public ValueTask DisposeAsync()
+        {
+            leases._held.TryRemove(KeyValuePair.Create(runId, this));
+            return ValueTask.CompletedTask;
+        }
     }
 }

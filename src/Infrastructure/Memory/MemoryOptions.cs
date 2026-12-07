@@ -35,6 +35,13 @@ public sealed class MemoryOptions
     [Range(typeof(TimeSpan), "00:01:00", "1.00:00:00")]
     public TimeSpan CheckpointLifetime { get; set; } = TimeSpan.FromHours(1);
 
+    /// <summary>
+    /// How long a run's lease lasts without being renewed. The instance running it renews it every third of this, so
+    /// a lease left by an instance that stopped expires within this time and the run can be resumed elsewhere.
+    /// </summary>
+    [Range(typeof(TimeSpan), "00:00:03", "00:10:00")]
+    public TimeSpan RunLeaseLifetime { get; set; } = TimeSpan.FromSeconds(60);
+
     /// <summary>The most turns read back for a conversation. The token budget trims them further.</summary>
     [Range(1, 100)]
     public int MaxTurns { get; set; } = 20;

@@ -28,14 +28,28 @@ public class CosmosMemoryTests(CosmosApp cosmos)
         var memory = new CosmosConversationMemory(cosmos.Client, Options(maxTurns: 2), TimeProvider.System);
         var session = NewId();
 
-        await memory.AppendAsync(session, "First?", "One.", Cancellation);
-        await memory.AppendAsync(session, "Second?", "Two.", Cancellation);
-        await memory.AppendAsync(session, "Third?", "Three.", Cancellation);
+        await memory.AppendAsync("user-1", session, "First?", "One.", Cancellation);
+        await memory.AppendAsync("user-1", session, "Second?", "Two.", Cancellation);
+        await memory.AppendAsync("user-1", session, "Third?", "Three.", Cancellation);
 
         Assert.Equal(
             ["Second?", "Two.", "Third?", "Three."],
-            (await memory.LoadAsync(session, Cancellation)).Select(message => message.Text));
-        Assert.Empty(await memory.LoadAsync(NewId(), Cancellation));
+            (await memory.LoadAsync("user-1", session, Cancellation)).Select(message => message.Text));
+        Assert.Empty(await memory.LoadAsync("user-1", NewId(), Cancellation));
+    }
+
+    [Fact]
+    public async Task Never_reads_back_another_users_turns_even_with_their_session_id()
+    {
+        var memory = new CosmosConversationMemory(cosmos.Client, Options(), TimeProvider.System);
+        var session = NewId();
+
+        await memory.AppendAsync("user-1", session, "What is my order number?", "It is 1042.", Cancellation);
+        await memory.AppendAsync("user-2", session, "And mine?", "It is 2077.", Cancellation);
+
+        Assert.Equal(["What is my order number?", "It is 1042."], (await memory.LoadAsync("user-1", session, Cancellation)).Select(message => message.Text));
+        Assert.Equal(["And mine?", "It is 2077."], (await memory.LoadAsync("user-2", session, Cancellation)).Select(message => message.Text));
+        Assert.Empty(await memory.LoadAsync("user-3", session, Cancellation));
     }
 
     [Fact]
@@ -44,10 +58,10 @@ public class CosmosMemoryTests(CosmosApp cosmos)
         var memory = new CosmosConversationMemory(cosmos.Client, Options(), TimeProvider.System);
         var session = NewId();
 
-        await memory.AppendAsync(session, "How much leave do I get?", "25 days.", Cancellation);
+        await memory.AppendAsync("user-1", session, "How much leave do I get?", "25 days.", Cancellation);
 
         var item = await ReadOneAsync(cosmos.Client.GetContainer("agents", "conversations"), session);
-        Assert.Equal(["answer", "createdAt", "id", "question", "sessionId", "ttl"], Fields(item));
+        Assert.Equal(["answer", "createdAt", "id", "question", "sessionId", "ttl", "userId"], Fields(item));
         Assert.Equal(86_400, item.GetProperty("ttl").GetInt32());
     }
 
@@ -85,6 +99,104 @@ public class CosmosMemoryTests(CosmosApp cosmos)
 
         await store.DeleteRunAsync(run, Cancellation);
         Assert.Empty(await store.RetrieveIndexAsync(run));
+    }
+
+    [Fact]
+    public async Task Keeps_a_runs_owner_out_of_its_checkpoints_and_deletes_it_with_the_run()
+    {
+        var store = new CosmosRunStore(cosmos.Client, Options(), TimeProvider.System);
+        var run = NewId();
+
+        await store.SaveOwnerAsync(run, "user-1", Cancellation);
+        var checkpoint = await store.CreateCheckpointAsync(run, JsonSerializer.SerializeToElement(new { step = 1 }));
+
+        Assert.Equal("user-1", await store.FindOwnerAsync(run, Cancellation));
+        Assert.Equal([checkpoint], await store.RetrieveIndexAsync(run));
+        Assert.Null(await store.FindOwnerAsync(NewId(), Cancellation));
+
+        await store.DeleteRunAsync(run, Cancellation);
+        Assert.Null(await store.FindOwnerAsync(run, Cancellation));
+    }
+
+    [Fact]
+    public async Task Gives_a_runs_lease_to_one_instance_at_a_time_and_keeps_it_while_renewed()
+    {
+        var options = Options(leaseLifetime: TimeSpan.FromSeconds(3));
+        var first = new CosmosRunLeases(cosmos.Client, options, TimeProvider.System, NullLogger<CosmosRunLeases>.Instance);
+        var second = new CosmosRunLeases(cosmos.Client, options, TimeProvider.System, NullLogger<CosmosRunLeases>.Instance);
+        var run = NewId();
+
+        var held = await first.TryTakeAsync(run, TimeSpan.FromMinutes(1), Cancellation);
+        Assert.NotNull(held);
+
+        // Longer than the lease lasts without renewal.
+        await Task.Delay(TimeSpan.FromSeconds(8), Cancellation);
+        Assert.Null(await second.TryTakeAsync(run, TimeSpan.FromMinutes(1), Cancellation));
+
+        await held.DisposeAsync();
+        var taken = await second.TryTakeAsync(run, TimeSpan.FromMinutes(1), Cancellation);
+        Assert.NotNull(taken);
+        await taken.DisposeAsync();
+    }
+
+    [Fact]
+    public async Task Frees_the_lease_of_an_instance_that_stopped()
+    {
+        var leases = new CosmosRunLeases(cosmos.Client, Options(), TimeProvider.System, NullLogger<CosmosRunLeases>.Instance);
+        var run = NewId();
+
+        // What an instance that stopped leaves behind: a lease nobody renews.
+        await cosmos.Client.GetContainer("agents", "checkpoints").CreateItemAsync(
+            new CosmosRunLeases.Lease(CosmosRunLeases.LeaseId, run, 2), new PartitionKey(run), cancellationToken: Cancellation);
+        Assert.Null(await leases.TryTakeAsync(run, TimeSpan.FromMinutes(1), Cancellation));
+
+        IAsyncDisposable? taken = null;
+        var deadline = DateTime.UtcNow.AddSeconds(60);
+        while (taken is null && DateTime.UtcNow < deadline)
+        {
+            await Task.Delay(TimeSpan.FromSeconds(2), Cancellation);
+            taken = await leases.TryTakeAsync(run, TimeSpan.FromMinutes(1), Cancellation);
+        }
+
+        Assert.NotNull(taken);
+        await taken.DisposeAsync();
+    }
+
+    [Fact]
+    public async Task Doesnt_resume_on_a_second_instance_a_run_that_the_first_is_still_executing()
+    {
+        var store = new CosmosRunStore(cosmos.Client, Options(), TimeProvider.System);
+        var release = new TaskCompletionSource();
+        var model = new AgentModel
+        {
+            BeforeCall = async (prompt, cancellationToken) =>
+            {
+                if (prompt == "data")
+                {
+                    await release.Task.WaitAsync(cancellationToken);
+                }
+            },
+        };
+
+        // Two API instances: each has its own use case and leases, and they share the database.
+        var first = CreateChat(model, store, new CountingSearch());
+        var second = CreateChat(model, store, new CountingSearch());
+        Assert.True(Conversation.TryCreate([new(Speaker.User, "How many tickets does Anna Cole have?")], out var conversation, out _));
+
+        var reply = await first.ReplyAsync("user-1", NewId(), conversation, Cancellation);
+        var reading = reply.Parts.ToListAsync(Cancellation).AsTask();
+        while (!model.RequestsFor("data").Any())
+        {
+            await Task.Delay(50, Cancellation);
+        }
+
+        Assert.Equal(ResumeStatus.Running, (await second.ResumeAsync(reply.RunId!, "user-1", Cancellation)).Status);
+        Assert.Equal(ResumeStatus.NotFound, (await second.ResumeAsync(reply.RunId!, "user-2", Cancellation)).Status);
+
+        release.SetResult();
+        await reading;
+        Assert.True(reply.IsComplete);
+        await store.DeleteRunAsync(reply.RunId!, Cancellation);
     }
 
     [Fact]
@@ -131,18 +243,14 @@ public class CosmosMemoryTests(CosmosApp cosmos)
                 }
             },
         };
-        var chat = new AgentChatUseCase(
-            model, PromptProvider.Load(), ToolDescriptionProvider.Load(), search, new OneTicket(), store,
-            Microsoft.Extensions.Options.Options.Create(new ModelOptions { Name = "test-model" }),
-            Microsoft.Extensions.Options.Options.Create(new AgentOptions()),
-            TimeProvider.System, NullLogger<AgentChatUseCase>.Instance);
+        var chat = CreateChat(model, store, search);
         Assert.True(Conversation.TryCreate([new(Speaker.User, "How many tickets does Anna Cole have?")], out var conversation, out _));
 
-        var first = await chat.ReplyAsync(NewId(), conversation, stop.Token);
+        var first = await chat.ReplyAsync("user-1", NewId(), conversation, stop.Token);
         await Assert.ThrowsAnyAsync<OperationCanceledException>(async () => await first.Parts.ToListAsync(stop.Token));
         Assert.NotEmpty(await store.RetrieveIndexAsync(first.RunId!));
 
-        var resumed = (await chat.ResumeAsync(first.RunId!, Cancellation)).Reply!;
+        var resumed = (await chat.ResumeAsync(first.RunId!, "user-1", Cancellation)).Reply!;
         var parts = await resumed.Parts.ToListAsync(Cancellation);
 
         Assert.True(resumed.IsComplete);
@@ -152,8 +260,16 @@ public class CosmosMemoryTests(CosmosApp cosmos)
         await store.DeleteRunAsync(first.RunId!, Cancellation);
     }
 
-    private static IOptions<MemoryOptions> Options(int maxTurns = 20) =>
-        Microsoft.Extensions.Options.Options.Create(new MemoryOptions { MaxTurns = maxTurns });
+    private AgentChatUseCase CreateChat(AgentModel model, CosmosRunStore store, CountingSearch search) =>
+        new(
+            model, PromptProvider.Load(), ToolDescriptionProvider.Load(), search, new OneTicket(), store,
+            new CosmosRunLeases(cosmos.Client, Options(), TimeProvider.System, NullLogger<CosmosRunLeases>.Instance),
+            Microsoft.Extensions.Options.Options.Create(new ModelOptions { Name = "test-model" }),
+            Microsoft.Extensions.Options.Options.Create(new AgentOptions()),
+            TimeProvider.System, NullLogger<AgentChatUseCase>.Instance);
+
+    private static IOptions<MemoryOptions> Options(int maxTurns = 20, TimeSpan? leaseLifetime = null) =>
+        Microsoft.Extensions.Options.Options.Create(new MemoryOptions { MaxTurns = maxTurns, RunLeaseLifetime = leaseLifetime ?? TimeSpan.FromSeconds(60) });
 
     private static string NewId() => Guid.NewGuid().ToString("N");
 

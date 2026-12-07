@@ -9,7 +9,7 @@ namespace AgenticAi.Infrastructure.Memory;
 public static class MemoryRegistration
 {
     /// <summary>
-    /// Registers conversation memory and run checkpoints. With Cosmos DB, the host must register a
+    /// Registers conversation memory, run checkpoints and run leases. With Cosmos DB, the host must register a
     /// <see cref="CosmosClient"/>, such as with Aspire's AddAzureCosmosClient.
     /// </summary>
     public static IServiceCollection AddMemory(this IServiceCollection services)
@@ -24,6 +24,9 @@ public static class MemoryRegistration
         services.AddSingleton<IRunStore>(provider => IsCosmos(provider)
             ? ActivatorUtilities.CreateInstance<CosmosRunStore>(provider)
             : provider.GetRequiredService<InMemoryRunStore>());
+        services.AddSingleton<IRunLeases>(provider => IsCosmos(provider)
+            ? ActivatorUtilities.CreateInstance<CosmosRunLeases>(provider)
+            : ActivatorUtilities.CreateInstance<InMemoryRunLeases>(provider));
         return services;
     }
 

@@ -1,3 +1,4 @@
+using System.Net;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using AgenticAi.Application.Memory;
@@ -9,11 +10,14 @@ using Microsoft.Extensions.Options;
 namespace AgenticAi.Infrastructure.Memory;
 
 /// <summary>
-/// Saves Agent Framework checkpoints in Cosmos DB, one item per checkpoint, partitioned by run. Written here rather
-/// than taken from Microsoft.Agents.AI.CosmosNoSql, which is only a preview. See decision 19.
+/// Saves Agent Framework checkpoints in Cosmos DB, one item per checkpoint, partitioned by run, with one more item
+/// that names the run's owner. Written here rather than taken from Microsoft.Agents.AI.CosmosNoSql, which is only a
+/// preview. See decision 19.
 /// </summary>
 internal sealed class CosmosRunStore(CosmosClient cosmos, IOptions<MemoryOptions> options, TimeProvider time) : JsonCheckpointStore, IRunStore
 {
+    internal const string OwnerId = "owner";
+
     private long _sequence;
 
     private Container Container => cosmos.GetContainer(options.Value.Database, options.Value.Checkpoints);
@@ -37,23 +41,52 @@ internal sealed class CosmosRunStore(CosmosClient cosmos, IOptions<MemoryOptions
         return item.Resource.State;
     }
 
-    // The store's contract: oldest first, so that the last one is the latest.
+    // The store's contract: oldest first, so that the last one is the latest. Only checkpoints have a sequence, so the
+    // owner and the lease, which share the partition, are left out.
     public override async ValueTask<IEnumerable<CheckpointInfo>> RetrieveIndexAsync(string sessionId, CheckpointInfo? withParent = null)
     {
         var query = withParent is null
-            ? new QueryDefinition("SELECT c.id, c.sequence FROM c ORDER BY c.sequence")
+            ? new QueryDefinition("SELECT c.id, c.sequence FROM c WHERE IS_DEFINED(c.sequence) ORDER BY c.sequence")
             : new QueryDefinition("SELECT c.id, c.sequence FROM c WHERE c.parent = @parent ORDER BY c.sequence")
                 .WithParameter("@parent", withParent.CheckpointId);
         var ids = await ReadAsync<CheckpointId>(query, sessionId, CancellationToken.None);
         return [.. ids.Select(id => new CheckpointInfo(sessionId, id.Id))];
     }
 
+    // It expires with the checkpoints, so a run that can no longer be resumed has no owner either.
+    public async Task SaveOwnerAsync(string runId, string userId, CancellationToken cancellationToken) =>
+        await Container.CreateItemAsync(
+            new Owner(OwnerId, runId, userId, (int)options.Value.CheckpointLifetime.TotalSeconds),
+            new PartitionKey(runId),
+            cancellationToken: cancellationToken);
+
+    public async Task<string?> FindOwnerAsync(string runId, CancellationToken cancellationToken)
+    {
+        try
+        {
+            var owner = await Container.ReadItemAsync<Owner>(OwnerId, new PartitionKey(runId), cancellationToken: cancellationToken);
+            return owner.Resource.UserId;
+        }
+        catch (CosmosException exception) when (exception.StatusCode is HttpStatusCode.NotFound)
+        {
+            return null;
+        }
+    }
+
+    // Everything in the run's partition: the checkpoints, the owner and any lease.
     public async Task DeleteRunAsync(string runId, CancellationToken cancellationToken)
     {
-        var ids = await ReadAsync<CheckpointId>(new QueryDefinition("SELECT c.id, c.sequence FROM c"), runId, cancellationToken);
+        var ids = await ReadAsync<CheckpointId>(new QueryDefinition("SELECT c.id FROM c"), runId, cancellationToken);
         foreach (var id in ids)
         {
-            await Container.DeleteItemAsync<Checkpoint>(id.Id, new PartitionKey(runId), cancellationToken: cancellationToken);
+            try
+            {
+                await Container.DeleteItemAsync<JsonElement>(id.Id, new PartitionKey(runId), cancellationToken: cancellationToken);
+            }
+            catch (CosmosException exception) when (exception.StatusCode is HttpStatusCode.NotFound)
+            {
+                // A lease released, or an item expired, since the query.
+            }
         }
     }
 
@@ -92,5 +125,8 @@ internal sealed class CosmosRunStore(CosmosClient cosmos, IOptions<MemoryOptions
         JsonElement State,
         int Ttl);
 
-    internal sealed record CheckpointId([property: JsonPropertyName("id")] string Id, long Sequence);
+    internal sealed record CheckpointId([property: JsonPropertyName("id")] string Id);
+
+    /// <param name="Ttl">Seconds until Cosmos DB deletes the item, as for the checkpoints.</param>
+    internal sealed record Owner([property: JsonPropertyName("id")] string Id, string RunId, string UserId, int Ttl);
 }
