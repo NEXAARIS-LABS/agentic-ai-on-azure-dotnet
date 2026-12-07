@@ -8,7 +8,9 @@ A working .NET reference implementation of an agentic AI system on Azure, built 
 
 ## Run it locally
 
-You need the [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0) and [Docker](https://docs.docker.com/get-started/get-docker/), which runs the model and the database.
+You need the [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0), Git and [Docker Desktop](https://docs.docker.com/get-started/get-docker/), which runs the model and the database, with about 16 GB of memory and 25 GB of free disk. The first start downloads about 18 GB of container images and models, so allow half an hour. `./infra/doctor.ps1` (PowerShell 7) checks the tools, Docker, the memory, the disk and the ports, and prints pass or fail for each.
+
+[Run it locally](docs/getting-started.md) is the full guide: the prerequisites and the PATH problem, the two model profiles and Ollama modes, the Entra ID sign-in step by step, every setting and port, the errors people have hit with their fixes, and how long the tests and evaluations take.
 
 ```shell
 git clone https://github.com/NEXAARIS-LABS/agentic-ai-on-azure-dotnet.git

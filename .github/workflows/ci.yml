@@ -26,6 +26,10 @@ jobs:
         with:
           global-json-file: global.json
       - run: dotnet build AgenticAi.slnx --configuration Release
+      # The prerequisites check from docs/getting-started.md, so that it keeps working on Linux too.
+      - name: Doctor
+        shell: pwsh
+        run: ./infra/doctor.ps1
       # The prompt-injection classifier, about 705 MB, which the classifier tests download once per pinned revision.
       - name: Read the classifier's revision
         id: classifier
