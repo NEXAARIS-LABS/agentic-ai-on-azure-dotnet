@@ -81,13 +81,29 @@ internal sealed class ChatApi(HttpClient http, AuthenticationStateProvider authe
     /// The chat role the API grants the signed-in user, or null if it grants none. The page shows this, not the role in
     /// the web app's own sign-in token, which with Entra ID doesn't carry the API's roles.
     /// </summary>
-    public async Task<string?> GetRoleAsync(CancellationToken cancellationToken)
+    /// <remarks>
+    /// The client has no timeout, so that a reply can stream for as long as it takes. This lookup has its own, because the
+    /// page waits for it before it renders.
+    /// </remarks>
+    public async Task<string?> GetRoleAsync(TimeSpan timeout, CancellationToken cancellationToken)
     {
-        using var request = new HttpRequestMessage(HttpMethod.Get, "/account");
-        using var response = await SendAsync(request, cancellationToken);
-        await EnsureSuccessAsync(response, cancellationToken);
-        return (await response.Content.ReadFromJsonAsync<AccountResponse>(cancellationToken))?.Role;
+        using var limit = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        limit.CancelAfter(timeout);
+        try
+        {
+            using var request = new HttpRequestMessage(HttpMethod.Get, "/account");
+            using var response = await SendAsync(request, limit.Token);
+            await EnsureSuccessAsync(response, limit.Token);
+            return (await response.Content.ReadFromJsonAsync<AccountResponse>(limit.Token))?.Role;
+        }
+        catch (OperationCanceledException exception) when (!cancellationToken.IsCancellationRequested)
+        {
+            throw new TimeoutException($"The API didn't say which role the user has within {timeout.TotalSeconds:0} seconds.", exception);
+        }
     }
+
+    /// <summary>How long the page waits to learn the signed-in user's role before it shows "role unknown".</summary>
+    public static readonly TimeSpan RoleTimeout = TimeSpan.FromSeconds(10);
 
     private sealed record AccountResponse(string? Role);
 

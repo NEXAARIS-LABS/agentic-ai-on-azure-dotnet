@@ -37,7 +37,7 @@
 
         try
         {
-            _role = Describe(await Api.GetRoleAsync(CancellationToken.None));
+            _role = Describe(await Api.GetRoleAsync(ChatApi.RoleTimeout, CancellationToken.None));
         }
         catch (Exception exception) when (exception is not OperationCanceledException)
         {
