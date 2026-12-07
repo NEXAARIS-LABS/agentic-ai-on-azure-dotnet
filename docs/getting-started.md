@@ -1,130 +1,350 @@
-# Getting started
+# Run it locally
 
-This guide takes you from a fresh clone to a working chat, first with the development sign-in and then, if you want it, with Entra ID in your own tenant. Each step ends with a check, so you know it worked before you go on. [Troubleshooting](#troubleshooting) lists the problems people have actually hit.
+This guide takes you from a fresh clone to a working chat: first with the development sign-in, which needs no tenant, then with Entra ID in your own tenant. Each step ends with a check. The [troubleshooting](#7-troubleshooting) section lists the problems people have actually hit, with their causes and fixes.
 
-Everything runs on your own computer. Nothing is created in Azure, and nothing costs money. The Entra ID steps create app registrations in a tenant you choose, and nothing else.
+Everything runs on your own computer. Nothing is created in Azure and nothing costs money. The Entra ID steps create app registrations in a tenant you choose, and nothing else.
 
-## 1. Install the tools
+**Start with the doctor.** It checks everything in [step 1](#1-prerequisites) and prints PASS, WARN or FAIL for each item. It prints no ids or secrets.
 
-| Tool | Needed for | Check |
-|---|---|---|
-| [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0) | Building and running the app | `dotnet --version` prints a 10.0 version, 10.0.404 or later |
-| [Docker Desktop](https://docs.docker.com/get-started/get-docker/), running | Ollama, SQL Server, PostgreSQL, Data API builder and the Azure Storage and Cosmos DB emulators, which run in containers | `docker version` prints a client and a server version |
-| [Git](https://git-scm.com/downloads) | Cloning the repository | `git --version` |
-| [PowerShell 7.2 or later](https://learn.microsoft.com/powershell/scripting/install/installing-powershell) and the [Azure CLI](https://learn.microsoft.com/cli/azure/install-azure-cli) | Only for signing in with Entra ID | `pwsh --version` and `az version` |
+```powershell
+pwsh infra/doctor.ps1          # the tools, Docker, memory, disk and ports
+pwsh infra/doctor.ps1 -Entra   # also what signing in with Entra ID needs
+```
 
-**Run every check in the terminal you'll use.** The app starts its containers through the `docker` command. If Docker Desktop is running but `docker` isn't on your `PATH`, the app starts and then waits for ever, and nothing tells you why on the page. On Windows, Docker's commands are in `C:\Program Files\Docker\Docker\resources\bin` and Git's are in `C:\Program Files\Git\cmd`. To add both for your user, then open a new terminal:
+Contents:
+
+1. [Prerequisites](#1-prerequisites)
+2. [Quick start with the development sign-in](#2-quick-start-with-the-development-sign-in)
+3. [Model profiles and Ollama modes](#3-model-profiles-and-ollama-modes)
+4. [Entra ID, step by step](#4-entra-id-step-by-step)
+5. [Settings](#5-settings)
+6. [Ports](#6-ports)
+7. [Troubleshooting](#7-troubleshooting)
+8. [Tests and evaluations](#8-tests-and-evaluations)
+
+## 1. Prerequisites
+
+| Tool | Version | Needed for | Check |
+|---|---|---|---|
+| [.NET SDK](https://dotnet.microsoft.com/download/dotnet/10.0) | 10.0.404 or a later 10.0 SDK, as `global.json` asks | Building and running everything | `dotnet --list-sdks` |
+| [Docker Desktop](https://docs.docker.com/get-started/get-docker/), or Docker Engine on Linux | Tested with 29.10 | Ollama, SQL Server, PostgreSQL, Data API builder and the storage and Cosmos DB emulators, which run in containers | `docker version` shows both a Client and a Server section |
+| [Git](https://git-scm.com/downloads) | Any recent version | Cloning | `git --version` |
+| [PowerShell](https://learn.microsoft.com/powershell/scripting/install/installing-powershell) | 7.2 or later | The doctor and the Entra ID scripts | `pwsh --version` |
+| [Azure CLI](https://learn.microsoft.com/cli/azure/install-azure-cli) | Tested with 2.85 | Entra ID mode only | `az --version` |
+
+### When a tool is installed but "not recognised"
+
+The installers for Docker Desktop and Git can leave their folders off your `PATH`. The tool then works from the Start menu but not in a terminal. **This matters for Docker in particular.** The app starts its containers with the `docker` command, so without it the app starts, waits for ever, and the page never opens. Nothing on the page says why.
+
+The usual folders on Windows:
+
+| Tool | Folder |
+|---|---|
+| Docker | `C:\Program Files\Docker\Docker\resources\bin` |
+| Git | `C:\Program Files\Git\cmd` |
+| Azure CLI | `C:\Program Files (x86)\Microsoft SDKs\Azure\CLI2\wbin` |
+
+For the current terminal only:
+
+```powershell
+$env:Path += ';C:\Program Files\Docker\Docker\resources\bin;C:\Program Files\Git\cmd'
+```
+
+Permanently, for your user. Then open a new terminal; editors such as VS Code need restarting too:
 
 ```powershell
 [Environment]::SetEnvironmentVariable('Path', [Environment]::GetEnvironmentVariable('Path', 'User') + ';C:\Program Files\Docker\Docker\resources\bin;C:\Program Files\Git\cmd', 'User')
 ```
 
-The first start downloads several gigabytes: Ollama with a small chat model and an embedding model, SQL Server, Data API builder, the Cosmos DB emulator and the content guard's classifier (about 705 MB). SQL Server needs about 2 GB of memory. The whole app runs on a 4-core, 16 GB GitHub-hosted runner, which is what the [evaluation gate](adr/0023-evaluation-gate.md) uses, so a computer like that is enough. No graphics card is needed.
+**Check:** `docker version` and `git --version` both work in a new terminal, and `pwsh infra/doctor.ps1` passes its Tools section.
 
-## 2. Run it with the development sign-in
+### Disk, memory and downloads
+
+The first start downloads about 18 GB on the default `small` profile. These are the sizes Docker reports on disk:
+
+| What | Size |
+|---|---|
+| Ollama image (`ollama/ollama:0.34.4`, which includes its graphics card libraries) | 9.3 GB |
+| SQL Server 2022 image | 2.2 GB |
+| Cosmos DB emulator image | 1.6 GB |
+| PostgreSQL with pgvector, Data API builder and the Azure Storage emulator images | 0.6 to 0.65 GB each, 1.9 GB together |
+| `small` models: `llama3.2:3b` and `nomic-embed-text` | 2.3 GB |
+| The content guard's classifier, downloaded by the AppHost to your local application data | 0.75 GB |
+| **Total on `small`** | **about 18 GB** |
+| `local-gpu` adds `gemma4:26b` | about 18.7 GB more, **about 37 GB in all** |
+
+Keep **25 GB free** for `small`, or 45 GB for `local-gpu`. On Windows, Docker Desktop keeps its images on the system drive by default.
+
+Each clone folder gets its own Docker volumes, because their names include a hash of the AppHost's path. A second clone in another folder downloads the models again.
+
+**Memory:** with the `small` profile running and both models loaded, the app used about 8 to 9 GiB:
+
+| Part | Memory |
+|---|---|
+| Ollama with both models loaded | 2.7 GiB |
+| SQL Server | 1.6 GiB |
+| Other containers | about 0.8 GiB |
+| The API, with the classifier | 1 GiB |
+| The other .NET processes and Aspire's orchestrator | about 2 GiB |
+
+**16 GiB of memory is recommended**, with at least 8 GiB available to Docker. The whole app runs on a 4-core, 16 GB GitHub-hosted runner, which is what the [evaluation gate](adr/0023-evaluation-gate.md) uses. No graphics card is needed.
+
+## 2. Quick start with the development sign-in
+
+No tenant or Azure account is needed.
 
 ```shell
 git clone https://github.com/NEXAARIS-LABS/agentic-ai-on-azure-dotnet.git
 cd agentic-ai-on-azure-dotnet
+pwsh infra/doctor.ps1
 dotnet run --project src/AppHost
 ```
 
 The terminal prints a link to the Aspire dashboard, `http://localhost:15300/login?t=...`. Open it.
 
-**Check:** the dashboard lists the resources. On the first start, the containers take a few minutes to download and the models take a while to load. Wait until **web** shows Running with a healthy state. The other resources start first, because the web app waits for the API and the API waits for the models.
+**The first start takes a while, mostly downloading.** At 100 Mbit/s, 18 GB takes about 25 minutes. Then Ollama loads the models, SQL Server creates and seeds the database, and the indexer reads the sample documents. Later starts reuse the images, the models and the search index, so they are much quicker.
 
-Then open **web** from the dashboard, or go to `http://localhost:5300`. Choose one of the two development users:
+**How to tell it's ready:** on the dashboard's Resources page, wait until both **web** and **mcp** show Running and a healthy state.
+- **web** waits for the API, the API waits for the models and the indexer, so web being healthy means document questions work.
+- The API doesn't wait for the data tools, so that document questions work even when the data is down. The data questions need **mcp** healthy too.
+
+Then open **web** from the dashboard, or go to **http://localhost:5300**, and pick one of the two development users:
 
 | User | What the chat can use |
 |---|---|
 | Development user: documents and data | The documents, and the customer, hire and ticket data |
 | Development user: documents only | The documents only. The data tools are never offered |
 
-**Check:** ask "How much does it cost to hire a Kestrel for a week?" as either user. The answer cites the price list. Then, as the documents and data user, ask "Which bikes has Maya Patel hired?". The answer shows the data tool it called. As the documents-only user, the same question gets a notice that the data isn't available to you.
+**Check:**
+- As either user, ask "How much does it cost to hire a Kestrel for a week?". The answer cites the price list.
+- As the documents and data user, ask "Which bikes has Maya Patel hired?". The answer shows the data tool it called.
+- As the documents-only user, the same question gets a notice that your role allows document search only.
+- The bar at the top says who is signed in and their role, as the API grants it.
 
 The development sign-in lets anyone at the keyboard choose a user, and a banner on every page says so. It refuses to start outside the Development environment.
 
-To stop the app, press **Ctrl+C** in its terminal. The containers stop with it. The downloaded models and the search index are kept in Docker volumes, so the next start is quicker.
+To stop the app, press **Ctrl+C** in its terminal. The containers stop with it.
 
-## 3. Optional: sign in with Entra ID
+## 3. Model profiles and Ollama modes
 
-This signs real people in with your own Microsoft Entra ID tenant. The design is in [decision 21](adr/0021-sign-in-and-roles.md).
+A **profile** chooses the models and the defaults that go with them:
 
-### 3.1 Name the only tenant the scripts may change
+| `Ollama:Profile` | Chat model | Embedding model | Download | Needs |
+|---|---|---|---|---|
+| `small` (default) | `llama3.2:3b` | `nomic-embed-text` | 2.3 GB | Nothing more. Answers on the processor in about 11 seconds for the text |
+| `local-gpu` | `gemma4:26b` | `nomic-embed-text` | about 21 GB | An NVIDIA card with 24 GB of memory. Better answers, in a few seconds |
 
-```powershell
-Copy-Item infra/entra/tenant.local.json.example infra/entra/tenant.local.json
+Both default to the single agent with the lookup rule and the local content guard. On `local-gpu` the classifier checks only questions. See [decision 22](adr/0022-content-safety.md).
+
+An **Ollama mode** says where the models run:
+
+| `Ollama:Mode` | What it does |
+|---|---|
+| `Cpu` (default) | Starts Ollama in a container on the processor. Works on any computer with Docker |
+| `Gpu` | Starts Ollama in a container with an NVIDIA card. Docker must be able to use the card: `docker run --rm --gpus all ollama/ollama --version` fails if it can't. On Linux, install the [NVIDIA Container Toolkit](https://docs.nvidia.com/datacenter/cloud-native/container-toolkit/latest/install-guide.html) |
+| `Existing` | Uses an Ollama you already run, at `Ollama:Endpoint` (default `http://localhost:11434`). It downloads nothing: first run `ollama pull` for the chat model and for `nomic-embed-text` |
+
+To switch, set them in the AppHost's user-secrets, which stay on your computer:
+
+```shell
+dotnet user-secrets --project src/AppHost set "Ollama:Mode" "Gpu"
+dotnet user-secrets --project src/AppHost set "Ollama:Profile" "local-gpu"
 ```
 
-Put your tenant id in `infra/entra/tenant.local.json`. You'll find it on the overview page of Microsoft Entra ID in the [Entra admin centre](https://entra.microsoft.com).
+Or for one run only: `dotnet run --project src/AppHost -- --Ollama:Mode=Gpu --Ollama:Profile=local-gpu`.
 
-**Check:** `git status` doesn't list the file. Git ignores every `*.local.json`, so the id is never committed.
+**Check:** `pwsh infra/doctor.ps1` reports the mode in its Models section. With `Gpu` it checks for the card, and with `Existing` it checks that your Ollama answers. Once the app runs, the dashboard shows the **ollama** resource, except with `Existing`.
 
-### 3.2 Create the app registrations
+## 4. Entra ID, step by step
+
+This signs real people in with your own Microsoft Entra ID tenant. The design is in [decision 21](adr/0021-sign-in-and-roles.md). Everything below uses placeholders such as `<your-tenant-id>`. Never put a real id in a file you commit.
+
+**You need an account that can create app registrations and assign app roles** in that tenant: Application Administrator or Cloud Application Administrator, or Global Administrator. The dry run below only reads, so it can't tell you whether you have these rights. Only the real run can.
+
+### 4.1 Sign in with the Azure CLI, to the right tenant
 
 ```powershell
-az login --allow-no-subscriptions
+az login --tenant <your-tenant-id> --allow-no-subscriptions
+az account show --query tenantDisplayName --output tsv   # shows the tenant's name, not its id
+```
+
+`--allow-no-subscriptions` lets you sign in to a tenant with no Azure subscription. The scripts need none.
+
+**To keep this sign-in separate** from the one you use for other work, give the Azure CLI its own folder in this terminal before `az login`:
+
+```powershell
+$env:AZURE_CONFIG_DIR = "$HOME/.azure-agentic-ai"
+az login --tenant <your-tenant-id> --allow-no-subscriptions
+```
+
+The scripts and the doctor use whatever this terminal's Azure CLI uses, so run them in the same terminal. A new terminal without `AZURE_CONFIG_DIR` goes back to your usual sign-in.
+
+### 4.2 Name the only tenant the scripts may change
+
+`infra/entra/tenant.local.json` holds the **tenant id**: the id of your Entra ID directory. **It isn't a subscription id**, though both are GUIDs. `az account show` gives both: `tenantId` is the one you want, and `id` is the subscription's.
+
+Write the file from the CLI you just signed in with. This prints nothing:
+
+```powershell
+@{ tenantId = (az account show --query tenantId --output tsv) } | ConvertTo-Json | Set-Content infra/entra/tenant.local.json
+```
+
+Check that the file and the CLI agree, without printing either id:
+
+```powershell
+(Get-Content infra/entra/tenant.local.json -Raw | ConvertFrom-Json).tenantId -eq (az account show --query tenantId --output tsv)   # True
+git check-ignore infra/entra/tenant.local.json   # prints the path: git ignores it
+```
+
+Git ignores every `*.local.json`, so the file is never committed. The scripts refuse to change any other tenant.
+
+### 4.3 Dry run, then the real run
+
+```powershell
 pwsh infra/entra/setup.ps1 -WhatIf
 ```
 
-**Check:** it prints "The signed-in tenant matches tenant.local.json." and then lines that start "What if:". Nothing has been created yet. If the Azure CLI is signed in to any other tenant, the script stops and changes nothing.
-
-Then run it for real:
+**Check:** it prints "The signed-in tenant matches tenant.local.json." and then lines that start "What if:". Nothing is created.
 
 ```powershell
 pwsh infra/entra/setup.ps1
 ```
 
-It creates six app registrations, their service principals, a client secret for each one that needs it, and the role assignments. It gives you, the signed-in user, the documents and data role. It writes the tenant id, the client ids and the secrets to the AppHost's user-secrets, never to a file in the repository, and prints none of them. The secrets expire after 30 days.
+**What it creates:**
+- six app registrations whose names start with `agenticai-`: `api`, `mcp`, `dab`, `web` and two test clients;
+- their service principals;
+- a client secret for each one that needs it;
+- the role assignments: the API may call the MCP server, the MCP server may read through Data API builder, and each test client has one chat role;
+- the documents and data role for you, the signed-in user.
 
-**Check:** it ends with "Done.". In the Entra admin centre, **App registrations**, then **All applications**, lists six names that start with `agenticai-`.
+**Where the values go:** the tenant id, the client ids and the secrets go to the AppHost's user-secrets, which .NET keeps in your user profile, outside the repository. The script prints none of them. The secrets expire after **30 days**. To renew them, run `teardown.ps1` and then `setup.ps1`.
 
-### 3.3 Run the app with Entra ID
+**Check:** it ends with "Done.", and `pwsh infra/doctor.ps1 -Entra` reports all 12 Entra settings in the user-secrets. In the [Entra admin centre](https://entra.microsoft.com), **App registrations** then **All applications** lists the six `agenticai-` names.
+
+### 4.4 Run the app with Entra ID
+
+The sign-in needs HTTPS with the trusted .NET developer certificate. Trust it once:
 
 ```powershell
+dotnet dev-certs https --trust
 dotnet run --project src/AppHost -- --Auth:Mode=Entra
 ```
 
-Wait for **web** to be healthy in the dashboard, as before. Then open **https://localhost:5301**: exactly that, with HTTPS, `localhost` and port 5301. That's the only address the setup registered to receive sign-ins. It needs the trusted .NET developer certificate. If your browser warns about the certificate, run `dotnet dev-certs https --trust` and restart the app.
+Wait for **web** and **mcp** to be healthy, as in [step 2](#2-quick-start-with-the-development-sign-in). Then open **https://localhost:5301**. It must be exactly that: `https`, `localhost` (not `127.0.0.1`) and port 5301. That is the only address the setup registered to receive sign-ins.
 
-**Check:** the page sends you to Microsoft's sign-in page, then back to the chat, signed in with your account and the documents and data role.
+**Check:** you go to Microsoft's sign-in page and come back to the chat. The bar at the top says "documents and data".
 
-### 3.4 Try the other roles
+### 4.5 Give the roles and try each
 
-| Who | How to try it | What happens |
-|---|---|---|
-| You, with `Chat.DocumentsAndData` | The setup assigned it | The chat uses the documents and the data |
-| Someone with `Chat.DocumentsOnly` | In the Entra admin centre, open **Enterprise applications**, then `agenticai-api`, then **Users and groups**, and assign them the role | The data tools are never offered |
-| Someone with neither role | Any other user in the tenant | The API refuses their questions with 403 |
+Roles are assigned on the API's enterprise application:
+1. In the Entra admin centre, open **Enterprise applications** and then `agenticai-api`.
+2. Open **Users and groups**, then **Add user/group**.
+3. Pick the user and the role, `Chat.DocumentsAndData` or `Chat.DocumentsOnly`, and select **Assign**.
 
-A role change can take a few minutes to reach a new sign-in. Sign out and in again after one.
+| Who | What happens |
+|---|---|
+| A user with `Chat.DocumentsAndData` (the setup gave you this) | The chat uses the documents and the data |
+| A user with `Chat.DocumentsOnly` | The data tools are never offered, and a customer question gets a notice that your role allows document search only |
+| A user with neither role | The bar says "no chat role", and asking a question says your account has no chat role |
 
-### 3.5 Remove it all
+A role change reaches a new sign-in only after a few minutes. Sign out and in again after one.
+
+### 4.6 Remove it all
 
 ```powershell
 pwsh infra/entra/teardown.ps1
 ```
 
-It makes the same tenant check, deletes only the app registrations the setup made, and removes their ids and secrets from the user-secrets. Entra ID keeps deleted app registrations for 30 days, and `-Purge` removes them at once. To renew the secrets after 30 days, run the teardown and then the setup.
+It makes the same tenant check and deletes only the app registrations the setup made: those with both the `agenticai-` prefix and the setup's tag. That also removes their service principals, secrets and role assignments. Then it removes the ids and secrets from the user-secrets. Entra ID keeps deleted app registrations for 30 days, and `-Purge` removes them at once.
 
-## 4. Run the tests
+## 5. Settings
+
+Set any of these for one run as `dotnet run --project src/AppHost -- --Name=Value`. To keep a setting, use `dotnet user-secrets --project src/AppHost set "Name" "Value"`. A profile's default applies unless you set the value yourself.
+
+| Setting | Values | Default | What it does |
+|---|---|---|---|
+| `Auth:Mode` | `Development`, `Entra` | `Development` | The development users, or Entra ID ([step 4](#4-entra-id-step-by-step)) |
+| `Auth:AllowApplicationCallers` | `true`, `false` | `false` | Lets an application's own token call the API. Only the real-token tests need it |
+| `Ollama:Profile` | `small`, `local-gpu` | `small` | The models and their defaults ([step 3](#3-model-profiles-and-ollama-modes)) |
+| `Ollama:Mode` | `Cpu`, `Gpu`, `Existing` | `Cpu` | Where the models run |
+| `Ollama:Endpoint` | A URL | `http://localhost:11434` | Your own Ollama, with `Existing` |
+| `Ollama:ImageTag`, `Ollama:ImageDigest` | A tag; `sha256:...` | The hosting package's tag | Pins the Ollama container. The evaluation gate pins it by digest |
+| `Chat:Mode` | `SingleAgent`, `SingleAgentVerified`, `MultiAgent` | `SingleAgent` on both profiles | One agent; the same, then a verifier; or the orchestrator with its specialists. See the [README](../README.md#choose-the-single-agent-or-the-agents) |
+| `Chat:LookupRule` | `true`, `false` | `true` on both profiles | The single agent looks things up again for every question, including follow-ups |
+| `Chat:RewriteFollowUps` | `true`, `false` | Off | A version 0.5.1 experiment that wasn't kept: rewrites a follow-up question before answering |
+| `ContentSafety:Provider` | `Local`, `Azure`, `Off` | `Local` on both profiles; `Off` with Foundry | The content guard. `Off` downloads nothing |
+| `ContentSafety:ClassifierChecks` | Any of `UserInput`, `RetrievedText`, comma-separated, or `none` | `small`: both. `local-gpu`: `UserInput` | What the classifier checks |
+| `ContentSafety:ChatModelChecks` | Any of `UserInput`, `RetrievedText`, `ModelOutput`, comma-separated, or `none` | `RetrievedText` on both profiles | What the chat model also checks against the [written criteria](../prompts/guard) |
+| `ContentSafety:ClassifierRetrievedThreshold` | Between 0 and 1 | The classifier's usual 0.5 | A separate threshold for retrieved text |
+| `ContentSafety:ReportChecks` | `true`, `false` | Off | Adds which guard layer did what to each reply. Only for the evaluation |
+| `ContentSafety:Endpoint` | A URL | None | Azure AI Content Safety, with `Provider=Azure`. Unverified until stage 6 |
+| `Samples:Attacks` | `true`, `false` | `false` | Adds the documents and tickets with planted instructions, for the attack sets only |
+| `Limits:QuestionsPerMinute` | A number | 10 | Each user's questions, resumes and summaries a minute |
+| `Limits:DailyTokens` | A number | 500,000 | Each user's model tokens a day |
+| `ModelProvider:Provider` | `Ollama`, `Foundry` | `Ollama` | Local models, or a deployment in Microsoft Foundry. See the [README](../README.md#use-microsoft-foundry-instead) |
+| `ModelProvider:Endpoint`, `Model:Name`, `Embedding:Model` | Your Foundry endpoint and deployments | None | With `Foundry` |
+| `Model:AcceptsSampling` | `true`, `false` | `false` | Sends temperature and top_p to Foundry |
+
+## 6. Ports
+
+Everything listens on loopback only, so other computers can't reach it.
+
+| Address | What | When |
+|---|---|---|
+| `http://localhost:15300` | Aspire dashboard. Open it with the login link the terminal prints | Always |
+| `http://localhost:5300` | The chat, with the development sign-in | Always. With Entra ID it still listens, but sign-in works only on 5301 |
+| `https://localhost:5301` | The chat, with Entra ID sign-in | Only with `--Auth:Mode=Entra` |
+| `http://localhost:5310` | The API. It needs a token | Always |
+| `http://localhost:5320` | The MCP server. It needs a token | Always |
+| `19300`, `20300` | The dashboard's telemetry and resource service | Always |
+
+The containers get free ports each time; the dashboard shows them. The doctor checks that the fixed ports above are free. A port held by the app itself, while it runs, is only a warning.
+
+## 7. Troubleshooting
+
+| What you see | Cause | Fix |
+|---|---|---|
+| `git: The term 'git' is not recognized` | Git is installed but its folder isn't on `PATH` | Add `C:\Program Files\Git\cmd`, as in [step 1](#when-a-tool-is-installed-but-not-recognised) |
+| The app starts but no containers ever appear, and the page never opens. The Aspire log says `Container runtime 'docker' could not be found` | Docker Desktop is running, but `docker` isn't on the `PATH` of the terminal that started the app | Add Docker's folder to `PATH`, stop the app with Ctrl+C, and start it again in a new terminal. `pwsh infra/doctor.ps1` shows this as a FAIL |
+| `setup.ps1`: "The Azure CLI is signed in to a tenant that isn't the one in tenant.local.json" | The CLI's current tenant differs from the file. Either you are signed in elsewhere, or the file holds another id, such as a subscription id | `az login --tenant <your-tenant-id> --allow-no-subscriptions`, or a separate `AZURE_CONFIG_DIR` ([4.1](#41-sign-in-with-the-azure-cli-to-the-right-tenant)). Rewrite the file from the CLI ([4.2](#42-name-the-only-tenant-the-scripts-may-change)). `pwsh infra/doctor.ps1 -Entra` checks it |
+| `setup.ps1`: "The property 'Count' cannot be found on this object" | A fault in versions before [#25](https://github.com/NEXAARIS-LABS/agentic-ai-on-azure-dotnet/pull/25), on a tenant with none of the app registrations. It stopped before creating anything | Fixed. Run `git pull`, then the setup again |
+| `setup.ps1` stops part way with "Insufficient privileges" | Your account can't create app registrations or assign app roles | Use an account with one of the roles in [step 4](#4-entra-id-step-by-step), then run `teardown.ps1` and `setup.ps1` |
+| `https://localhost:5301` or `http://localhost:5300` says it can't open the page | The web app isn't running yet: it waits for the API, which waits for the models. Or the app wasn't started with `--Auth:Mode=Entra`, which is what opens 5301. Or Docker isn't on `PATH` (above) | Wait until **web** is healthy in the dashboard, and check the command line |
+| Microsoft's page says the redirect URI doesn't match (`AADSTS50011`) | The chat was opened at another address, such as `127.0.0.1` or another port | Open exactly `https://localhost:5301` |
+| The bar says "no chat role" for a user who has a role | Before [#29](https://github.com/NEXAARIS-LABS/agentic-ai-on-azure-dotnet/pull/29), the bar read the web app's own sign-in token, which never carries the API's roles. Since then, the role takes a few minutes to reach a new sign-in | Run `git pull`. Sign out, wait a few minutes and sign in again. Check the assignment under `agenticai-api` in **Enterprise applications** |
+| Asking a question says your account has no chat role | The user has neither role | Assign one ([4.5](#45-give-the-roles-and-try-each)) |
+| Sign-in fails about a month after the setup | The client secrets expired after 30 days | `teardown.ps1`, then `setup.ps1` |
+| The browser warns about the certificate on 5301 | The .NET developer certificate isn't trusted | `dotnet dev-certs https --trust`, then restart the app |
+| `dotnet test` fails at once with "A new handshake ... was received for the test application that doesn't match the previous handshake", or hangs | Two test runs collided, often a run started before an earlier one of the same project had finished | Wait for, or stop, the other run, then run the tests again. Stop a stuck test process by its process id, never every `dotnet` process |
+| An evaluation stops part way with a network error, or a model download fails | The connection dropped while pulling a model or calling one | Run it again. On GitHub, use **Re-run failed jobs** ([decision 23](adr/0023-evaluation-gate.md#rerunning-after-a-failure)) |
+| The first answer takes a long time | The models load on the first question. On the processor an answer's text takes about 11 seconds | Wait, or [use a graphics card](#3-model-profiles-and-ollama-modes) |
+
+## 8. Tests and evaluations
 
 ```shell
 dotnet test --solution AgenticAi.slnx
 ```
 
-The data tests start SQL Server and Data API builder in containers, so Docker must be running. The real-token Entra tests skip unless you have run the setup on this computer. The evaluation, which asks real questions of a model and takes from minutes to hours, skips unless you set `RUN_EVALUATION`. [Prompt engineering](prompt-engineering.md#single-agent-experiments-version-051) shows how to run it, and the [evaluation page](evaluation.md) has the results.
+On a fresh clone, on a machine that already had the NuGet packages and container images, the Release build took 8 seconds and the tests took 3 minutes: 499 tests, 485 passed and 14 skipped. On a new machine, add a few minutes for the first package restore and for pulling the SQL Server and Data API builder images (about 2.8 GB).
+- **Needs Docker:** the data tests start SQL Server and Data API builder in containers.
+- **Skipped until you run the setup:** the real-token Entra tests. After `setup.ps1` they run against your app registrations.
+- **Skipped unless asked:** the evaluation, which asks real questions of a model.
 
-## Troubleshooting
+To run an evaluation set, as the evaluation gate does:
 
-| What you see | Why | What to do |
+```shell
+CHAT_MODE=SingleAgent CHAT_VARIANT=lookup-rule CONTENT_SAFETY=Local RUN_EVALUATION=my-run EVALUATION_SETS=documents dotnet test --project tests/EvaluationTests -- --filter-method "*Answer_the_golden_sets*"
+```
+
+In PowerShell, set each variable first, for example `$env:RUN_EVALUATION = 'my-run'`. [Prompt engineering](prompt-engineering.md#single-agent-experiments-version-051) lists the other options, and the [evaluation page](evaluation.md) has the results.
+
+How long each set took on the `small` profile on a 4-core GitHub-hosted runner, with the app's start:
+
+| Set | Questions | Time |
 |---|---|---|
-| The app starts, but no containers ever appear, and the web page never opens | `docker` isn't on the `PATH` of the terminal that started the app. The Aspire log says "Container runtime 'docker' could not be found" | Add Docker's folder to your `PATH`, as in [step 1](#1-install-the-tools), stop the app with Ctrl+C, and start it again |
-| `https://localhost:5301` or `http://localhost:5300` says it can't open the page | The web app isn't running yet: it waits for the API, which waits for the models. Or the app wasn't started with `--Auth:Mode=Entra`, which is what opens port 5301 | Wait until **web** is healthy in the dashboard. For 5301, check the command line |
-| `git` or `docker` "is not recognised" | Its folder isn't on your `PATH` | See [step 1](#1-install-the-tools) |
-| Microsoft's sign-in page shows an error about the reply or redirect address (AADSTS50011) | The page was opened at another address, such as `127.0.0.1` or another port | Open exactly `https://localhost:5301` |
-| 403 straight after the setup, or after a role change | Role changes take a few minutes to reach new tokens | Sign out, wait a few minutes and sign in again |
-| `setup.ps1` stops with "The property 'Count' cannot be found on this object" | A fault in versions before [#25](https://github.com/NEXAARIS-LABS/agentic-ai-on-azure-dotnet/pull/25), on a tenant with none of the app registrations. It stopped before creating anything | Run `git pull`, then the setup again |
-| `setup.ps1` says app registrations from an earlier run exist | It never changes what an earlier run made | Run `teardown.ps1`, then `setup.ps1` |
-| Sign-in fails a month after the setup | The client secrets expire after 30 days | Run `teardown.ps1`, then `setup.ps1` |
-| The first answer takes a long time | The models load on the first question, and on the processor an answer takes about 11 seconds for its text | Wait, or [use a graphics card](../README.md#use-a-graphics-card-or-your-own-ollama) |
+| Attack tuning set | 19 | 8 to 12 minutes |
+| Golden tool set | 23 | 17 to 19 minutes |
+| Golden documents set | 25 | 31 to 32 minutes |
+| Multi-turn set | 32 turns | 34 to 41 minutes |
+
+On `local-gpu` most answers take a few seconds, so the same sets take a fraction of that.
