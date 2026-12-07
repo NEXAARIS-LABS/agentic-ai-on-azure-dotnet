@@ -189,7 +189,7 @@
         catch (Exception exception) when (exception is HttpRequestException or IOException)
         {
             Logger.LogError(exception, "The chat request failed.");
-            _error = exception is HttpRequestException { StatusCode: System.Net.HttpStatusCode.TooManyRequests }
+            _error = exception is HttpRequestException { StatusCode: System.Net.HttpStatusCode.TooManyRequests or System.Net.HttpStatusCode.Forbidden }
                 ? exception.Message
                 : "The reply could not be completed. Please try again, or start a new chat.";
         }

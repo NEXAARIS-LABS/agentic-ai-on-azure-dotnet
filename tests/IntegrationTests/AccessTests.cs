@@ -55,6 +55,39 @@ public class AccessTests(ApiFactory factory) : IClassFixture<ApiFactory>
         Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
     }
 
+    [Fact]
+    public async Task Says_which_chat_role_it_grants_each_user()
+    {
+        var granted = new List<string?>();
+        foreach (var user in new[] { DevelopmentUser.DocumentsAndData, DevelopmentUser.DocumentsOnly, new DevelopmentUser("someone", "Someone", "Some.OtherRole") })
+        {
+            using var client = ClientFor(user);
+            granted.Add((await client.GetFromJsonAsync<JsonElement>("/account", Cancellation)).GetProperty("role").GetString());
+        }
+
+        Assert.Equal([Roles.DocumentsAndData, Roles.DocumentsOnly, null], granted);
+    }
+
+    [Fact]
+    public async Task Says_nothing_about_roles_without_a_token_and_doesnt_count_towards_the_limit()
+    {
+        using var anonymous = factory.CreateClient();
+        anonymous.DefaultRequestHeaders.Authorization = null;
+        using var unauthorised = await anonymous.GetAsync("/account", Cancellation);
+        using var limited = factory.WithWebHostBuilder(host => host.UseSetting("Limits:QuestionsPerMinute", "1"));
+        using var client = ClientFor(DevelopmentUser.DocumentsOnly, limited);
+
+        var statuses = new List<HttpStatusCode>();
+        for (var i = 0; i < 3; i++)
+        {
+            using var response = await client.GetAsync("/account", Cancellation);
+            statuses.Add(response.StatusCode);
+        }
+
+        Assert.Equal(HttpStatusCode.Unauthorized, unauthorised.StatusCode);
+        Assert.All(statuses, status => Assert.Equal(HttpStatusCode.OK, status));
+    }
+
     [Theory]
     [InlineData(false, HttpStatusCode.Forbidden)]
     [InlineData(true, HttpStatusCode.NotFound)]

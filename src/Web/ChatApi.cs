@@ -1,5 +1,6 @@
 using System.Net;
 using System.Net.Http.Headers;
+using System.Net.Http.Json;
 using System.Net.ServerSentEvents;
 using System.Runtime.CompilerServices;
 using System.Text.Json;
@@ -76,6 +77,20 @@ internal sealed class ChatApi(HttpClient http, AuthenticationStateProvider authe
         }
     }
 
+    /// <summary>
+    /// The chat role the API grants the signed-in user, or null if it grants none. The page shows this, not the role in
+    /// the web app's own sign-in token, which with Entra ID doesn't carry the API's roles.
+    /// </summary>
+    public async Task<string?> GetRoleAsync(CancellationToken cancellationToken)
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Get, "/account");
+        using var response = await SendAsync(request, cancellationToken);
+        await EnsureSuccessAsync(response, cancellationToken);
+        return (await response.Content.ReadFromJsonAsync<AccountResponse>(cancellationToken))?.Role;
+    }
+
+    private sealed record AccountResponse(string? Role);
+
     private async IAsyncEnumerable<SseItem<string>> StreamAsync(
         HttpRequestMessage request, [EnumeratorCancellation] CancellationToken cancellationToken)
     {
@@ -112,6 +127,12 @@ internal sealed class ChatApi(HttpClient http, AuthenticationStateProvider authe
         {
             using var problem = JsonDocument.Parse(await response.Content.ReadAsStringAsync(cancellationToken));
             detail = problem.RootElement.TryGetProperty("detail", out var value) ? value.GetString() : null;
+        }
+
+        // A signed-in user without either chat role. Roles are assigned on the agenticai-api enterprise application.
+        if (response.StatusCode is HttpStatusCode.Forbidden)
+        {
+            detail = "Your account has no chat role. Ask an administrator to give you Chat.DocumentsAndData or Chat.DocumentsOnly, then sign out and in again.";
         }
 
         throw new HttpRequestException(detail ?? $"The API answered {(int)response.StatusCode}.", null, response.StatusCode);

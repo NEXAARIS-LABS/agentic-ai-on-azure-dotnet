@@ -79,5 +79,6 @@ app.UseAuthorization();
 app.UseRateLimiter();
 app.MapDefaultEndpoints();
 app.MapChat();
+app.MapAccount();
 
 app.Run();
