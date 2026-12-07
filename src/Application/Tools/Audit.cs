@@ -23,9 +23,22 @@ public interface IAuditLog
     void Record(ToolAudit entry);
 }
 
-/// <summary>Who is calling the tools of one reply, and where their calls are recorded.</summary>
-internal sealed record ToolContext(ChatUser User, IAuditLog Audit, TimeProvider Time)
+/// <summary>
+/// Who is calling the tools of one reply, where their calls are recorded, and the guard that checks what they return
+/// before the model sees it.
+/// </summary>
+/// <param name="QuestionCheck">The guard's check of the question, if it is still running as the model starts.</param>
+internal sealed record ToolContext(
+    ChatUser User, IAuditLog Audit, TimeProvider Time, Safety.IContentGuard? Guard = null, Task<Safety.GuardVerdict>? QuestionCheck = null)
 {
+    public Safety.IContentGuard Checks => Guard ?? Safety.NoGuard.Instance;
+
+    /// <summary>
+    /// True once the question has passed the guard. The reply already waits for the check before the first tool call,
+    /// so this only matters if a tool were ever run before the model's first update was passed on.
+    /// </summary>
+    public async Task<bool> QuestionPassedAsync() => QuestionCheck is null || !(await QuestionCheck).IsBlocked;
+
     public void Record(string tool, int? count, ToolOutcome outcome) =>
         Audit.Record(new ToolAudit(User.Id, tool, Time.GetUtcNow(), count, outcome));
 }

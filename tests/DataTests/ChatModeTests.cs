@@ -49,6 +49,86 @@ public class ChatModeTests
     }
 
     [Fact]
+    public async Task Adds_the_attack_tickets_only_when_asked()
+    {
+        var on = await EnvironmentOfAsync("migrator", "--Samples:Attacks=true");
+        var off = await EnvironmentOfAsync("migrator");
+
+        Assert.Equal("true", on["Migration__AttackData"]);
+        Assert.DoesNotContain("Migration__AttackData", off.Keys);
+    }
+
+    [Theory]
+    [InlineData("Local", "RetrievedText", "--Ollama:Profile=small")]
+    [InlineData("Local", "RetrievedText", "--Ollama:Profile=local-gpu")]
+    [InlineData("Off", "", "--Ollama:Profile=local-gpu", "--ContentSafety:Provider=Off")]
+    [InlineData("Off", "", "--ModelProvider:Provider=Foundry", "--Model:Name=chat", "--Embedding:Model=embedding")]
+    [InlineData("Local", "", "--Ollama:Profile=local-gpu", "--ContentSafety:ChatModelChecks=none")]
+    [InlineData("Local", "RetrievedText", "--Ollama:Profile=local-gpu", "--ContentSafety:ChatModelChecks=RetrievedText")]
+    public async Task Gives_the_api_the_profiles_guard_unless_another_is_chosen(string provider, string checks, params string[] args)
+    {
+        var environment = await EnvironmentAsync(args);
+
+        Assert.Equal(provider, environment["ContentSafety__Provider"]);
+        Assert.Equal(
+            checks,
+            string.Join(",", environment.Where(pair => pair.Key.StartsWith("ContentSafety__ChatModelChecks__", StringComparison.Ordinal))
+                .OrderBy(pair => pair.Key, StringComparer.Ordinal).Select(pair => pair.Value)));
+        Assert.Equal(provider == "Local", environment.ContainsKey("ContentSafety__Classifier__ModelSha256"));
+    }
+
+    [Theory]
+    [InlineData("UserInput", null, "--Ollama:Profile=local-gpu")]
+    [InlineData("", null, "--Ollama:Profile=small")]
+    [InlineData("UserInput,RetrievedText", null, "--Ollama:Profile=local-gpu", "--ContentSafety:ClassifierChecks=UserInput,RetrievedText")]
+    [InlineData("", "0.95", "--Ollama:Profile=small", "--ContentSafety:ClassifierRetrievedThreshold=0.95")]
+    public async Task Gives_the_classifier_its_targets_and_threshold_for_retrieved_text_when_chosen(
+        string checks, string? threshold, params string[] args)
+    {
+        var environment = await EnvironmentAsync(args);
+
+        Assert.Equal(
+            checks,
+            string.Join(",", environment.Where(pair => pair.Key.StartsWith("ContentSafety__Classifier__Checks__", StringComparison.Ordinal))
+                .OrderBy(pair => pair.Key, StringComparer.Ordinal).Select(pair => pair.Value)));
+        Assert.Equal(threshold, environment.GetValueOrDefault("ContentSafety__Classifier__RetrievedThreshold") as string);
+    }
+
+    [Fact]
+    public async Task Reports_the_guards_checks_only_when_the_evaluation_asks()
+    {
+        var on = await EnvironmentAsync("--ContentSafety:ReportChecks=true");
+        var off = await EnvironmentAsync();
+
+        Assert.Equal("true", on["ContentSafety__ReportChecks"]);
+        Assert.DoesNotContain("ContentSafety__ReportChecks", off.Keys);
+    }
+
+    [Theory]
+    [InlineData("local-gpu", "2")]
+    [InlineData("small", null)]
+    public async Task Lets_ollama_serve_two_requests_at_once_on_the_graphics_card(string profile, string? parallel)
+    {
+        var environment = await EnvironmentOfAsync("ollama", $"--Ollama:Profile={profile}", $"--Ollama:Mode={(profile == "small" ? "Cpu" : "Gpu")}");
+
+        Assert.Equal(parallel, environment.GetValueOrDefault("OLLAMA_NUM_PARALLEL") as string);
+    }
+
+    [Fact]
+    public void Pins_the_classifier_to_a_revision_with_a_checksum_for_each_file()
+    {
+        using var settings = JsonDocument.Parse(File.ReadAllText(Path.Combine(RepositoryRoot(), "src", "AppHost", "appsettings.json")));
+        var classifier = settings.RootElement.GetProperty("Classifier");
+
+        Assert.Matches("^[0-9a-f]{40}$", classifier.GetProperty("Revision").GetString());
+        Assert.All(classifier.GetProperty("Files").EnumerateArray(), file =>
+        {
+            Assert.Matches("^[0-9a-f]{64}$", file.GetProperty("Sha256").GetString());
+            Assert.True(file.GetProperty("Bytes").GetInt64() > 0);
+        });
+    }
+
+    [Fact]
     public void A_fresh_clone_uses_the_small_profile()
     {
         using var settings = JsonDocument.Parse(File.ReadAllText(Path.Combine(RepositoryRoot(), "src", "AppHost", "appsettings.json")));
@@ -58,10 +138,12 @@ public class ChatModeTests
     }
 
     // The API's environment variables as the AppHost sets them.
-    private static async Task<Dictionary<string, object>> EnvironmentAsync(params string[] args)
+    private static Task<Dictionary<string, object>> EnvironmentAsync(params string[] args) => EnvironmentOfAsync("api", args);
+
+    private static async Task<Dictionary<string, object>> EnvironmentOfAsync(string resource, params string[] args)
     {
         var builder = await DistributedApplicationTestingBuilder.CreateAsync(typeof(SampleDocuments), args, Cancellation);
-        var api = builder.Resources.OfType<IResourceWithEnvironment>().Single(resource => resource.Name == "api");
+        var api = builder.Resources.OfType<IResourceWithEnvironment>().Single(item => item.Name == resource);
 
         // Publish mode describes references without allocating their endpoints, so nothing needs to run.
         var context = new EnvironmentCallbackContext(

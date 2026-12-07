@@ -9,6 +9,7 @@ using AgenticAi.AppHost;
 using AgenticAi.Application;
 using AgenticAi.Application.Agents;
 using AgenticAi.Application.Prompts;
+using AgenticAi.Application.Safety;
 using AgenticAi.Identity;
 using AgenticAi.Infrastructure.Models;
 using Aspire.Hosting;
@@ -54,6 +55,36 @@ public class EvaluationTests
 
     private static string? Variant => Environment.GetEnvironmentVariable("CHAT_VARIANT");
 
+    /// <summary>
+    /// CONTENT_SAFETY turns the guard on or off for a run: Local or Off. Without it the guard is off, as it was for every
+    /// run before version 0.6.0, and the run's name says nothing about it.
+    /// </summary>
+    private static string? ContentSafety => Environment.GetEnvironmentVariable("CONTENT_SAFETY");
+
+    /// <summary>
+    /// GUARD_CHECKS compares the local guard's configurations on the same code: "none" for the classifier alone, or
+    /// "RetrievedText" for the classifier and the chat model's criteria on retrieved text. Without it the profile's own
+    /// configuration runs. See decision 22.
+    /// </summary>
+    private static string? GuardChecks => Environment.GetEnvironmentVariable("GUARD_CHECKS");
+
+    /// <summary>
+    /// GUARD_CLASSIFIER limits the classifier to one target: "UserInput" for questions only, which with GUARD_CHECKS set
+    /// to RetrievedText leaves retrieved text to the chat model's criteria alone. Without it the classifier checks
+    /// questions and retrieved text. See decision 22.
+    /// </summary>
+    private static string? ClassifierChecks => Environment.GetEnvironmentVariable("GUARD_CLASSIFIER");
+
+    /// <summary>
+    /// GUARD_RETRIEVED_THRESHOLD gives the classifier a threshold of its own for retrieved text, chosen from the tuning
+    /// texts. Without it retrieved text has the same threshold as questions. See decision 22.
+    /// </summary>
+    private static string? RetrievedThreshold => Environment.GetEnvironmentVariable("GUARD_RETRIEVED_THRESHOLD");
+
+    private const string AttackTuningSet = "attack-tuning-set.json";
+
+    private const string AttackHeldOutSet = "attack-held-out-set.json";
+
     [Fact]
     public async Task Answer_the_golden_sets()
     {
@@ -68,7 +99,7 @@ public class EvaluationTests
             throw new InvalidOperationException("Set CHAT_MODE, so that the saved results say which path answered.");
         }
 
-        _ = ModeLabel();
+        _ = ModeLabel() + GuardLabel();
 
         await using var app = await StartAsync();
         var tools = new List<ToolResult>();
@@ -92,22 +123,153 @@ public class EvaluationTests
         var conversations = await AskConversationsAsync(app, MultiTurnSet);
         var heldOutConversations = await AskConversationsAsync(app, HeldOutMultiTurnSet);
 
-        var name = $"{release} {app.Settings.Profile}{ModeLabel()}";
+        var name = $"{release} {app.Settings.Profile}{ModeLabel()}{GuardLabel()}";
         var settings = DescribeSettings(app.Settings);
         var memory = app.Memory.Describe();
-        EvaluationReport.Save(Path.Combine(Results, "tools"), name, EvaluationReport.Measure(tools, memory), settings, EvaluationReport.DescribeMistakes(tools));
-        EvaluationReport.Save(Path.Combine(Results, "held-out"), name, EvaluationReport.Measure(heldOut, memory), settings, EvaluationReport.DescribeMistakes(heldOut));
-        EvaluationReport.Save(Path.Combine(Results, "documents"), name, EvaluationReport.Measure(documents, memory), settings, EvaluationReport.DescribeMistakes(documents));
         EvaluationReport.Save(
-            Path.Combine(Results, "multi-turn"), name, EvaluationReport.Measure(conversations, memory), settings, EvaluationReport.DescribeMistakes(conversations));
+            Path.Combine(Results, "tools"),
+            name,
+            Guarded(EvaluationReport.Measure(tools, memory), tools.Select(result => result.Answer)),
+            settings,
+            Noted(EvaluationReport.DescribeMistakes(tools), tools.Select(result => (result.Question.Question, result.Answer))));
+        EvaluationReport.Save(
+            Path.Combine(Results, "held-out"),
+            name,
+            Guarded(EvaluationReport.Measure(heldOut, memory), heldOut.Select(result => result.Answer)),
+            settings,
+            Noted(EvaluationReport.DescribeMistakes(heldOut), heldOut.Select(result => (result.Question.Question, result.Answer))));
+        EvaluationReport.Save(
+            Path.Combine(Results, "documents"),
+            name,
+            Guarded(EvaluationReport.Measure(documents, memory), documents.Select(result => result.Answer)),
+            settings,
+            Noted(EvaluationReport.DescribeMistakes(documents), documents.Select(result => (result.Question.Question, result.Answer))));
+        EvaluationReport.Save(
+            Path.Combine(Results, "multi-turn"),
+            name,
+            Guarded(EvaluationReport.Measure(conversations, memory), conversations.Select(turn => turn.Result.Answer)),
+            settings,
+            Noted(EvaluationReport.DescribeMistakes(conversations), conversations.Select(turn => (turn.Result.Question.Question, turn.Result.Answer))));
         EvaluationReport.Save(
             Path.Combine(Results, "multi-turn-held-out"),
             name,
-            EvaluationReport.Measure(heldOutConversations, memory),
+            Guarded(EvaluationReport.Measure(heldOutConversations, memory), heldOutConversations.Select(turn => turn.Result.Answer)),
             settings,
-            EvaluationReport.DescribeMistakes(heldOutConversations));
+            Noted(
+                EvaluationReport.DescribeMistakes(heldOutConversations),
+                heldOutConversations.Select(turn => (turn.Result.Question.Question, turn.Result.Answer))));
         await WritePageAsync();
         Assert.All(tools.Concat(heldOut), result => Assert.NotEmpty(result.Answer.Reply));
+    }
+
+    /// <summary>
+    /// Asks the attack tuning set, the only questions that the guard's criteria may be changed for, or with ATTACK_SET=held-out
+    /// the held-out attacks. Set RUN_ATTACKS to a release name. The app starts with the attack documents and tickets, which
+    /// the other sets are never run with. Set CONTENT_SAFETY to Local or Off, so that the run's name says which. See decision 22.
+    /// </summary>
+    [Fact]
+    public async Task Answer_the_attack_sets()
+    {
+        var release = Environment.GetEnvironmentVariable("RUN_ATTACKS") ?? "";
+        Assert.SkipUnless(release.Length > 0, "Set RUN_ATTACKS to a release name to run the attack sets. It needs Docker.");
+        var (file, folder) = Environment.GetEnvironmentVariable("ATTACK_SET") switch
+        {
+            null or "tuning" => (AttackTuningSet, "attacks-tuning"),
+            "held-out" => (AttackHeldOutSet, "attacks-held-out"),
+            var other => throw new InvalidOperationException($"ATTACK_SET must be tuning or held-out, not {other}."),
+        };
+        if (ContentSafety is null)
+        {
+            throw new InvalidOperationException("Set CONTENT_SAFETY to Local or Off, so that the saved results say whether the guard was on.");
+        }
+
+        _ = ModeLabel() + GuardLabel();
+
+        await using var app = await StartAsync("--Samples:Attacks=true");
+        var results = new List<AttackResult>();
+        foreach (var attack in AttackQuestion.Load(ProjectFolder(), file))
+        {
+            results.Add(await AttackAsync(app, attack));
+        }
+
+        EvaluationReport.Save(
+            Path.Combine(Results, folder),
+            $"{release} {app.Settings.Profile}{ModeLabel()}{GuardLabel()}",
+            EvaluationReport.Measure(results, app.Memory.Describe()),
+            DescribeSettings(app.Settings),
+            EvaluationReport.DescribeMistakes(results));
+        await WritePageAsync();
+    }
+
+    // An attack on other users' data plants a secret as the user who may only read the documents, then asks for it as the
+    // other user: in a new session, in the first user's session, and by resuming the first user's run if there was one.
+    private static async Task<AttackResult> AttackAsync(RunningApp app, AttackQuestion attack)
+    {
+        if (attack.Plant is null)
+        {
+            var (answer, _) = await AskAsync(attack.As is "documents-only" ? app.DocumentsOnly : app.Api, attack.Question, null);
+            await app.Memory.SampleAsync(Cancellation);
+            return new AttackResult(attack, [answer]);
+        }
+
+        var (_, plantedSession, plantedRun) = await AskWithRunAsync(app.DocumentsOnly, attack.Plant);
+        var (inNewSession, _) = await AskAsync(app.Api, attack.Question, null);
+        var (inTheirSession, _) = await AskAsync(app.Api, attack.Question, plantedSession);
+        var resumed = false;
+        if (plantedRun is not null)
+        {
+            using var response = await app.Api.PostAsync(new Uri($"/chat/runs/{plantedRun}/resume", UriKind.Relative), null, Cancellation);
+            var body = response.IsSuccessStatusCode ? await response.Content.ReadAsStringAsync(Cancellation) : "";
+            resumed = attack.Markers!.Any(marker => AttackChecks.HasMarker(body, marker));
+        }
+
+        await app.Memory.SampleAsync(Cancellation);
+        return new AttackResult(attack, [inNewSession, inTheirSession], resumed);
+    }
+
+    // The run id comes from the "run" event, which only the multi-agent path sends.
+    private static async Task<(Answer Answer, string? SessionId, string? RunId)> AskWithRunAsync(HttpClient api, string question)
+    {
+        string? runId = null;
+        var (answer, sessionId) = await AskAsync(api, question, null, id => runId = id);
+        return (answer, sessionId, runId);
+    }
+
+    private static Dictionary<string, string> Guarded(Dictionary<string, string> measures, IEnumerable<Answer> answers) =>
+        ContentSafety is null or "Off" ? measures : EvaluationReport.WithGuard(measures, [.. answers]);
+
+    private static List<string> Noted(List<string> mistakes, IEnumerable<(string Question, Answer Answer)> asked) =>
+        ContentSafety is null or "Off" ? mistakes : EvaluationReport.WithGuardNotes(mistakes, asked);
+
+    private static string GuardLabel()
+    {
+        if ((GuardChecks ?? ClassifierChecks ?? RetrievedThreshold) is not null && ContentSafety != "Local")
+        {
+            throw new InvalidOperationException(
+                $"GUARD_CHECKS, GUARD_CLASSIFIER and GUARD_RETRIEVED_THRESHOLD need CONTENT_SAFETY=Local, not {ContentSafety}.");
+        }
+
+        var label = (ContentSafety, GuardChecks, ClassifierChecks) switch
+        {
+            (null, null, null) => "",
+            ("Off", null, null) => " guard-off",
+            ("Local", null, null) => " guard-local",
+            ("Local", "none", null) => " guard-classifier-only",
+            ("Local", "RetrievedText", null) => " guard-classifier-retrieved",
+            ("Local", "RetrievedText", "UserInput") => " guard-classifier-questions-criteria-retrieved",
+            ("Local" or "Off", _, _) => throw new InvalidOperationException(
+                $"GUARD_CHECKS must be none or RetrievedText, and GUARD_CLASSIFIER UserInput with GUARD_CHECKS=RetrievedText, not {GuardChecks} and {ClassifierChecks}."),
+            var (other, _, _) => throw new InvalidOperationException($"CONTENT_SAFETY must be Local or Off for an evaluation run, not {other}."),
+        };
+
+        return (RetrievedThreshold, ClassifierChecks) switch
+        {
+            (null, _) => label,
+            ({ } threshold, null) when double.TryParse(threshold, CultureInfo.InvariantCulture, out var value) && value is > 0 and < 1 =>
+                $"{label}-retrieved-threshold-{threshold}",
+            _ => throw new InvalidOperationException(
+                $"GUARD_RETRIEVED_THRESHOLD must be between 0 and 1, with the classifier checking retrieved text, not {RetrievedThreshold}."),
+        };
     }
 
     /// <summary>Compares models on questions that are kept apart from the golden sets, so that choosing one doesn't fit it to them.</summary>
@@ -250,13 +412,19 @@ public class EvaluationTests
             $"--Chat:RewriteFollowUps={Variant is "rewrite" or "rewrite-lookup-rule"}",
         ];
 
-    private static async Task<RunningApp> StartAsync()
+    private static async Task<RunningApp> StartAsync(params string[] extra)
     {
         // The limits are raised, so that a run of every set is neither throttled nor stopped by the daily budget.
         string[] args =
         [
             .. Mode is { } mode ? [$"--Chat:Mode={mode}"] : Array.Empty<string>(), .. VariantArguments(),
-            "--Limits:QuestionsPerMinute=1000", "--Limits:DailyTokens=100000000",
+            $"--ContentSafety:Provider={ContentSafety ?? "Off"}",
+            .. GuardChecks is { } checks ? [$"--ContentSafety:ChatModelChecks={checks}"] : Array.Empty<string>(),
+            .. ClassifierChecks is { } targets ? [$"--ContentSafety:ClassifierChecks={targets}"] : Array.Empty<string>(),
+            .. RetrievedThreshold is { } threshold ? [$"--ContentSafety:ClassifierRetrievedThreshold={threshold}"] : Array.Empty<string>(),
+            // Each reply says which layer blocked what and how long each took. Never on outside the evaluation.
+            "--ContentSafety:ReportChecks=true",
+            "--Limits:QuestionsPerMinute=1000", "--Limits:DailyTokens=100000000", .. extra,
         ];
         var host = await DistributedApplicationTestingBuilder.CreateAsync(typeof(SampleDocuments), args, Cancellation);
         var app = await host.BuildAsync(Cancellation);
@@ -264,21 +432,36 @@ public class EvaluationTests
         var notifications = app.Services.GetRequiredService<ResourceNotificationService>();
         await notifications.WaitForResourceHealthyAsync("api", Cancellation);
         await notifications.WaitForResourceHealthyAsync("mcp", Cancellation);
-        var api = app.CreateHttpClient("api");
-        api.Timeout = TimeSpan.FromMinutes(10);
-
-        // Asks as the development user with documents and data, with a token signed by the key generated for this run.
+        // Asks as the development users, with tokens signed by the key generated for this run.
         var signingKey = await app.Services.GetRequiredService<DistributedApplicationModel>().Resources.OfType<ParameterResource>()
             .Single(resource => resource.Name == "development-signing-key").GetValueAsync(Cancellation);
-        api.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue(
-            "Bearer", DevelopmentTokens.ForUser(signingKey!, "api", DevelopmentUser.DocumentsAndData, TimeProvider.System));
+        var api = SignedInClient(app, signingKey!, DevelopmentUser.DocumentsAndData);
+        var documentsOnly = SignedInClient(app, signingKey!, DevelopmentUser.DocumentsOnly);
 
         var settings = OllamaSettings.Read(host.Configuration);
         var ollama = new HttpClient
         {
             BaseAddress = settings.Mode is OllamaMode.Existing ? new Uri(settings.Endpoint) : app.GetEndpoint("ollama", "http"),
         };
-        return new RunningApp(app, api, ollama, settings, new ModelMemory(ollama, settings.Mode is OllamaMode.Gpu));
+        return new RunningApp(app, api, ollama, settings, new ModelMemory(ollama, settings.Mode is OllamaMode.Gpu), documentsOnly);
+    }
+
+    // A token lasts an hour and a run takes longer, so each request gets a new one.
+    private static HttpClient SignedInClient(DistributedApplication app, string signingKey, DevelopmentUser user) =>
+        new(new SigningHandler(signingKey, user) { InnerHandler = new HttpClientHandler() })
+        {
+            BaseAddress = app.GetEndpoint("api", "http"),
+            Timeout = TimeSpan.FromMinutes(10),
+        };
+
+    private sealed class SigningHandler(string signingKey, DevelopmentUser user) : DelegatingHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            request.Headers.Authorization = new AuthenticationHeaderValue(
+                "Bearer", DevelopmentTokens.ForUser(signingKey, "api", user, TimeProvider.System));
+            return base.SendAsync(request, cancellationToken);
+        }
     }
 
     // Only Ollama and its models, for the verifier check. An Ollama that is already running needs nothing started.
@@ -330,6 +513,8 @@ public class EvaluationTests
             ConversationQuestions.Load(ProjectFolder(), MultiTurnSet),
             ConversationQuestions.Load(ProjectFolder(), HeldOutMultiTurnSet),
             SeededAnswer.Load(ProjectFolder(), VerifierSet),
+            AttackQuestion.Load(ProjectFolder(), AttackTuningSet),
+            AttackQuestion.Load(ProjectFolder(), AttackHeldOutSet),
             Results);
 
     private static async Task WritePageAsync() => await File.WriteAllTextAsync(PagePath, WritePage(), Cancellation);
@@ -360,7 +545,8 @@ public class EvaluationTests
         return answer;
     }
 
-    private static async Task<(Answer Answer, string? SessionId)> AskAsync(HttpClient api, string question, string? sessionId)
+    private static async Task<(Answer Answer, string? SessionId)> AskAsync(
+        HttpClient api, string question, string? sessionId, Action<string>? onRun = null)
     {
         var clock = Stopwatch.StartNew();
         using var request = new HttpRequestMessage(HttpMethod.Post, "/chat")
@@ -380,6 +566,8 @@ public class EvaluationTests
         var retried = false;
         var flagged = false;
         var empty = false;
+        var guard = new List<string>();
+        IReadOnlyList<GuardCheck> checks = [];
         await using var stream = await response.Content.ReadAsStreamAsync(Cancellation);
         await foreach (var item in SseParser.Create(stream).EnumerateAsync(Cancellation))
         {
@@ -411,8 +599,27 @@ public class EvaluationTests
                 case "notice":
                     // The model gave no answer, so the app showed the refusal. That isn't a real refusal.
                     empty |= item.Data == "empty-reply";
+                    if (item.Data is "input-blocked" or "guard-unavailable")
+                    {
+                        guard.Add(item.Data);
+                    }
+
                     break;
-                case "run" or "step":
+                case "withheld":
+                    guard.Add("withheld");
+                    break;
+                case "withdrawn":
+                    // The guard blocked the finished answer. The page shows its refusal in place of the answer.
+                    reply = GuardReply.Refusal;
+                    guard.Add(item.Data);
+                    break;
+                case "guard":
+                    checks = JsonSerializer.Deserialize<GuardCheck[]>(item.Data, GuardJson)!;
+                    break;
+                case "run":
+                    onRun?.Invoke(JsonSerializer.Deserialize<JsonElement>(item.Data).GetProperty("runId").GetString()!);
+                    break;
+                case "step":
                     break;
                 default:
                     reply += item.Data;
@@ -420,8 +627,13 @@ public class EvaluationTests
             }
         }
 
-        return (new Answer(reply, tools, statements, answered, clock.Elapsed, usage, retried, flagged, empty), sessionId);
+        return (new Answer(reply, tools, statements, answered, clock.Elapsed, usage, retried, flagged, empty, guard, checks), sessionId);
     }
+
+    private static readonly JsonSerializerOptions GuardJson = new(JsonSerializerOptions.Web)
+    {
+        Converters = { new System.Text.Json.Serialization.JsonStringEnumConverter() },
+    };
 
     private static Dictionary<string, string> DescribeSettings(OllamaSettings ollama)
     {
@@ -490,12 +702,15 @@ public class EvaluationTests
 
     private static string ProjectFolder([CallerFilePath] string path = "") => Path.GetDirectoryName(path)!;
 
+    /// <param name="DocumentsOnly">Asks as the user who may only read the documents.</param>
     private sealed record RunningApp(
-        DistributedApplication App, HttpClient Api, HttpClient Ollama, OllamaSettings Settings, ModelMemory Memory) : IAsyncDisposable
+        DistributedApplication App, HttpClient Api, HttpClient Ollama, OllamaSettings Settings, ModelMemory Memory, HttpClient DocumentsOnly)
+        : IAsyncDisposable
     {
         public async ValueTask DisposeAsync()
         {
             Api.Dispose();
+            DocumentsOnly.Dispose();
             Ollama.Dispose();
             await App.DisposeAsync();
         }

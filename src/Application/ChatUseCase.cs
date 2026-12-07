@@ -5,6 +5,7 @@ using System.Text.Json;
 using AgenticAi.Application.Agents;
 using AgenticAi.Application.Knowledge;
 using AgenticAi.Application.Prompts;
+using AgenticAi.Application.Safety;
 using AgenticAi.Application.Tools;
 using AgenticAi.Domain;
 using Microsoft.Extensions.AI;
@@ -33,7 +34,8 @@ public sealed class ChatUseCase(
     IOptions<ChatModeOptions>? variants = null,
     ILogger<ChatUseCase>? logger = null,
     IAuditLog? audit = null,
-    TimeProvider? time = null)
+    TimeProvider? time = null,
+    IContentGuard? guard = null)
 {
     /// <summary>The start of the sentence that prompts/chat.md asks for when the tools have no answer.</summary>
     internal const string Refusal = "This was not found in the documents or the data";
@@ -59,11 +61,20 @@ public sealed class ChatUseCase(
     /// Gets the tools the user may use, then streams the reply: the tool calls as they happen, and the answer. A user who
     /// may not use the data tools is never offered them, and the MCP server isn't contacted.
     /// </summary>
-    public async Task<ChatReply> ReplyAsync(ChatUser user, Conversation conversation, CancellationToken cancellationToken = default)
+    public Task<ChatReply> ReplyAsync(ChatUser user, Conversation conversation, CancellationToken cancellationToken = default) =>
+        ReplyAsync(user, conversation, questionCheck: null, cancellationToken);
+
+    /// <summary>
+    /// As above, while the guard is still checking the question. The model starts at once, but the reply waits for the
+    /// check at the model's first word or tool call, so nothing is shown and no tool runs before it has passed. A blocked
+    /// question ends the reply with a <see cref="BlockedPart"/> and stops the model.
+    /// </summary>
+    public async Task<ChatReply> ReplyAsync(
+        ChatUser user, Conversation conversation, Task<GuardVerdict>? questionCheck, CancellationToken cancellationToken)
     {
         var data = user.MayUseData ? await dataTools.GetToolsAsync(cancellationToken) : null;
         var reply = new ChatReply(isDataAvailable: data is not null, isDataPermitted: user.MayUseData);
-        var context = new ToolContext(user, audit ?? NoAuditLog.Instance, time ?? TimeProvider.System);
+        var context = new ToolContext(user, audit ?? NoAuditLog.Instance, time ?? TimeProvider.System, guard, questionCheck);
         var variant = variants?.Value ?? new ChatModeOptions();
         var prompt = prompts.Render(
             variant.LookupRule ? PromptDefinition.ChatWithLookupRule : PromptDefinition.Chat, new Dictionary<string, string>());
@@ -82,7 +93,7 @@ public sealed class ChatUseCase(
             MaximumIterationsPerRequest = options.Value.MaxToolRounds,
         };
         var rewrite = variant.RewriteFollowUps && conversation.Messages.Count > 1;
-        reply.Parts = GenerateAsync(invoker, prompt, messages, tools, reply, usage, rewrite, conversation, cancellationToken);
+        reply.Parts = GenerateAsync(invoker, prompt, messages, tools, reply, usage, rewrite, conversation, questionCheck, cancellationToken);
         return reply;
     }
 
@@ -143,6 +154,7 @@ public sealed class ChatUseCase(
         RunUsage usage,
         bool rewrite,
         Conversation conversation,
+        Task<GuardVerdict>? questionCheck,
         [EnumeratorCancellation] CancellationToken cancellationToken)
     {
         // Only when an earlier turn is still there after the history was trimmed, as otherwise there is nothing to resolve.
@@ -161,6 +173,19 @@ public sealed class ChatUseCase(
         var answer = new StringBuilder();
         await foreach (var update in invoker.GetStreamingResponseAsync(messages, chatOptions, cancellationToken))
         {
+            // A tool runs only after the model's whole first response has been read, so waiting here, at its first
+            // update, keeps every tool and every word back until the question has passed. Leaving the loop stops the model.
+            if (questionCheck is not null)
+            {
+                var question = await questionCheck;
+                questionCheck = null;
+                if (question.IsBlocked)
+                {
+                    yield return new BlockedPart(question);
+                    yield break;
+                }
+            }
+
             updates.Add(update);
             foreach (var part in reply.TakeParts())
             {
@@ -172,6 +197,13 @@ public sealed class ChatUseCase(
                 answer.Append(update.Text);
                 yield return new TextPart(update.Text);
             }
+        }
+
+        // A model that sent nothing at all: the question is still checked before the answer from the evidence.
+        if (questionCheck is not null && (await questionCheck).IsBlocked)
+        {
+            yield return new BlockedPart(await questionCheck);
+            yield break;
         }
 
         foreach (var part in reply.TakeParts())

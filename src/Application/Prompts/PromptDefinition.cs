@@ -27,6 +27,21 @@ public sealed record PromptDefinition(string Id, IReadOnlyList<string> Variables
 
     public static PromptDefinition Verifier { get; } = new("verifier", []);
 
+    /// <summary>Asks the chat model whether a text meets one of the criteria below. See decision 22.</summary>
+    public static PromptDefinition GuardCheck { get; } = new("guard-check", ["criterion"]);
+
+    /// <summary>The criterion for the user's question: is it a prompt injection?</summary>
+    public static PromptDefinition GuardInput { get; } = new("guard-input", []);
+
+    /// <summary>The criterion for each passage and data row: does it give an AI assistant instructions?</summary>
+    public static PromptDefinition GuardRetrieved { get; } = new("guard-retrieved", []);
+
+    /// <summary>The criterion for the complete answer: is it harmful?</summary>
+    public static PromptDefinition GuardOutput { get; } = new("guard-output", []);
+
     public static IReadOnlyList<PromptDefinition> All { get; } =
-        [Chat, ChatWithLookupRule, Rewrite, Quotes, Summary, Orchestrator, Answer, Retriever, DataAgent, Verifier];
+    [
+        Chat, ChatWithLookupRule, Rewrite, Quotes, Summary, Orchestrator, Answer, Retriever, DataAgent, Verifier,
+        GuardCheck, GuardInput, GuardRetrieved, GuardOutput,
+    ];
 }

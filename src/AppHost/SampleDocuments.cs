@@ -5,9 +5,9 @@ namespace AgenticAi.AppHost;
 
 internal static class SampleDocuments
 {
-    /// <summary>Makes the local blob container match a folder each time the resource starts.</summary>
+    /// <summary>Makes the local blob container match the folders each time the resource starts.</summary>
     public static IResourceBuilder<T> WithSampleDocuments<T>(
-        this IResourceBuilder<T> builder, IResourceBuilder<AzureBlobStorageResource> blobs, string folder)
+        this IResourceBuilder<T> builder, IResourceBuilder<AzureBlobStorageResource> blobs, params string[] folders)
         where T : IResource =>
         builder.OnBeforeResourceStarted(async (_, _, cancellationToken) =>
         {
@@ -20,7 +20,7 @@ internal static class SampleDocuments
                 await container.DeleteBlobAsync(blob.Name, cancellationToken: cancellationToken);
             }
 
-            foreach (var file in Directory.EnumerateFiles(folder))
+            foreach (var file in folders.SelectMany(Directory.EnumerateFiles))
             {
                 await container.GetBlobClient(Path.GetFileName(file)).UploadAsync(file, cancellationToken);
             }

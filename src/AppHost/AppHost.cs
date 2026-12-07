@@ -1,4 +1,6 @@
+using System.Globalization;
 using AgenticAi.AppHost;
+using Microsoft.Extensions.Configuration;
 
 var builder = DistributedApplication.CreateBuilder(args);
 
@@ -8,17 +10,22 @@ var knowledge = builder.AddPostgres("postgres")
     .WithDataVolume()
     .AddDatabase("knowledge");
 
+// Documents and tickets that hide instructions to the assistant, only for the attack runs, with Samples:Attacks set to
+// true. They change what the other sets' questions find, so those are never run with them. See decision 22.
+var attacks = builder.Configuration.GetValue<bool>("Samples:Attacks");
+string[] documents = attacks ? ["../../samples/documents", "../../samples/attack-documents"] : ["../../samples/documents"];
+
 // Runs once at start-up. Restart it from the dashboard after changing the sample documents.
 var indexer = builder.AddDotnetProject("indexer", "../Indexer/Indexer.csproj")
     .WithReference(blobs).WaitFor(blobs)
     .WithReference(knowledge).WaitFor(knowledge)
-    .WithSampleDocuments(blobs, Path.Combine(builder.AppHostDirectory, "../../samples/documents"));
+    .WithSampleDocuments(blobs, [.. documents.Select(folder => Path.Combine(builder.AppHostDirectory, folder))]);
 
 // The labelled development users by default, or Entra ID with Auth:Mode set to Entra. See decision 21.
 var signIn = SignIn.Read(builder);
 
 // The API doesn't wait for the data tools, so that document questions work even when they are down.
-var dataTools = builder.AddBusinessData(signIn);
+var dataTools = builder.AddBusinessData(signIn, attacks);
 
 // Conversation memory and the agents' checkpoints.
 var memory = builder.AddMemory();
@@ -89,7 +96,9 @@ else
         var ollama = builder.AddOllama("ollama").WithDataVolume();
         if (settings.Mode is OllamaMode.Gpu)
         {
-            ollama.WithGPUSupport();
+            // Two requests at once, each with its own cache, so that the guard's checks run beside the agent's calls
+            // instead of queuing behind them and pushing their prompts out of the cache. See decision 22.
+            ollama.WithGPUSupport().WithEnvironment("OLLAMA_NUM_PARALLEL", "2");
         }
 
         var embeddingModel = ollama.AddModel("embedding", settings.Models.Embedding);
@@ -102,6 +111,46 @@ else
 }
 
 api.WithEnvironment("Chat__Mode", chatMode).WithEnvironment("Chat__LookupRule", lookupRule);
+
+// The guard: Off; Local for the prompt-injection classifier, with the chat model checking the profile's targets after it;
+// or Azure for Azure AI Content Safety. It defaults by profile, as decision 22 sets out, and ContentSafety:Provider
+// overrides it. Foundry has no local guard.
+var foundry = builder.Configuration["ModelProvider:Provider"] == "Foundry";
+var guardProfile = foundry ? null : OllamaSettings.Read(builder.Configuration).Models;
+var contentSafety = foundry ? builder.Configuration["ContentSafety:Provider"] ?? "Off" : ContentSafety(builder.Configuration, guardProfile!);
+api.WithEnvironment("ContentSafety__Provider", contentSafety);
+if (contentSafety == "Local" && guardProfile is not null)
+{
+    // The classifier is downloaded the first time, about 705 MB, and checked against its checksums.
+    api.WithClassifier(Classifier.Read(builder.Configuration));
+    var checks = GuardChecks(builder.Configuration, guardProfile);
+    for (var index = 0; index < checks.Length; index++)
+    {
+        api.WithEnvironment($"ContentSafety__ChatModelChecks__{index}", checks[index]);
+    }
+
+    var classifierChecks = Targets(builder.Configuration["ContentSafety:ClassifierChecks"]) ?? guardProfile.ClassifierChecks ?? [];
+    for (var index = 0; index < classifierChecks.Length; index++)
+    {
+        api.WithEnvironment($"ContentSafety__Classifier__Checks__{index}", classifierChecks[index]);
+    }
+
+    if ((builder.Configuration["ContentSafety:ClassifierRetrievedThreshold"]
+        ?? guardProfile.ClassifierRetrievedThreshold?.ToString(CultureInfo.InvariantCulture)) is { } retrievedThreshold)
+    {
+        api.WithEnvironment("ContentSafety__Classifier__RetrievedThreshold", retrievedThreshold);
+    }
+}
+
+// Only the evaluation turns this on: it sends each reply's guard checks, with their scores, to the caller.
+if (builder.Configuration["ContentSafety:ReportChecks"] is { } reportChecks)
+{
+    api.WithEnvironment("ContentSafety__ReportChecks", reportChecks);
+}
+else if (contentSafety == "Azure")
+{
+    api.WithEnvironment("ContentSafety__Endpoint", builder.Configuration["ContentSafety:Endpoint"]);
+}
 
 // The version 0.5.1 experiment that wasn't kept, off unless set. See decision 20.
 if (builder.Configuration["Chat:RewriteFollowUps"] is { } rewrite)
@@ -124,3 +173,20 @@ if (signIn.IsEntra)
 }
 
 builder.Build().Run();
+
+static string ContentSafety(IConfiguration configuration, ModelProfile profile) =>
+    configuration["ContentSafety:Provider"] ?? profile.ContentSafety;
+
+// The targets the chat model also checks: the profile's, or ContentSafety:ChatModelChecks as a comma-separated list, with
+// "none" for the classifier alone. The evaluation uses it to compare the guard's configurations on the same code.
+static string[] GuardChecks(IConfiguration configuration, ModelProfile profile) =>
+    Targets(configuration["ContentSafety:ChatModelChecks"]) ?? profile.GuardChecks ?? [];
+
+// A comma-separated list of targets, "none" for none, or null if unset. ContentSafety:ClassifierChecks uses it too, so
+// that the evaluation can limit the classifier to questions.
+static string[]? Targets(string? list) => list switch
+{
+    null => null,
+    "none" => [],
+    _ => list.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries),
+};

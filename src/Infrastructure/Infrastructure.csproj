@@ -4,6 +4,7 @@
     <EmbeddedResource Include="../../prompts/*.md" LogicalName="%(Filename)%(Extension)" />
     <EmbeddedResource Include="../../prompts/tools/*.md" LogicalName="tools/%(Filename)%(Extension)" />
     <EmbeddedResource Include="../../prompts/agents/*.md" LogicalName="agents/%(Filename)%(Extension)" />
+    <EmbeddedResource Include="../../prompts/guard/*.md" LogicalName="guard/%(Filename)%(Extension)" />
   </ItemGroup>
 
   <ItemGroup>
@@ -24,6 +25,8 @@
     <PackageReference Include="Microsoft.Extensions.Options.ConfigurationExtensions" />
     <PackageReference Include="Microsoft.Extensions.Options.DataAnnotations" />
     <PackageReference Include="Microsoft.Extensions.VectorData.Abstractions" />
+    <PackageReference Include="Microsoft.ML.OnnxRuntime" />
+    <PackageReference Include="Microsoft.ML.Tokenizers" />
     <PackageReference Include="OllamaSharp" />
     <PackageReference Include="OpenAI" />
     <PackageReference Include="PdfPig" />

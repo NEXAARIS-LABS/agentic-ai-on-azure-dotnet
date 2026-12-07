@@ -17,7 +17,22 @@ internal enum OllamaMode
 /// <summary>A pair of local models, and how the app answers by default with them: the path, and whether the single agent
 /// has the lookup rule. See decision 20.</summary>
 /// <param name="LookupRule">Off for a profile that doesn't set it, so that a profile written before version 0.5.1 still binds.</param>
-internal sealed record ModelProfile(string Chat, string Embedding, string ChatMode, bool LookupRule = false);
+/// <param name="ContentSafety">Off, Local or Azure: the guard by default with this profile. See decision 22.</param>
+/// <param name="GuardChecks">
+/// With the local guard, the targets that the chat model also checks against the written criteria, after the
+/// classifier: UserInput, RetrievedText and ModelOutput. Empty for the classifier alone.
+/// </param>
+/// <param name="ClassifierChecks">With the local guard, the targets the classifier checks. Unset for questions and retrieved text.</param>
+/// <param name="ClassifierRetrievedThreshold">The classifier's threshold for retrieved text. Unset for its usual one.</param>
+internal sealed record ModelProfile(
+    string Chat,
+    string Embedding,
+    string ChatMode,
+    bool LookupRule = false,
+    string ContentSafety = "Off",
+    string[]? GuardChecks = null,
+    string[]? ClassifierChecks = null,
+    double? ClassifierRetrievedThreshold = null);
 
 /// <summary>Where the local models run, and which ones they are.</summary>
 internal sealed record OllamaSettings(OllamaMode Mode, string Endpoint, string Profile, ModelProfile Models)

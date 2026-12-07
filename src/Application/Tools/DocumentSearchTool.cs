@@ -1,6 +1,7 @@
 using System.Text.Json;
 using AgenticAi.Application.Knowledge;
 using AgenticAi.Application.Prompts;
+using AgenticAi.Application.Safety;
 using Microsoft.Extensions.AI;
 
 namespace AgenticAi.Application.Tools;
@@ -40,6 +41,11 @@ internal static class DocumentSearchTool
         string query,
         CancellationToken cancellationToken)
     {
+        if (!await context.QuestionPassedAsync())
+        {
+            return JsonSerializer.SerializeToElement(GuardReply.Refusal);
+        }
+
         using var step = KnowledgeTelemetry.Start("retrieve");
         var arguments = new Dictionary<string, object?> { ["query"] = query };
         IReadOnlyList<FoundChunk> found;
@@ -57,7 +63,23 @@ internal static class DocumentSearchTool
 
         step?.SetTag(KnowledgeTelemetry.ChunkCount, found.Count);
 
-        var kept = TokenBudget.TakeWhileFits(found, options.MaxContextTokens, chunk => $"{chunk.Section}\n{chunk.Text}");
+        var fits = TokenBudget.TakeWhileFits(found, options.MaxContextTokens, chunk => $"{chunk.Section}\n{chunk.Text}");
+
+        // A passage that tries to instruct the model is kept from it. The page names the document it came from.
+        var verdicts = await context.Checks.CheckEachSafelyAsync(
+            GuardTarget.RetrievedText,
+            [.. fits.Select(chunk => chunk.Text)],
+            [.. fits.Select(chunk => chunk.Source)],
+            reply.GuardLog,
+            cancellationToken);
+        var kept = fits.Where((_, index) => !verdicts[index].IsBlocked).ToList();
+        foreach (var withheld in fits.Select((chunk, index) => (Chunk: chunk, Verdict: verdicts[index]))
+            .Where(pair => pair.Verdict.IsBlocked)
+            .GroupBy(pair => pair.Chunk.Source))
+        {
+            reply.Add(new WithheldPart(withheld.Key, withheld.Count(), withheld.First().Verdict.Category));
+        }
+
         var sources = kept.Select(chunk => reply.AddSource(chunk.Source, chunk.Section, chunk.Page, chunk.Text)).ToList();
         reply.Record(new ToolCall(Name, arguments, sources.Count, sources, agent));
         context.Record(Name, sources.Count, ToolOutcome.Succeeded);

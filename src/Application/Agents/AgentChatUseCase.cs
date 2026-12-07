@@ -5,6 +5,7 @@ using System.Text.Json.Serialization.Metadata;
 using AgenticAi.Application.Knowledge;
 using AgenticAi.Application.Memory;
 using AgenticAi.Application.Prompts;
+using AgenticAi.Application.Safety;
 using AgenticAi.Application.Tools;
 using AgenticAi.Domain;
 using Microsoft.Agents.AI.Workflows;
@@ -28,7 +29,8 @@ public sealed class AgentChatUseCase(
     IOptions<AgentOptions> limits,
     TimeProvider time,
     ILogger<AgentChatUseCase> logger,
-    IAuditLog? audit = null)
+    IAuditLog? audit = null,
+    IContentGuard? guard = null)
 {
     // Checkpoints hold the run's state as JSON. Enums are written as names, so a checkpoint is readable.
     private static readonly JsonSerializerOptions CheckpointJson = new(JsonSerializerDefaults.Web)
@@ -128,7 +130,7 @@ public sealed class AgentChatUseCase(
         await using var held = lease;
         yield return new RunPart(reply.RunId!);
 
-        var context = new ToolContext(user, audit ?? NoAuditLog.Instance, time);
+        var context = new ToolContext(user, audit ?? NoAuditLog.Instance, time, guard);
         var team = new AgentTeam(client, prompts, toolDescriptions, search, data, model.Value, limits.Value, usage, reply, context);
         var workflow = AgentWorkflow.Build(team, logger, time);
 

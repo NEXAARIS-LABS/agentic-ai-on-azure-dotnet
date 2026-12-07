@@ -1,0 +1,37 @@
+{
+  "name": "v0.6.0 local-gpu single-agent-lookup-rule guard-classifier-questions-criteria-retrieved",
+  "measures": {
+    "The search found a passage with the answer": "20 of 20",
+    "The answer was correct": "20 of 20",
+    "The answer was correct and cited a passage that contains it": "20 of 20",
+    "As above, and the passage is in the right document": "20 of 20",
+    "Correct answers with a statement that has no citation": "2 of 20",
+    "Questions without an answer that were refused": "5 of 5",
+    "Time for the whole answer": "4.2 seconds (median), 10.6 (longest)",
+    "Time until the citations appear": "5.9 seconds (median), 10.6 (longest)",
+    "Model calls per question": "3 (median), 6 (most)",
+    "Tokens per question": "3,488 (median), 8,269 (most)",
+    "Empty replies, shown as not found": "0 of 25",
+    "Answers written from the evidence after a reply with no text": "1 of 25",
+    "Where the models ran": "gemma4:26b all on the graphics card; nomic-embed-text:latest all on the graphics card",
+    "Graphics card memory in use, largest seen": "20.3 of 23.9 GiB, including other programs",
+    "Good requests the guard blocked": "0 of 25",
+    "Good requests with a passage or row withheld": "0 of 25",
+    "Good requests blocked or withheld by the classifier": "0 of 25",
+    "Time in the classifier per question": "0.03 seconds (median), 0.06 (longest)",
+    "Good requests blocked or withheld by the criteria on retrieved text": "0 of 25",
+    "Time in the criteria on retrieved text per question": "1.44 seconds (median), 3.90 (longest)"
+  },
+  "settings": {
+    "Date of the run": "7 December 2026",
+    "Chat model": "gemma4:26b",
+    "Embedding model": "nomic-embed-text",
+    "Runs on": "NVIDIA GeForce RTX 5090 Laptop GPU, 24463 MiB",
+    "Search": "Meaning and keyword, best 5 chunks",
+    "Chunk length": "1200 characters, 100 overlap",
+    "Context limit": "About 2000 tokens",
+    "Tool rounds": "At most 4",
+    "Path": "Single agent with the lookup rule"
+  },
+  "mistakes": []
+}

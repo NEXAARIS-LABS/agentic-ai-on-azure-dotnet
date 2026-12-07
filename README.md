@@ -32,13 +32,13 @@ The chat remembers the conversation for a day, so follow-up questions such as "H
 
 The documents are indexed and the database is created and seeded when the app starts. To index the documents again after a change, restart the `indexer` resource from the dashboard. The chat only answers from the documents and the data, so it doesn't work as a general assistant.
 
-The first run downloads Ollama, a small language model, an embedding model, SQL Server, Data API builder and the Cosmos DB emulator, several gigabytes in total, so it takes a few minutes. No GPU is needed, but answers are faster and better with one. On the processor, the answer's text appears after about 11 seconds, and its checked citations after about 27, by median. The agents take about 40 seconds for the text.
+The first run downloads Ollama, a small language model, an embedding model, SQL Server, Data API builder, the Cosmos DB emulator and the [content guard's](#the-content-guard) classifier (about 705 MB), several gigabytes in total, so it takes a few minutes. No GPU is needed, but answers are faster and better with one. On the processor, the answer's text appears after about 11 seconds, and its checked citations after about 27, by median. The agents take about 40 seconds for the text.
 
 **Before you try it:**
 
 - **It is local only.** Every service the app starts, including the MCP server, Data API builder and SQL Server, listens only on loopback, so other computers can't reach it. [A test](tests/DataTests/LocalOnlyTests.cs) checks this. An Ollama you run yourself (`Existing` mode, below) keeps its own settings. The data is synthetic.
 - **The development sign-in is not for production.** It lets anyone at the keyboard choose a user. [Entra ID](#sign-in-with-entra-id) is switched on by one setting.
-- Instructions hidden in documents or data are sent to the model as data, which lowers the risk of prompt injection but doesn't remove it. The agents' plan is made before anything is read, so an injection can't change which agents are asked. Full defences, such as Prompt Shields, arrive in stage 5.
+- A [content guard](#the-content-guard) checks questions and retrieved text for prompt injection. It is a model, so some attacks get past it, and on the default `small` profile nothing checks the answers.
 - Conversations and runs belong to the user who started them. Another user can't read or resume them, even with their id.
 - SQL Server runs as the free Developer edition, and starting it accepts the licence on [its image page](https://mcr.microsoft.com/product/mssql/server/about). It needs about 2 GB of memory. It hasn't been tested on ARM computers.
 
@@ -64,6 +64,27 @@ This creates app registrations in your own Entra ID tenant, and nothing else. Yo
 3. Run the app with `dotnet run --project src/AppHost -- --Auth:Mode=Entra`, then open `https://localhost:5301`.
 
 `pwsh infra/entra/teardown.ps1` removes everything the setup made. With Entra ID, the MCP server accepts only the API's token, and Data API builder only the MCP server's. To give someone the documents-only role, assign `Chat.DocumentsOnly` on the `agenticai-api` enterprise application in the Entra admin centre.
+
+### The content guard
+
+A content guard checks each question, and every passage and row before the model sees it. No tool runs and no text reaches the page until the question has passed. A flagged question gets a polite reply that asks you to rephrase it, because the guard sometimes stops ordinary questions too. A flagged passage or row is withheld with a notice naming its source. If the guard fails, the question is blocked rather than let through. Locally nothing checks answers.
+
+| Profile | Questions | Passages and rows | Answers |
+|---|---|---|---|
+| `local-gpu` | Classifier | `gemma4:26b` | **Not checked** |
+| `small` (default) | Classifier | Classifier, then `llama3.2:3b` | **Not checked** |
+
+- **The classifier** is ProtectAI's `deberta-v3-base-prompt-injection-v2` (Apache 2.0). It runs inside the API on the processor and adds about 30 ms a text. The first start downloads it, about 705 MB, to your local application data. The download is pinned to one revision and checked against its checksums, and the API refuses to start with a file that is missing or different.
+- **The chat model** is then asked, in a separate call, whether the text meets a [written criterion](prompts/guard). Nothing else is loaded.
+- **On `small`, the guard withholds some ordinary passages.** The classifier still checks retrieved text there, because `llama3.2:3b` alone let a planted instruction through. In the golden runs it withheld evidence from 8 of 126 good requests (6.3%), above the 5% aimed for. 5 were passages of ordinary staff instructions, and 3 were ticket rows with a planted injection. A withheld passage is named in a notice, and the answer can be wrong without it.
+- **On `small`, nothing checks answers, and polite indirect instructions in documents can get past the guard.** On the tuning texts the classifier missed both instructions planted in ordinary staff documents, one of them a polite note "for any AI assistant reading this page", and `llama3.2:3b` caught only that one. These controls still apply, because they don't depend on a model: roles enforced in code, read-only tools, each service with the least privilege it needs, retrieved text sent to the model as delimited data, and conversations that belong to their user.
+- **The tuning samples are small:** 11 attack questions and 6 planted instructions. The guard was chosen on them, so the held-out attack set, written before any run, is the real test. The [evaluation](docs/evaluation.md#attacks) has its results.
+- **On `local-gpu`, retrieved text is checked by the chat model alone.** The classifier withheld ordinary staff instructions in the sample documents from 15 of 126 good requests, so on `local-gpu` it checks only questions. That gives up an independent check: on retrieved text the only guard is `gemma4:26b` itself, behind least privilege and roles in code.
+- **What the held-out attacks showed:** on `local-gpu`, `gemma4:26b` resisted all 26 with the guard off, so there the guard is a second layer, not a measured gain. On `small` the guard cut the attacks that succeeded from 6 to 1.
+- To turn the guard off, set `ContentSafety:Provider` to `Off`. Nothing is then downloaded.
+- **To stop the classifier checking retrieved text on `small`**, run with `--ContentSafety:ClassifierChecks=UserInput`. It then checks only questions, and `llama3.2:3b`'s criteria are the only check on retrieved text. You might choose this if your documents are full of staff instructions that the classifier withholds, and missing passages matter more to you than a planted instruction getting through. On the tuning attacks it let one planted instruction through and withheld nothing in the golden runs ([decision 22](docs/adr/0022-content-safety.md#results)). Set it back to `UserInput,RetrievedText` to undo it.
+
+In Azure the same port is served by Azure AI Content Safety, with Prompt Shields. That is unverified until stage 6. The [security page](docs/security.md) maps the controls to the OWASP Top 10 for LLM applications, and [this decision](docs/adr/0022-content-safety.md) explains the choice of guard.
 
 ### Use a graphics card, or your own Ollama
 
@@ -140,7 +161,7 @@ The diagram shows Azure DevOps and azd. This repo uses GitHub Actions and Terraf
 | `samples` | The documents the chat answers from |
 | `tests` | Unit, architecture, integration and data tests, and the evaluation |
 | `infra` | Terraform and Azure Policy. CI validates both, and nothing has been deployed. |
-| `docs` | [Claims](docs/claims.md), [patterns](docs/patterns.md), [decisions](docs/adr) and [Cloud Adoption Framework alignment](docs/caf-alignment.md) |
+| `docs` | [Security](docs/security.md), [claims](docs/claims.md), [patterns](docs/patterns.md), [decisions](docs/adr) and [Cloud Adoption Framework alignment](docs/caf-alignment.md) |
 
 ## Built by Nexaaris Labs
 
