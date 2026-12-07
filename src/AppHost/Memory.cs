@@ -26,6 +26,9 @@ internal static class Memory
         // own. See decision 19.
         Expire(database.AddContainer("conversations", "/sessionId"), TimeSpan.FromHours(24));
         Expire(database.AddContainer("checkpoints", "/runId"), TimeSpan.FromHours(1));
+
+        // One partition per user, for the daily token budget.
+        Expire(database.AddContainer("usage", "/userId"), TimeSpan.FromDays(2));
         return cosmos;
     }
 

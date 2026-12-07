@@ -30,7 +30,7 @@ public class GoldenSetTests(ApiFactory factory) : IClassFixture<ApiFactory>
             services => services.AddSingleton<IKnowledgeSearch>(new FixedSearch(expected.Documents))));
         var chat = configured.Services.GetRequiredService<ChatUseCase>();
 
-        var answer = await chat.ReplyAsync(Ask(expected.Question), Cancellation);
+        var answer = await chat.ReplyAsync(new ChatUser("golden-set", ToolAccess.DocumentsAndData), Ask(expected.Question), Cancellation);
         var reply = string.Concat(await answer.Parts.OfType<TextPart>().Select(part => part.Text).ToListAsync(Cancellation));
 
         TestContext.Current.TestOutputHelper?.WriteLine(reply);

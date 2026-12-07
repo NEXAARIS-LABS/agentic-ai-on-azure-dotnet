@@ -1,6 +1,8 @@
+using System.Net.Http.Headers;
 using System.Text.Json;
 using AgenticAi.Application.Knowledge;
 using AgenticAi.Application.Tools;
+using AgenticAi.Identity;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
@@ -11,14 +13,32 @@ namespace AgenticAi.IntegrationTests;
 
 /// <summary>
 /// Runs the API with a fixed set of search results and data tools, so it needs no database. Conversation memory and
-/// checkpoints are kept in memory rather than Cosmos DB.
+/// checkpoints are kept in memory rather than Cosmos DB. Requests are signed in as the development user with documents
+/// and data, unless a test sends another token. The rate limit is raised, so that only the tests of it reach it.
 /// </summary>
 public sealed class ApiFactory : WebApplicationFactory<Program>
 {
+    public const string SigningKey = "integration-tests-signing-key";
+
+    /// <summary>A token for the API, as the web app signs one for a development user.</summary>
+    public static string TokenFor(DevelopmentUser user) => DevelopmentTokens.ForUser(SigningKey, "api", user, TimeProvider.System);
+
     protected override void ConfigureWebHost(IWebHostBuilder builder) =>
-        builder.UseSetting("Memory:Store", "InMemory").ConfigureTestServices(services => services
-            .AddSingleton<IKnowledgeSearch>(new FixedSearch("You get 25 days of annual leave a year, plus bank holidays."))
-            .AddSingleton<IDataTools>(new FixedDataTools()));
+        builder.UseSetting("Memory:Store", "InMemory")
+            .UseSetting("Auth:Mode", "Development")
+            .UseSetting("Auth:SigningKey", SigningKey)
+            .UseSetting("Auth:ClientId", "api")
+            .UseSetting("Auth:DownstreamClientId", "mcp")
+            .UseSetting("Limits:QuestionsPerMinute", "1000")
+            .ConfigureTestServices(services => services
+                .AddSingleton<IKnowledgeSearch>(new FixedSearch("You get 25 days of annual leave a year, plus bank holidays."))
+                .AddSingleton<IDataTools>(new FixedDataTools()));
+
+    protected override void ConfigureClient(HttpClient client)
+    {
+        base.ConfigureClient(client);
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", TokenFor(DevelopmentUser.DocumentsAndData));
+    }
 }
 
 /// <summary>Finds the same passages whatever the question.</summary>

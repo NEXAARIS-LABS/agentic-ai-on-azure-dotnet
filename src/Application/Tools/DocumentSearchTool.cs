@@ -15,11 +15,11 @@ internal static class DocumentSearchTool
 
     /// <param name="agent">The agent that calls the tool, shown on the page. Null on the single-agent path.</param>
     public static AIFunction Create(
-        IToolDescriptions descriptions, IKnowledgeSearch search, ModelOptions options, ChatReply reply, string? agent = null)
+        IToolDescriptions descriptions, IKnowledgeSearch search, ModelOptions options, ChatReply reply, ToolContext context, string? agent = null)
     {
         var description = descriptions.Find(Name);
         return AIFunctionFactory.Create(
-            (string query, CancellationToken cancellationToken) => SearchAsync(search, options, reply, agent, query, cancellationToken),
+            (string query, CancellationToken cancellationToken) => SearchAsync(search, options, reply, context, agent, query, cancellationToken),
             new AIFunctionFactoryOptions
             {
                 Name = description.Name,
@@ -32,7 +32,13 @@ internal static class DocumentSearchTool
     }
 
     private static async Task<JsonElement> SearchAsync(
-        IKnowledgeSearch search, ModelOptions options, ChatReply reply, string? agent, string query, CancellationToken cancellationToken)
+        IKnowledgeSearch search,
+        ModelOptions options,
+        ChatReply reply,
+        ToolContext context,
+        string? agent,
+        string query,
+        CancellationToken cancellationToken)
     {
         using var step = KnowledgeTelemetry.Start("retrieve");
         var arguments = new Dictionary<string, object?> { ["query"] = query };
@@ -45,6 +51,7 @@ internal static class DocumentSearchTool
         {
             // The page and the evaluation still show that the model searched. The model is told the call failed.
             reply.Record(new ToolCall(Name, arguments, null, [], agent));
+            context.Record(Name, null, ToolOutcome.Failed);
             throw;
         }
 
@@ -53,6 +60,7 @@ internal static class DocumentSearchTool
         var kept = TokenBudget.TakeWhileFits(found, options.MaxContextTokens, chunk => $"{chunk.Section}\n{chunk.Text}");
         var sources = kept.Select(chunk => reply.AddSource(chunk.Source, chunk.Section, chunk.Page, chunk.Text)).ToList();
         reply.Record(new ToolCall(Name, arguments, sources.Count, sources, agent));
+        context.Record(Name, sources.Count, ToolOutcome.Succeeded);
 
         // An element rather than a string, so that the client encodes the result only once.
         return JsonSerializer.SerializeToElement(

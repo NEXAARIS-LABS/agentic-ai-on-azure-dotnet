@@ -33,6 +33,16 @@ public interface IRunStore : ICheckpointStore<JsonElement>
 }
 
 /// <summary>
+/// The tokens each user's questions have used today, in UTC, for the daily budget. Shared by every instance of the API.
+/// </summary>
+public interface IUsageLedger
+{
+    Task<long> TokensUsedTodayAsync(string userId, CancellationToken cancellationToken);
+
+    Task AddTokensAsync(string userId, long tokens, CancellationToken cancellationToken);
+}
+
+/// <summary>
 /// Which runs are executing, on this API instance or any other, so that a run is never executed twice at once.
 /// </summary>
 public interface IRunLeases

@@ -86,3 +86,30 @@ module "cosmos" {
   # The API keeps the conversation memory and the checkpoints there. Nothing else needs it.
   data_contributors = { api = azurerm_user_assigned_identity.app["api"].principal_id }
 }
+
+module "key_vault" {
+  source = "./modules/key-vault"
+
+  name                  = module.naming.key_vault
+  resource_group_name   = azurerm_resource_group.main.name
+  location              = azurerm_resource_group.main.location
+  tags                  = module.tags.tags
+  public_network_access = var.public_network_access
+
+  # The three that may hold a secret in Azure: the web app's sign-in, and any the API or MCP server is given.
+  secret_readers = { for app in ["web", "api", "mcp"] : app => azurerm_user_assigned_identity.app[app].principal_id }
+}
+
+module "content_safety" {
+  source = "./modules/content-safety"
+
+  name                  = module.naming.content_safety
+  resource_group_name   = azurerm_resource_group.main.name
+  location              = azurerm_resource_group.main.location
+  tags                  = module.tags.tags
+  sku                   = var.content_safety_sku
+  public_network_access = var.public_network_access
+
+  # Only the API checks text.
+  users = { api = azurerm_user_assigned_identity.app["api"].principal_id }
+}

@@ -5,6 +5,7 @@ criticality = "medium"
 
 # The services can't be reached until stage 6 adds private endpoints.
 search_sku                = "basic"
+content_safety_sku        = "S0"
 document_intelligence_sku = "S0"
 storage_replication       = "GRS"
 public_network_access     = false

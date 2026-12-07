@@ -69,7 +69,7 @@ public class EmptyReplyTests
             Options.Create(new ModelOptions { Name = "test-model" }));
         Assert.True(Conversation.TryCreate([new(Speaker.User, "How long does a Kestrel take to charge?")], out var conversation, out _));
 
-        var reply = await chat.ReplyAsync(conversation, Cancellation);
+        var reply = await chat.ReplyAsync(TestUsers.DocumentsAndData, conversation, Cancellation);
         return await reply.Parts.ToListAsync(Cancellation);
     }
 

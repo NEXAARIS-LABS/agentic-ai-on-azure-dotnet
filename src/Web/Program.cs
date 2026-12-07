@@ -1,12 +1,18 @@
+using AgenticAi.Identity;
 using AgenticAi.ServiceDefaults;
 using AgenticAi.Web;
 using AgenticAi.Web.Components;
 
 var builder = WebApplication.CreateBuilder(args);
 
+builder.AddKeyVaultSecretsIfConfigured();
 builder.AddServiceDefaults();
 builder.Services.AddProblemDetails();
 builder.Services.AddRazorComponents().AddInteractiveServerComponents();
+var auth = builder.AddSignIn();
+
+// A form post that isn't valid, such as one without its antiforgery token, gets 400 rather than an error page.
+builder.Services.Configure<RouteHandlerOptions>(options => options.ThrowOnBadRequest = false);
 builder.Services.AddHttpClient<ChatApi>(client =>
 {
     client.BaseAddress = new Uri("https+http://api");
@@ -18,9 +24,12 @@ builder.Services.AddHttpClient<ChatApi>(client =>
 var app = builder.Build();
 
 app.UseExceptionHandler();
+app.UseAuthentication();
+app.UseAuthorization();
 app.UseAntiforgery();
-app.MapStaticAssets();
+app.MapStaticAssets().AllowAnonymous();
 app.MapRazorComponents<App>().AddInteractiveServerRenderMode();
+app.MapSignIn(auth);
 app.MapDefaultEndpoints();
 
 app.Run();

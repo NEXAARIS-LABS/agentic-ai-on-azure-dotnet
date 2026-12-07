@@ -44,9 +44,11 @@ internal sealed class AgentTeam
     private readonly ChatReply _reply;
     private readonly AIFunction _search;
     private readonly IReadOnlyList<AIFunction>? _dataTools;
+    private readonly ToolContext _context;
 
     /// <param name="client">The model, without function calling. Each agent with tools adds its own, with its own limit.</param>
-    /// <param name="dataTools">Null if the data tools are unavailable.</param>
+    /// <param name="dataTools">Null if the data tools are unavailable, or the user may not use them.</param>
+    /// <param name="context">Who is asking, for the tools' checks and the audit trail.</param>
     public AgentTeam(
         IChatClient client,
         IPromptProvider prompts,
@@ -56,7 +58,8 @@ internal sealed class AgentTeam
         ModelOptions model,
         AgentOptions limits,
         RunUsage usage,
-        ChatReply reply)
+        ChatReply reply,
+        ToolContext context)
     {
         _client = client;
         _prompts = prompts;
@@ -64,7 +67,8 @@ internal sealed class AgentTeam
         _limits = limits;
         _usage = usage;
         _reply = reply;
-        _search = DocumentSearchTool.Create(descriptions, search, model, reply, Retriever);
+        _context = context;
+        _search = DocumentSearchTool.Create(descriptions, search, model, reply, context, Retriever);
         _dataTools = dataTools;
     }
 
@@ -102,7 +106,7 @@ internal sealed class AgentTeam
         var (name, definition, tools) = step.Specialist switch
         {
             Specialist.Documents => (Retriever, PromptDefinition.Retriever, (IReadOnlyList<AITool>)[_search]),
-            _ => (Data, PromptDefinition.DataAgent, [.. (_dataTools ?? []).Select(tool => new RecordedTool(tool, _reply, Data))]),
+            _ => (Data, PromptDefinition.DataAgent, [.. (_dataTools ?? []).Select(tool => new RecordedTool(tool, _reply, _context, Data))]),
         };
 
         var prompt = _prompts.Render(definition, new Dictionary<string, string>());

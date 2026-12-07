@@ -16,33 +16,29 @@ provider "azurerm" {
   features {}
 }
 
-data "azurerm_subscription" "current" {}
+# Assigned to the workload's resource group, so it can be tried without rights over the whole subscription. A real
+# landing zone assigns its policies at management group level instead: see docs/caf-alignment.md.
+data "azurerm_resource_group" "workload" {
+  name = var.resource_group_name
+}
 
 locals {
   built_in          = "/providers/Microsoft.Authorization/policyDefinitions"
   mandatory_tags    = jsondecode(file("${path.module}/../terraform/modules/tags/mandatory-tags.json"))
   allowed_locations = { listOfAllowedLocations = { value = ["uksouth", "ukwest"] } }
 
-  tag_policies = merge([
-    for tag in local.mandatory_tags : {
-      "require-${tag}-on-resource-groups" = {
-        id         = "96670d01-0a4d-4649-9c89-2d3abc0a5025"
-        parameters = { tagName = { value = tag } }
-      }
-      "require-${tag}-on-resources" = {
-        id         = "871b6d14-10aa-478d-b590-94f262ecfa99"
-        parameters = { tagName = { value = tag } }
-      }
+  # Policies for resource groups themselves, such as their tags and locations, have no effect inside one. They belong
+  # to the management group assignment.
+  tag_policies = {
+    for tag in local.mandatory_tags : "require-${tag}-on-resources" => {
+      id         = "871b6d14-10aa-478d-b590-94f262ecfa99"
+      parameters = { tagName = { value = tag } }
     }
-  ]...)
+  }
 
   other_policies = {
     allowed-locations = {
       id         = "e56962a6-4747-49cd-b67b-bf8b01975c4c"
-      parameters = local.allowed_locations
-    }
-    allowed-resource-group-locations = {
-      id         = "e765b5de-1225-4ba3-bd56-1ac6695af988"
       parameters = local.allowed_locations
     }
     deny-public-blob-access = {
@@ -67,6 +63,20 @@ locals {
       id         = "5450f5bd-9c72-4390-a9c4-a7aba4edfdd2"
       parameters = { effect = { value = "Deny" } }
     }
+    # Key Vault grants access by Entra ID role only, and a deleted vault can't be purged before its retention ends.
+    deny-key-vault-access-policies = {
+      id         = "12d4fa5e-1f9f-4c21-97a9-b99b3c6611b5"
+      parameters = { effect = { value = "Deny" } }
+    }
+    deny-key-vault-without-purge-protection = {
+      id         = "0b60c0b2-2dc2-4e1c-b5c9-abbed971de53"
+      parameters = { effect = { value = "Deny" } }
+    }
+    # Azure AI services, including Document Intelligence and Content Safety, can't be called with keys.
+    deny-ai-services-local-authentication = {
+      id         = "71ef260a-8f18-47b7-abcb-62d0673d94dc"
+      parameters = { effect = { value = "Deny" } }
+    }
     # Audit, not deny, because the demo profile allows public access until stage 6 adds private endpoints.
     audit-sql-public-network-access = {
       id         = "1b8ca024-1d5c-4dec-8995-b1a932b41780"
@@ -86,7 +96,7 @@ locals {
 resource "azurerm_policy_set_definition" "baseline" {
   name         = "agenticai-baseline"
   display_name = "Agentic AI baseline"
-  description  = "Mandatory tags, UK regions, no public blob access, no storage keys, Entra-only SQL sign-in, and audits for public SQL access and missing diagnostic settings."
+  description  = "Mandatory tags, UK regions, no public blob access, no storage, Cosmos DB or AI services keys, Entra-only SQL sign-in, Key Vault with RBAC and purge protection, and audits for public SQL access and missing diagnostic settings."
   policy_type  = "Custom"
 
   # for_each over maps of different shapes needs JSON-encoded parameters.
@@ -104,9 +114,9 @@ resource "azurerm_policy_set_definition" "baseline" {
   }
 }
 
-resource "azurerm_subscription_policy_assignment" "baseline" {
+resource "azurerm_resource_group_policy_assignment" "baseline" {
   name                 = "agenticai-baseline"
   display_name         = azurerm_policy_set_definition.baseline.display_name
-  subscription_id      = data.azurerm_subscription.current.id
+  resource_group_id    = data.azurerm_resource_group.workload.id
   policy_definition_id = azurerm_policy_set_definition.baseline.id
 }

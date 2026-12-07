@@ -44,6 +44,11 @@ variable "document_intelligence_sku" {
   type        = string
 }
 
+variable "content_safety_sku" {
+  description = "Azure AI Content Safety tier: F0 (free) or S0."
+  type        = string
+}
+
 variable "storage_replication" {
   description = "How the documents are copied, such as LRS or GRS."
   type        = string

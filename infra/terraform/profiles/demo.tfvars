@@ -4,6 +4,7 @@ profile     = "demo"
 criticality = "low"
 
 search_sku                = "free"
+content_safety_sku        = "F0"
 document_intelligence_sku = "F0"
 storage_replication       = "LRS"
 public_network_access     = true

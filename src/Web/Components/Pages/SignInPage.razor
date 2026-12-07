@@ -1,0 +1,35 @@
+@page "/account/sign-in"
+@attribute [AllowAnonymous]
+@using AgenticAi.Identity
+@using Microsoft.Extensions.Options
+@inject IOptions<AuthOptions> Auth
+
+<PageTitle>Sign in: Agentic AI on Azure</PageTitle>
+
+<main>
+    <h1>Sign in</h1>
+    @if (Auth.Value.Mode is AuthMode.Development)
+    {
+        <p class="development" role="note"><strong>Development sign-in, not for production.</strong> Pick a user. Each has one role, and anyone on this computer can sign in as either. Switch on Entra ID to sign in for real: see the README.</p>
+        @foreach (var user in DevelopmentUser.All)
+        {
+            <form method="post" action="/account/development-sign-in" class="sign-in">
+                <AntiforgeryToken />
+                <input type="hidden" name="user" value="@user.Id" />
+                <button type="submit">@user.Name</button>
+                <span>@Describe(user.Role)</span>
+            </form>
+        }
+    }
+    else
+    {
+        <p>Sign in with your Microsoft Entra ID account. Your role decides which tools the assistant may use for you.</p>
+        <a class="button" href="/account/entra-sign-in">Sign in with Microsoft Entra ID</a>
+    }
+</main>
+
+@code {
+    private static string Describe(string role) => role == Roles.DocumentsAndData
+        ? "May search the documents and use the customer, hire and ticket data."
+        : "May search the documents only.";
+}

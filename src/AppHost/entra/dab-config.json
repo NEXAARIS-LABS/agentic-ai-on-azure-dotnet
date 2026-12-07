@@ -1,0 +1,155 @@
+{
+  "$schema": "https://github.com/Azure/data-api-builder/releases/download/v2.1.7/dab.draft.schema.json",
+  "data-source": {
+    "database-type": "mssql",
+    "connection-string": "@env('DAB_CONNECTION_STRING')"
+  },
+  "runtime": {
+    "rest": {
+      "enabled": true,
+      "path": "/api",
+      "request-body-strict": true
+    },
+    "graphql": {
+      "enabled": false
+    },
+    "mcp": {
+      "enabled": false
+    },
+    "host": {
+      "mode": "production",
+      "cors": {
+        "origins": [],
+        "allow-credentials": false
+      },
+      "authentication": {
+        "provider": "EntraID",
+        "jwt": {
+          "audience": "@env('DAB_JWT_AUDIENCE')",
+          "issuer": "@env('DAB_JWT_ISSUER')"
+        }
+      },
+      "max-response-size-mb": 1
+    },
+    "pagination": {
+      "default-page-size": 25,
+      "max-page-size": 100
+    },
+    "health": {
+      "enabled": true,
+      "roles": [
+        "anonymous"
+      ]
+    }
+  },
+  "entities": {
+    "Customers": {
+      "description": "Customers, without contact details.",
+      "source": {
+        "object": "reporting.Customers",
+        "type": "view"
+      },
+      "fields": [
+        {
+          "name": "CustomerId",
+          "primary-key": true
+        }
+      ],
+      "rest": {
+        "enabled": true
+      },
+      "graphql": {
+        "enabled": false
+      },
+      "permissions": [
+        {
+          "role": "Data.Read",
+          "actions": [
+            "read"
+          ]
+        }
+      ]
+    },
+    "Orders": {
+      "description": "Bike hires, with the customer's name and the price paid.",
+      "source": {
+        "object": "reporting.Orders",
+        "type": "view"
+      },
+      "fields": [
+        {
+          "name": "OrderId",
+          "primary-key": true
+        }
+      ],
+      "rest": {
+        "enabled": true
+      },
+      "graphql": {
+        "enabled": false
+      },
+      "permissions": [
+        {
+          "role": "Data.Read",
+          "actions": [
+            "read"
+          ]
+        }
+      ]
+    },
+    "Tickets": {
+      "description": "Support tickets.",
+      "source": {
+        "object": "reporting.Tickets",
+        "type": "view"
+      },
+      "fields": [
+        {
+          "name": "TicketId",
+          "primary-key": true
+        }
+      ],
+      "rest": {
+        "enabled": true
+      },
+      "graphql": {
+        "enabled": false
+      },
+      "permissions": [
+        {
+          "role": "Data.Read",
+          "actions": [
+            "read"
+          ]
+        }
+      ]
+    },
+    "TicketSummary": {
+      "description": "The number of support tickets in each status.",
+      "source": {
+        "object": "reporting.TicketSummary",
+        "type": "view"
+      },
+      "fields": [
+        {
+          "name": "Status",
+          "primary-key": true
+        }
+      ],
+      "rest": {
+        "enabled": true
+      },
+      "graphql": {
+        "enabled": false
+      },
+      "permissions": [
+        {
+          "role": "Data.Read",
+          "actions": [
+            "read"
+          ]
+        }
+      ]
+    }
+  }
+}

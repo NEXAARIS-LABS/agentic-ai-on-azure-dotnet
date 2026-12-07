@@ -63,8 +63,9 @@ public static class ServiceDefaultsExtensions
     {
         if (app.Environment.IsDevelopment())
         {
-            app.MapHealthChecks(ReadinessPath);
-            app.MapHealthChecks(LivenessPath, new HealthCheckOptions { Predicate = check => check.Tags.Contains("live") });
+            // Open even where every other endpoint needs sign-in, so that Aspire can check the service.
+            app.MapHealthChecks(ReadinessPath).AllowAnonymous();
+            app.MapHealthChecks(LivenessPath, new HealthCheckOptions { Predicate = check => check.Tags.Contains("live") }).AllowAnonymous();
         }
 
         return app;

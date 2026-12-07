@@ -26,16 +26,20 @@ public sealed partial class VerifiedChatUseCase(
     IOptions<AgentOptions> limits,
     ILogger<VerifiedChatUseCase> logger)
 {
-    public async Task<ChatReply> ReplyAsync(Conversation conversation, CancellationToken cancellationToken = default)
+    public async Task<ChatReply> ReplyAsync(ChatUser user, Conversation conversation, CancellationToken cancellationToken = default)
     {
-        var reply = await singleAgent.ReplyAsync(conversation, cancellationToken);
+        var reply = await singleAgent.ReplyAsync(user, conversation, cancellationToken);
         var answered = reply.Parts;
-        reply.Parts = CheckAsync(answered, reply, conversation, cancellationToken);
+        reply.Parts = CheckAsync(answered, reply, user, conversation, cancellationToken);
         return reply;
     }
 
     private async IAsyncEnumerable<ReplyPart> CheckAsync(
-        IAsyncEnumerable<ReplyPart> answered, ChatReply reply, Conversation conversation, [EnumeratorCancellation] CancellationToken cancellationToken)
+        IAsyncEnumerable<ReplyPart> answered,
+        ChatReply reply,
+        ChatUser user,
+        Conversation conversation,
+        [EnumeratorCancellation] CancellationToken cancellationToken)
     {
         var text = new StringBuilder();
         var empty = false;
@@ -62,7 +66,7 @@ public sealed partial class VerifiedChatUseCase(
             }
         }
 
-        var usage = new RunUsage(singleUsage);
+        var usage = new RunUsage(singleUsage, reply);
         var earlier = conversation.Messages.Take(conversation.Messages.Count - 1).ToList();
         var history = earlier.Count == 0 ? earlier : [.. TokenBudget.Trim(earlier, model.Value.MaxHistoryTokens, message => message.Text)];
         var state = RunState.Start("", "", conversation.Messages[^1].Text, history, reply.IsDataAvailable, DateTimeOffset.MaxValue) with
@@ -71,7 +75,9 @@ public sealed partial class VerifiedChatUseCase(
             Answer = text.ToString(),
             Attempts = 1,
         };
-        var team = new AgentTeam(client, prompts, toolDescriptions, search, null, model.Value, limits.Value, usage, reply);
+        // The verifier calls no tools, so nothing is audited here.
+        var team = new AgentTeam(
+            client, prompts, toolDescriptions, search, null, model.Value, limits.Value, usage, reply, new ToolContext(user, NoAuditLog.Instance, TimeProvider.System));
 
         // An empty reply, shown as the refusal, is never checked, so it can't pass as verified.
         if (empty || EmptyReply.IsEmpty(state.Answer))

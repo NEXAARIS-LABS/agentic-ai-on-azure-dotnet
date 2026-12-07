@@ -16,6 +16,9 @@ public sealed record NoticePart(string Notice) : ReplyPart
 {
     public const string DataUnavailable = "data-unavailable";
 
+    /// <summary>The user's role allows document search only, so the data tools weren't offered.</summary>
+    public const string DataNotPermitted = "data-not-permitted";
+
     public const string DocumentsUnavailable = "documents-unavailable";
 
     /// <summary>A limit on steps, tokens or time stopped the agents early, so the answer uses what they had found.</summary>

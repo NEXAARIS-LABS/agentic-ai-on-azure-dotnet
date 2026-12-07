@@ -417,7 +417,7 @@ public class AgentChatUseCaseTests
         await Assert.ThrowsAnyAsync<OperationCanceledException>(async () => await first.Parts.ToListAsync(stop.Token));
 
         // Reported as not found, as an unknown run is, so another user can't tell that it exists.
-        Assert.Equal(ResumeStatus.NotFound, (await chat.ResumeAsync(first.RunId!, "user-2", Cancellation)).Status);
+        Assert.Equal(ResumeStatus.NotFound, (await chat.ResumeAsync(first.RunId!, TestUsers.Other, Cancellation)).Status);
 
         var resumed = await chat.ResumeAsync(first.RunId!, UserId, Cancellation);
         Assert.Equal(ResumeStatus.Resumed, resumed.Status);
@@ -481,7 +481,7 @@ public class AgentChatUseCaseTests
         Assert.Contains(parts, part => part is StepPart { Step: { Agent: "verifier", Status: "failed", Detail: "empty reply, not checked" } });
     }
 
-    private const string UserId = "user-1";
+    private static readonly ChatUser UserId = TestUsers.DocumentsAndData;
 
     private static async Task<(ChatReply Reply, List<ReplyPart> Parts)> AskAsync(
         AgentModel model, FakeDataTools? dataTools = null, AgentOptions? limits = null)

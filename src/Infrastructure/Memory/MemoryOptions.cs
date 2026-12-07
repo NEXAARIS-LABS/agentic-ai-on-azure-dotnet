@@ -27,6 +27,10 @@ public sealed class MemoryOptions
     [Required]
     public string Checkpoints { get; set; } = "checkpoints";
 
+    /// <summary>The tokens each user has used each day, for the daily budget.</summary>
+    [Required]
+    public string Usage { get; set; } = "usage";
+
     /// <summary>How long a conversation is remembered after its latest turn.</summary>
     [Range(typeof(TimeSpan), "00:01:00", "7.00:00:00")]
     public TimeSpan ConversationLifetime { get; set; } = TimeSpan.FromHours(24);

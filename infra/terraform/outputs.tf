@@ -12,6 +12,8 @@ output "settings" {
     sql_server            = module.sql.server_host
     sql_database          = module.sql.database_name
     cosmos                = module.cosmos.endpoint
+    key_vault             = module.key_vault.uri
+    content_safety        = module.content_safety.endpoint
   }
 }
 

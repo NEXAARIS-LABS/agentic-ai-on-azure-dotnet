@@ -1,27 +1,62 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using System.Threading.RateLimiting;
 using AgenticAi.ApiService;
+using AgenticAi.Identity;
+using AgenticAi.Infrastructure.Audit;
 using AgenticAi.Infrastructure.BusinessData;
 using AgenticAi.Infrastructure.Knowledge;
 using AgenticAi.Infrastructure.Memory;
 using AgenticAi.Infrastructure.Models;
 using AgenticAi.ServiceDefaults;
+using Microsoft.Extensions.Options;
 
 var builder = WebApplication.CreateBuilder(args);
 
+// Secrets come from Key Vault only when it is configured. Locally they come from user-secrets, through the AppHost.
+builder.AddKeyVaultSecretsIfConfigured();
 builder.AddServiceDefaults();
 builder.Services.AddProblemDetails();
 builder.Services.AddModels();
 builder.Services.AddKnowledgeSearch();
-builder.Services.AddDataToolsClient();
+builder.Services.AddDataToolsClient(http => http.AddServiceToken(Roles.ToolsCall));
 builder.Services.AddMemory();
+builder.Services.AddAuditLog();
 
-// Cosmos DB holds the conversation memory and the run checkpoints. Locally the emulator; in Azure, Entra ID.
+// Cosmos DB holds the conversation memory, the run checkpoints and the daily token counts. Locally the emulator; in
+// Azure, Entra ID.
 if (builder.Configuration.GetValue<MemoryStore?>("Memory:Store") is null or MemoryStore.Cosmos)
 {
     builder.AddAzureCosmosClient("cosmos", configureClientOptions: (_, options) =>
         options.UseSystemTextJsonSerializerWithOptions = new JsonSerializerOptions(JsonSerializerDefaults.Web));
 }
+
+// Every chat endpoint needs a token for this API with one of the two chat roles. See decision 21.
+builder.AddTokenValidation();
+var allowApplicationCallers = builder.Configuration.GetValue<bool>("Auth:AllowApplicationCallers");
+builder.Services.AddAuthorizationBuilder().AddPolicy(ChatUsers.Policy, policy => policy
+    .RequireAuthenticatedUser()
+    .RequireAssertion(context => ChatUsers.From(context.User, allowApplicationCallers) is not null));
+
+builder.Services.AddOptions<UsageLimits>().BindConfiguration(UsageLimits.Section).ValidateDataAnnotations().ValidateOnStart();
+builder.Services.AddRateLimiter(options =>
+{
+    options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+    options.AddPolicy(UsageLimits.Policy, context =>
+    {
+        var limit = context.RequestServices.GetRequiredService<IOptions<UsageLimits>>().Value.QuestionsPerMinute;
+        return RateLimitPartition.GetSlidingWindowLimiter(ChatUsers.PartitionOf(context.User), _ => new SlidingWindowRateLimiterOptions
+        {
+            PermitLimit = limit,
+            Window = TimeSpan.FromMinutes(1),
+            SegmentsPerWindow = 6,
+            QueueLimit = 0,
+        });
+    });
+    options.OnRejected = (context, _) => new ValueTask(TypedResults
+        .Problem("Too many questions in the last minute. Try again shortly.", statusCode: StatusCodes.Status429TooManyRequests)
+        .ExecuteAsync(context.HttpContext));
+});
 
 // Reject anything that isn't a valid request, including a "system" speaker, with a 400 response.
 builder.Services.Configure<RouteHandlerOptions>(options => options.ThrowOnBadRequest = false);
@@ -36,6 +71,9 @@ builder.Services.ConfigureHttpJsonOptions(options =>
 var app = builder.Build();
 
 app.UseExceptionHandler();
+app.UseAuthentication();
+app.UseAuthorization();
+app.UseRateLimiter();
 app.MapDefaultEndpoints();
 app.MapChat();
 

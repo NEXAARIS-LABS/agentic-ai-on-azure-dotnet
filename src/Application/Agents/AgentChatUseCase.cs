@@ -27,7 +27,8 @@ public sealed class AgentChatUseCase(
     IOptions<ModelOptions> model,
     IOptions<AgentOptions> limits,
     TimeProvider time,
-    ILogger<AgentChatUseCase> logger)
+    ILogger<AgentChatUseCase> logger,
+    IAuditLog? audit = null)
 {
     // Checkpoints hold the run's state as JSON. Enums are written as names, so a checkpoint is readable.
     private static readonly JsonSerializerOptions CheckpointJson = new(JsonSerializerDefaults.Web)
@@ -38,11 +39,14 @@ public sealed class AgentChatUseCase(
 
     private readonly CheckpointManager _checkpoints = CheckpointManager.CreateJson(runs, CheckpointJson);
 
-    /// <summary>Starts a run for the user. Its parts stream as the agents work, and the user can resume it if it stops.</summary>
+    /// <summary>
+    /// Starts a run for the user. Its parts stream as the agents work, and the user can resume it if it stops. A user who
+    /// may not use the data tools is never offered them.
+    /// </summary>
     public async Task<ChatReply> ReplyAsync(
-        string userId, string sessionId, Conversation conversation, CancellationToken cancellationToken = default)
+        ChatUser user, string sessionId, Conversation conversation, CancellationToken cancellationToken = default)
     {
-        var data = await dataTools.GetToolsAsync(cancellationToken);
+        var data = user.MayUseData ? await dataTools.GetToolsAsync(cancellationToken) : null;
         var question = conversation.Messages[^1].Text;
         var earlier = conversation.Messages.Take(conversation.Messages.Count - 1).ToList();
         var history = earlier.Count == 0
@@ -50,23 +54,30 @@ public sealed class AgentChatUseCase(
             : [.. TokenBudget.Trim(earlier, model.Value.MaxHistoryTokens, message => message.Text)];
 
         var runId = Guid.NewGuid().ToString("N");
-        var reply = new ChatReply(isDataAvailable: data is not null) { RunId = runId, SessionId = sessionId, Question = question };
-        var start = RunState.Start(runId, sessionId, question, history, data is not null, time.GetUtcNow() + limits.Value.QuestionTimeout);
-        await runs.SaveOwnerAsync(runId, userId, cancellationToken);
+        var reply = new ChatReply(isDataAvailable: data is not null, isDataPermitted: user.MayUseData)
+        {
+            RunId = runId,
+            SessionId = sessionId,
+            Question = question,
+        };
+        var start = RunState.Start(runId, sessionId, question, history, data is not null, time.GetUtcNow() + limits.Value.QuestionTimeout)
+            with
+        { IsDataPermitted = user.MayUseData };
+        await runs.SaveOwnerAsync(runId, user.Id, cancellationToken);
         var lease = await leases.TryTakeAsync(runId, HoldFor, cancellationToken)
             ?? throw new InvalidOperationException("The lease on a new run was already taken.");
-        reply.Parts = RunAsync(start, null, data, new RunUsage([]), reply, lease, cancellationToken);
+        reply.Parts = RunAsync(start, null, data, new RunUsage([], reply), reply, user, lease, cancellationToken);
         return reply;
     }
 
     /// <summary>
     /// Resumes a run from its latest checkpoint, without repeating the steps that finished. The run keeps its original
     /// deadline. A run that is still executing, on this instance or another, can't be resumed. Another user's run is
-    /// reported as not found, so that nobody learns whether it exists.
+    /// reported as not found, so that nobody learns whether it exists. The tools offered follow the user's role now.
     /// </summary>
-    public async Task<ResumeOutcome> ResumeAsync(string runId, string userId, CancellationToken cancellationToken = default)
+    public async Task<ResumeOutcome> ResumeAsync(string runId, ChatUser user, CancellationToken cancellationToken = default)
     {
-        if (await runs.FindOwnerAsync(runId, cancellationToken) != userId)
+        if (await runs.FindOwnerAsync(runId, cancellationToken) != user.Id)
         {
             return new(ResumeStatus.NotFound, null);
         }
@@ -86,11 +97,11 @@ public sealed class AgentChatUseCase(
                 return new(ResumeStatus.NotFound, null);
             }
 
-            var data = await dataTools.GetToolsAsync(cancellationToken);
-            var reply = new ChatReply(isDataAvailable: data is not null) { RunId = runId };
+            var data = user.MayUseData ? await dataTools.GetToolsAsync(cancellationToken) : null;
+            var reply = new ChatReply(isDataAvailable: data is not null, isDataPermitted: user.MayUseData) { RunId = runId };
 
             // The usage so far comes back with the state. Until then, this run starts counting from nothing.
-            reply.Parts = RunAsync(null, checkpoint, data, new RunUsage([]), reply, lease, cancellationToken);
+            reply.Parts = RunAsync(null, checkpoint, data, new RunUsage([], reply), reply, user, lease, cancellationToken);
             return new(ResumeStatus.Resumed, reply);
         }
         catch
@@ -109,6 +120,7 @@ public sealed class AgentChatUseCase(
         IReadOnlyList<AIFunction>? data,
         RunUsage usage,
         ChatReply reply,
+        ChatUser user,
         IAsyncDisposable lease,
         [EnumeratorCancellation] CancellationToken cancellationToken)
     {
@@ -116,7 +128,8 @@ public sealed class AgentChatUseCase(
         await using var held = lease;
         yield return new RunPart(reply.RunId!);
 
-        var team = new AgentTeam(client, prompts, toolDescriptions, search, data, model.Value, limits.Value, usage, reply);
+        var context = new ToolContext(user, audit ?? NoAuditLog.Instance, time);
+        var team = new AgentTeam(client, prompts, toolDescriptions, search, data, model.Value, limits.Value, usage, reply, context);
         var workflow = AgentWorkflow.Build(team, logger, time);
 
         await using var run = from is null

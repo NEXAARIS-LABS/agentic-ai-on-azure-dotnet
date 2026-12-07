@@ -11,7 +11,8 @@ internal static class BusinessData
     /// SQL Server, the migrator that creates and seeds the database, Data API builder in front of it, and the MCP
     /// server that the chat calls. The database is new each time the app starts, so no password is kept.
     /// </summary>
-    public static IResourceBuilder<DotnetProjectResource> AddBusinessData(this IDistributedApplicationBuilder builder)
+    /// <param name="signIn">Whether Data API builder and the MCP server require tokens, and from where.</param>
+    public static IResourceBuilder<DotnetProjectResource> AddBusinessData(this IDistributedApplicationBuilder builder, SignIn signIn)
     {
         var migratorPassword = AddPassword(builder, "migrator-password");
         var readerPassword = AddPassword(builder, "reader-password");
@@ -27,16 +28,19 @@ internal static class BusinessData
 
         // Data API builder signs in with the login that can only read the views.
         var endpoint = sql.Resource.PrimaryEndpoint;
-        var dab = builder.AddDataAPIBuilder("dab", Path.Combine(builder.AppHostDirectory, "dab-config.json"))
+        var dab = builder.AddDataAPIBuilder("dab", Path.Combine(builder.AppHostDirectory, signIn.DabConfigFile))
             .WithImageTag(DataApiBuilderVersion)
             .WithEnvironment("DAB_CONNECTION_STRING", ReferenceExpression.Create(
                 $"Server={endpoint.Property(EndpointProperty.Host)},{endpoint.Property(EndpointProperty.Port)};Database=business;User ID=data_api_reader;Password={readerPassword};TrustServerCertificate=true"))
             .WaitForCompletion(migrator);
+        signIn.ConfigureDab(dab);
 
-        return builder.AddDotnetProject("mcp", "../McpServer/McpServer.csproj")
+        var mcp = builder.AddDotnetProject("mcp", "../McpServer/McpServer.csproj")
             .WithHttpHealthCheck("/health")
             .WithReference(dab.GetEndpoint("http"))
             .WaitFor(dab);
+        signIn.Configure(mcp, "mcp", "dab");
+        return mcp;
     }
 
     // Letters and digits only, so the password needs no escaping in a connection string. SQL Server's password

@@ -1,9 +1,11 @@
 using System.Collections.Concurrent;
 using System.Diagnostics;
+using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Net.ServerSentEvents;
 using System.Text.Json;
 using AgenticAi.Application.Tools;
+using AgenticAi.Identity;
 using AgenticAi.Infrastructure.Memory;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
@@ -14,6 +16,7 @@ using Microsoft.Extensions.DependencyInjection;
 namespace AgenticAi.IntegrationTests;
 
 /// <summary>The multi-agent path through the API, with a fake model so that it runs in CI.</summary>
+[Collection(RunsAlone.Name)]
 public class AgentTests(ApiFactory factory) : IClassFixture<ApiFactory>
 {
     private const string DocumentsThenData =
@@ -95,45 +98,16 @@ public class AgentTests(ApiFactory factory) : IClassFixture<ApiFactory>
         using var configured = Configure(model);
         using var client = configured.CreateClient();
 
-        // Reads until the retriever has finished and the data agent has started, then drops the connection.
-        string? runId = null;
-        using (var stop = CancellationTokenSource.CreateLinkedTokenSource(Cancellation))
-        {
-            using var response = await client.SendAsync(
-                new HttpRequestMessage(HttpMethod.Post, "/chat") { Content = JsonContent.Create(new { message = "How much leave do I get?" }) },
-                HttpCompletionOption.ResponseHeadersRead,
-                stop.Token);
-            await using var stream = await response.Content.ReadAsStreamAsync(stop.Token);
-            await foreach (var item in SseParser.Create(stream).EnumerateAsync(stop.Token))
-            {
-                if (item.EventType == "run")
-                {
-                    runId = JsonSerializer.Deserialize<JsonElement>(item.Data).GetProperty("runId").GetString();
-                }
-
-                if (item.EventType == "step" && item.Data.Contains("\"agent\":\"data\"", StringComparison.Ordinal))
-                {
-                    // The event comes before the data agent's call, so wait until the model is holding that call.
-                    while (!model.Requests.Any(request => request.Agent == "data"))
-                    {
-                        await Task.Delay(10, Cancellation);
-                    }
-
-                    await stop.CancelAsync();
-                    break;
-                }
-            }
-        }
-
+        var runId = await StopDuringTheDataStepAsync(client, model);
         model.BlockData = false;
 
         // The stopped run takes a moment to finish stopping. Until then, resuming it is a conflict.
-        var resuming = await ResumeAsync(client, runId!);
+        var resuming = await ResumeAsync(client, runId);
         for (var attempt = 0; resuming.StatusCode is System.Net.HttpStatusCode.Conflict && attempt < 50; attempt++)
         {
             resuming.Dispose();
             await Task.Delay(100, Cancellation);
-            resuming = await ResumeAsync(client, runId!);
+            resuming = await ResumeAsync(client, runId);
         }
 
         var resumed = await ReadEventsAsync(resuming);
@@ -147,9 +121,38 @@ public class AgentTests(ApiFactory factory) : IClassFixture<ApiFactory>
         Assert.Contains(resumed, item => item.EventType == "verdict");
 
         // The completed run's checkpoints are deleted, so it can't be resumed again.
-        Assert.Equal(0, configured.Services.GetRequiredService<InMemoryRunStore>().Count(runId!));
-        using var again = await ResumeAsync(client, runId!);
+        Assert.Equal(0, configured.Services.GetRequiredService<InMemoryRunStore>().Count(runId));
+        using var again = await ResumeAsync(client, runId);
         Assert.Equal(System.Net.HttpStatusCode.NotFound, again.StatusCode);
+    }
+
+    [Fact]
+    public async Task Another_user_cannot_resume_a_run()
+    {
+        await using var model = await AgentFakeModel.StartAsync(DocumentsThenData);
+        model.BlockData = true;
+        using var configured = Configure(model);
+        using var owner = configured.CreateClient();
+        using var other = configured.CreateClient();
+        other.DefaultRequestHeaders.Authorization =
+            new AuthenticationHeaderValue("Bearer", ApiFactory.TokenFor(DevelopmentUser.DocumentsOnly));
+
+        var runId = await StopDuringTheDataStepAsync(owner, model);
+        model.BlockData = false;
+
+        // Not found, as for a run that doesn't exist, even while the owner's run is still stopping.
+        using var refused = await ResumeAsync(other, runId);
+        Assert.Equal(System.Net.HttpStatusCode.NotFound, refused.StatusCode);
+
+        var resuming = await ResumeAsync(owner, runId);
+        for (var attempt = 0; resuming.StatusCode is System.Net.HttpStatusCode.Conflict && attempt < 50; attempt++)
+        {
+            resuming.Dispose();
+            await Task.Delay(100, Cancellation);
+            resuming = await ResumeAsync(owner, runId);
+        }
+
+        Assert.Contains(await ReadEventsAsync(resuming), item => item.EventType == "verdict");
     }
 
     [Fact]
@@ -214,6 +217,41 @@ public class AgentTests(ApiFactory factory) : IClassFixture<ApiFactory>
             .UseSetting("Chat:Mode", "MultiAgent"));
 
     private HttpClient CreateClient(AgentFakeModel model) => Configure(model).CreateClient();
+
+    // Reads until the retriever has finished and the data agent has started, then drops the connection.
+    private static async Task<string> StopDuringTheDataStepAsync(HttpClient client, AgentFakeModel model)
+    {
+        string? runId = null;
+        using (var stop = CancellationTokenSource.CreateLinkedTokenSource(Cancellation))
+        {
+            using var response = await client.SendAsync(
+                new HttpRequestMessage(HttpMethod.Post, "/chat") { Content = JsonContent.Create(new { message = "How much leave do I get?" }) },
+                HttpCompletionOption.ResponseHeadersRead,
+                stop.Token);
+            await using var stream = await response.Content.ReadAsStreamAsync(stop.Token);
+            await foreach (var item in SseParser.Create(stream).EnumerateAsync(stop.Token))
+            {
+                if (item.EventType == "run")
+                {
+                    runId = JsonSerializer.Deserialize<JsonElement>(item.Data).GetProperty("runId").GetString();
+                }
+
+                if (item.EventType == "step" && item.Data.Contains("\"agent\":\"data\"", StringComparison.Ordinal))
+                {
+                    // The event comes before the data agent's call, so wait until the model is holding that call.
+                    while (!model.Requests.Any(request => request.Agent == "data"))
+                    {
+                        await Task.Delay(10, Cancellation);
+                    }
+
+                    await stop.CancelAsync();
+                    break;
+                }
+            }
+        }
+
+        return runId ?? throw new InvalidOperationException("The run sent no id.");
+    }
 
     private static bool IsPlan(JsonElement request) =>
         request.TryGetProperty("format", out var format) && format.ValueKind is JsonValueKind.Object;

@@ -16,7 +16,7 @@ cd agentic-ai-on-azure-dotnet
 dotnet run --project src/AppHost
 ```
 
-The console prints a link to the Aspire dashboard. Open the `web` resource from there and ask about the fictional company in the [sample documents](samples/documents), Ostlemere Cycle Hire. The chat answers from its documents and from its customer, hire and support ticket data:
+The console prints a link to the Aspire dashboard. Open the `web` resource from there, [sign in](#sign-in) as one of the two development users, and ask about the fictional company in the [sample documents](samples/documents), Ostlemere Cycle Hire. The chat answers from its documents and from its customer, hire and support ticket data:
 
 - "How much does it cost to hire a Kestrel for a week?" searches the documents.
 - "Which bikes has Maya Patel hired?" asks the data.
@@ -36,12 +36,34 @@ The first run downloads Ollama, a small language model, an embedding model, SQL 
 
 **Before you try it:**
 
-- **It is local only.** Nothing has authentication until stage 5, which adds it. Every service the app starts, including the MCP server, Data API builder and SQL Server, listens only on loopback, so other computers can't reach it. [A test](tests/DataTests/LocalOnlyTests.cs) checks this. An Ollama you run yourself (`Existing` mode, below) keeps its own settings. The data is synthetic.
+- **It is local only.** Every service the app starts, including the MCP server, Data API builder and SQL Server, listens only on loopback, so other computers can't reach it. [A test](tests/DataTests/LocalOnlyTests.cs) checks this. An Ollama you run yourself (`Existing` mode, below) keeps its own settings. The data is synthetic.
+- **The development sign-in is not for production.** It lets anyone at the keyboard choose a user. [Entra ID](#sign-in-with-entra-id) is switched on by one setting.
 - Instructions hidden in documents or data are sent to the model as data, which lowers the risk of prompt injection but doesn't remove it. The agents' plan is made before anything is read, so an injection can't change which agents are asked. Full defences, such as Prompt Shields, arrive in stage 5.
-- A conversation is kept under a random session id. Without sign-in, anyone with that id could continue it.
+- Conversations and runs belong to the user who started them. Another user can't read or resume them, even with their id.
 - SQL Server runs as the free Developer edition, and starting it accepts the licence on [its image page](https://mcr.microsoft.com/product/mssql/server/about). It needs about 2 GB of memory. It hasn't been tested on ARM computers.
 
 **Cost:** it runs on your own machine at no cost. Nothing is created in Azure.
+
+### Sign in
+
+The app signs you in as one of two development users, each with one role, and a banner on every page says that this sign-in is not for production:
+
+| User | Role | What the chat can use |
+|---|---|---|
+| Development user: documents and data | `Chat.DocumentsAndData` | The documents and the customer, hire and ticket data |
+| Development user: documents only | `Chat.DocumentsOnly` | The documents only. The data tools are never offered, and a question about customers gets a notice instead |
+
+The role is enforced in the API's code, not in a prompt, so asking the model to use a data tool doesn't help. Each user may ask 10 questions a minute and use 500,000 model tokens a day, and every tool call is written to an audit log in the dashboard, with no arguments or results. [This decision](docs/adr/0021-sign-in-and-roles.md) explains the design.
+
+#### Sign in with Entra ID
+
+This creates app registrations in your own Entra ID tenant, and nothing else. You need [PowerShell 7](https://learn.microsoft.com/powershell/scripting/install/installing-powershell) and the [Azure CLI](https://learn.microsoft.com/cli/azure/install-azure-cli).
+
+1. Copy `infra/entra/tenant.local.json.example` to `infra/entra/tenant.local.json` and put your tenant id in it. Git ignores this file. The scripts refuse to change any other tenant.
+2. Sign in with `az login --allow-no-subscriptions`, then run `pwsh infra/entra/setup.ps1`. It creates six app registrations, gives you the documents and data role, and writes the ids and secrets to the AppHost's user-secrets. It prints none of them. The secrets expire after 30 days.
+3. Run the app with `dotnet run --project src/AppHost -- --Auth:Mode=Entra`, then open `https://localhost:5301`.
+
+`pwsh infra/entra/teardown.ps1` removes everything the setup made. With Entra ID, the MCP server accepts only the API's token, and Data API builder only the MCP server's. To give someone the documents-only role, assign `Chat.DocumentsOnly` on the `agenticai-api` enterprise application in the Entra admin centre.
 
 ### Use a graphics card, or your own Ollama
 

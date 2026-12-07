@@ -1,0 +1,26 @@
+@using AgenticAi.Identity
+@using Microsoft.Extensions.Options
+@inject IOptions<AuthOptions> Auth
+@* Who is signed in, with a warning on every page while the development sign-in is on. *@
+@if (Auth.Value.Mode is AuthMode.Development)
+{
+    <p class="development banner" role="note"><strong>Development sign-in, not for production.</strong></p>
+}
+<AuthorizeView>
+    <Authorized>
+        <div class="account">
+            <span>Signed in as @context.User.Identity?.Name (@Describe(context.User))</span>
+            <form method="post" action="/account/sign-out">
+                <AntiforgeryToken />
+                <button type="submit">Sign out</button>
+            </form>
+        </div>
+    </Authorized>
+</AuthorizeView>
+
+@code {
+    private static string Describe(System.Security.Claims.ClaimsPrincipal user) =>
+        user.IsInRole(Roles.DocumentsAndData) ? "documents and data"
+        : user.IsInRole(Roles.DocumentsOnly) ? "documents only"
+        : "no chat role";
+}
