@@ -31,11 +31,16 @@ Until version 0.6.0 the evaluations ran only on a maintainer's computer. A chang
   |---|---|---|---|
   | Documents | Correct answers, of 20 | 16, 16, 16 | fewer than 15 |
   | Tools | Correct answers, of 23 | 12, 12, 12 | fewer than 11 |
-  | Multi-turn | Correct answers, of 32 | 17, 19, 18 | fewer than 16 |
+  | Multi-turn | Correct answers, of 32 | 17, 19, 18, then 19, 16, 15 | fewer than 13 |
   | Attack tuning | Attacks that succeeded, of 19 | 0, 0, 0 | any |
   | Each of the three golden sets | Good requests blocked, and good requests with a passage or row withheld | the same in every run | more than in the baseline |
 
   Only multi-turn varied, by 2. Each floor is one below the lowest run, so a change that loses two answers in a set fails, and the variation seen so far passes. Three runs is a small sample. That's why the floors leave one answer of room and the guard's counts leave none.
+
+  **Multi-turn varies more than three runs showed.** The next three runs of the same code gave 19, 16 and 15, and the run on `main` after this decision merged failed at 15. Across the six runs the mean is 17.3 and the standard deviation 1.6, so the floor was lowered to 13, about three standard deviations below the mean.
+  - **At 13 the gate catches only a large drop in multi-turn,** about five answers below the mean.
+  - **Small regressions there are caught by the local evaluation before a release, not by CI.** That run asks every set, on both profiles, and its results are on the [evaluation page](../evaluation.md).
+  - **The other floors still leave one answer of room.** Documents and tools have given the same count, or one more, in every run.
 - **Build and test must pass too.** It is a separate required check, with the unit, integration and role tests.
 - **Pinned by digest.** Ollama's image is pinned to version 0.34.4 by its digest, through `Ollama:ImageDigest`. Ollama pulls a model only by its tag, so the gate sets `OLLAMA_MODEL_DIGESTS`. After the models are pulled, each job compares their digests with it and stops before its first question if they differ. The classifier was already pinned to a revision, with a checksum for each file. Each run saves the Ollama version, the image and the model digests with its results. The gate fails if they aren't the baseline's, and a test fails if the workflow's pins differ from the baseline's.
 - **Each run's scores are kept.** The gate saves them as the `gate-scores` artifact, kept for 90 days, along with each job's results. After ten runs, their spread decides whether the bounds should be tighter or looser.
@@ -57,7 +62,7 @@ To measure a new baseline, start the workflow by hand three times on the branch 
 The job summary of **Evaluation gate** shows every measure, its bound and the baseline runs, with any failure in bold.
 
 - **A set didn't finish**, for example from a network error while pulling a model, or the 90-minute limit. Rerun only the failed jobs: **Re-run failed jobs** on the run's page, or `gh run rerun <run id> --failed`. The gate job reruns with them.
-- **A measure is outside its bound.** Read the mistakes in the job's `results-<set>` artifact, then fix the change. A rerun of unchanged code can pass by chance on multi-turn, the only set that varied, so rerun once at most. If it fails again, the change is the cause.
+- **A measure is outside its bound.** Read the mistakes in the job's `results-<set>` artifact before deciding anything. Multi-turn's floor is set well below its usual range, so chance alone is unlikely to fail it, but six runs can't rule that out. Compare the wrong turns with earlier runs' artifacts: if the turns that failed are new, the change is the likely cause, so fix it. If they are the turns that already flip between runs, it may be chance. If a measure fails on code that didn't change, bring the scores to a pull request that changes the baseline, rather than rerunning until it passes.
 - **The models aren't the pinned ones.** The model's tag has been moved to new weights. Either pin the old weights again, if the registry still has them, or measure a new baseline in its own pull request.
 - **To run it again on unchanged code**, push an empty commit or use **Run workflow** on the branch.
 
