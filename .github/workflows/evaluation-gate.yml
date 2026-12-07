@@ -42,8 +42,14 @@ jobs:
         id: diff
         env:
           EVENT: ${{ github.event_name }}
-          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+          BASE: ${{ github.event.before }}
         run: |
+          # A pull request is checked out as its merge with the base branch as it is now, so compare with that merge's
+          # first parent. The event's base.sha doesn't move when the base branch does, so a diff from it would include
+          # whatever else has been merged since the pull request was opened.
+          if [ "$EVENT" = pull_request ]; then
+            BASE=$(git rev-parse HEAD^1)
+          fi
           if [ "$EVENT" = workflow_dispatch ] || [ -z "$BASE" ] || ! git cat-file -e "$BASE^{commit}" 2>/dev/null; then
             echo "evaluate=true" >> "$GITHUB_OUTPUT"
             exit 0
