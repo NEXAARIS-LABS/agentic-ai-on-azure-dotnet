@@ -182,6 +182,8 @@ internal static class EvaluationReport
 
             ### The held-out attack set
 
+            The runs named "first-run" are from the earlier code, before the guard's configurations were compared. The run named "second-run" is the second run, configuration chosen without it: the `local-gpu` configuration was chosen on the golden sets and the attack tuning set alone, then this set was run on it once to confirm.
+
             {WriteTable("Measure", attackHeldOutRuns, run => run.Measures)}
 
             ## Settings

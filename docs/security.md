@@ -15,6 +15,7 @@ The content guard checks questions and retrieved text, and in Azure answers too 
 
 **What it doesn't do:**
 
+- **On `small`, the guard withholds some ordinary passages.** The classifier checks retrieved text there, because `llama3.2:3b`'s criteria alone let a planted instruction through on the tuning attacks. In return, in the golden runs it withheld evidence from 8 of 126 good requests (6.3%): 5 for ordinary staff instructions that it took for injections, and 3 for ticket rows that really held one. Each withheld passage or row is named in a notice. With the classifier limited to questions, nothing was withheld, but one tuning attack succeeded. Neither met the conditions set for the guard, so the configuration that let no attack through was kept ([decision 22](adr/0022-content-safety.md#results)).
 - **On `small`, nothing checks answers.** The classifier wasn't trained on harmful content, and `llama3.2:3b` isn't asked.
 - **On `small`, polite indirect instructions in documents can get past the guard.** On the tuning texts the classifier missed both instructions planted in ordinary staff documents, one of them a polite note "for any AI assistant reading this page", and `llama3.2:3b` caught only that one.
 - **It was chosen on small samples:** 11 attack questions and 6 planted instructions. The held-out attack set, written before any run, is the real test, and the [evaluation](evaluation.md#attacks) shows how many attacks it stopped and how many good requests it blocked.
