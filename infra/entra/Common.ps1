@@ -101,8 +101,14 @@ function Invoke-Graph {
         # Graph's own error code and message say what to fix, such as missing permissions. Ids are hidden.
         $detail = ''
         if ($_.ErrorDetails -and $_.ErrorDetails.Message) {
-            $reason = ($_.ErrorDetails.Message | ConvertFrom-Json -ErrorAction SilentlyContinue)?.error
-            if ($reason) { $detail = ": $($reason.code): $($reason.message)" }
+            # A body that isn't JSON, such as a proxy's error page, keeps the plain message.
+            try {
+                $reason = ($_.ErrorDetails.Message | ConvertFrom-Json).error
+                if ($reason) { $detail = ": $($reason.code): $($reason.message)" }
+            }
+            catch {
+                $detail = ''
+            }
         }
         throw ("Microsoft Graph refused $Method $Path$detail" -replace '[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}', '{id}')
     }
