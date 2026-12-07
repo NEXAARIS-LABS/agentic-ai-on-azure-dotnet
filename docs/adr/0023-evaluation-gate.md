@@ -62,7 +62,7 @@ To measure a new baseline, start the workflow by hand three times on the branch 
 The job summary of **Evaluation gate** shows every measure, its bound and the baseline runs, with any failure in bold.
 
 - **A set didn't finish**, for example from a network error while pulling a model, or the 90-minute limit. Rerun only the failed jobs: **Re-run failed jobs** on the run's page, or `gh run rerun <run id> --failed`. The gate job reruns with them.
-- **A measure is outside its bound.** Read the mistakes in the job's `results-<set>` artifact, then fix the change. Multi-turn's floor is set well below its usual range, so a failure there is not chance. If a measure fails on code that didn't change, that is a sign the bounds are wrong: bring the scores to a pull request that changes the baseline, rather than rerunning until it passes.
+- **A measure is outside its bound.** Read the mistakes in the job's `results-<set>` artifact before deciding anything. Multi-turn's floor is set well below its usual range, so chance alone is unlikely to fail it, but six runs can't rule that out. Compare the wrong turns with earlier runs' artifacts: if the turns that failed are new, the change is the likely cause, so fix it. If they are the turns that already flip between runs, it may be chance. If a measure fails on code that didn't change, bring the scores to a pull request that changes the baseline, rather than rerunning until it passes.
 - **The models aren't the pinned ones.** The model's tag has been moved to new weights. Either pin the old weights again, if the registry still has them, or measure a new baseline in its own pull request.
 - **To run it again on unchanged code**, push an empty commit or use **Run workflow** on the branch.
 
