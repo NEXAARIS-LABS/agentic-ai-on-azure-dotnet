@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.Globalization;
 using System.Net.Http.Json;
 using System.Text.Json;
+using AgenticAi.AppHost;
 
 namespace AgenticAi.EvaluationTests;
 
@@ -9,8 +10,10 @@ namespace AgenticAi.EvaluationTests;
 /// Records whether each model ran on the graphics card or spilled to the processor, and the most memory in use on the
 /// card. A model that doesn't fit is much slower, so the times only mean something next to these figures.
 /// </summary>
-internal sealed class ModelMemory(HttpClient ollama, bool readGraphicsCard)
+internal sealed class ModelMemory(HttpClient ollama, OllamaMode mode)
 {
+    private readonly bool readGraphicsCard = mode is OllamaMode.Gpu;
+
     private const double Gibibyte = 1024d * 1024 * 1024;
 
     // The smallest share of each model seen on the graphics card, so that a spill in any sample shows.
@@ -26,7 +29,11 @@ internal sealed class ModelMemory(HttpClient ollama, bool readGraphicsCard)
         {
             var name = model.GetProperty("name").GetString()!;
             var size = model.GetProperty("size").GetInt64();
-            var share = size == 0 ? 1 : Math.Min(1, (double)model.GetProperty("size_vram").GetInt64() / size);
+            // A container started without a graphics card has none to use. Ollama 0.34.4 still reported up to 60% of a
+            // model on one, on a GitHub-hosted runner without a graphics card.
+            var share = mode is OllamaMode.Cpu ? 0
+                : size == 0 ? 1
+                : Math.Min(1, (double)model.GetProperty("size_vram").GetInt64() / size);
             lowestShareOnCard[name] = Math.Min(share, lowestShareOnCard.GetValueOrDefault(name, 1));
         }
 

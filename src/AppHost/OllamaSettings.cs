@@ -35,7 +35,13 @@ internal sealed record ModelProfile(
     double? ClassifierRetrievedThreshold = null);
 
 /// <summary>Where the local models run, and which ones they are.</summary>
-internal sealed record OllamaSettings(OllamaMode Mode, string Endpoint, string Profile, ModelProfile Models)
+/// <param name="ImageTag">The Ollama container's tag. Unset for the hosting package's default.</param>
+/// <param name="ImageDigest">
+/// The Ollama container's digest, as sha256:..., so that the image can't change under the tag. It replaces the tag. The
+/// evaluation gate sets it, so that its baseline can't drift. See decision 23.
+/// </param>
+internal sealed record OllamaSettings(
+    OllamaMode Mode, string Endpoint, string Profile, ModelProfile Models, string? ImageTag = null, string? ImageDigest = null)
 {
     public static OllamaSettings Read(IConfiguration configuration)
     {
@@ -45,7 +51,9 @@ internal sealed record OllamaSettings(OllamaMode Mode, string Endpoint, string P
             ollama.GetValue<OllamaMode>("Mode"),
             ollama["Endpoint"] ?? "",
             profile,
-            ReadProfile(configuration, profile));
+            ReadProfile(configuration, profile),
+            ollama["ImageTag"] is { Length: > 0 } tag ? tag : null,
+            ollama["ImageDigest"] is { Length: > 0 } digest ? digest : null);
     }
 
     public static ModelProfile ReadProfile(IConfiguration configuration, string name) =>

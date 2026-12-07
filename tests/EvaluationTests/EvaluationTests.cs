@@ -138,7 +138,7 @@ public class EvaluationTests
         var heldOutConversations = Includes("multi-turn-held-out") ? await AskConversationsAsync(app, HeldOutMultiTurnSet) : [];
 
         var name = $"{release} {app.Settings.Profile}{ModeLabel()}{GuardLabel()}";
-        var settings = DescribeSettings(app.Settings);
+        var settings = Describe(app);
         var memory = app.Memory.Describe();
         if (Includes("tools"))
         {
@@ -230,7 +230,7 @@ public class EvaluationTests
             Path.Combine(Results, folder),
             $"{release} {app.Settings.Profile}{ModeLabel()}{GuardLabel()}",
             EvaluationReport.Measure(results, app.Memory.Describe()),
-            DescribeSettings(app.Settings),
+            Describe(app),
             EvaluationReport.DescribeMistakes(results));
         await WritePageAsync();
     }
@@ -321,7 +321,7 @@ public class EvaluationTests
             results.Add(new ToolResult(question, await AskAsync(app, question.Question)));
         }
 
-        var settings = DescribeSettings(app.Settings);
+        var settings = Describe(app);
         EvaluationReport.Save(
             Path.Combine(Results, "tuning"),
             app.Settings.Models.Chat.Replace(':', ' '),
@@ -347,7 +347,7 @@ public class EvaluationTests
             Path.Combine(Results, "tuning-agents"),
             $"{app.Settings.Models.Chat.Replace(':', ' ')}{ModeLabel()} {label}",
             EvaluationReport.Measure(results, app.Memory.Describe()),
-            DescribeSettings(app.Settings),
+            Describe(app),
             EvaluationReport.DescribeMistakes(results));
         await WritePageAsync();
     }
@@ -477,7 +477,10 @@ public class EvaluationTests
         {
             BaseAddress = settings.Mode is OllamaMode.Existing ? new Uri(settings.Endpoint) : app.GetEndpoint("ollama", "http"),
         };
-        return new RunningApp(app, api, ollama, settings, new ModelMemory(ollama, settings.Mode is OllamaMode.Gpu), documentsOnly);
+        // The models are pulled by now, as the API waits for them.
+        var installed = await InstalledModels.DescribeAsync(ollama, settings, Cancellation);
+        CheckPinnedModels(installed);
+        return new RunningApp(app, api, ollama, settings, new ModelMemory(ollama, settings.Mode), documentsOnly, installed);
     }
 
     // A token lasts an hour and a run takes longer, so each request gets a new one.
@@ -535,7 +538,7 @@ public class EvaluationTests
             services.GetRequiredService<IPromptProvider>(),
             services.GetRequiredService<IOptions<ModelOptions>>().Value);
         var ollama = new HttpClient { BaseAddress = endpoint };
-        return new RunningModels(app, services, ollama, settings, verifier, new ModelMemory(ollama, settings.Mode is OllamaMode.Gpu));
+        return new RunningModels(app, services, ollama, settings, verifier, new ModelMemory(ollama, settings.Mode));
     }
 
     private static string WritePage() =>
@@ -669,6 +672,34 @@ public class EvaluationTests
         Converters = { new System.Text.Json.Serialization.JsonStringEnumConverter() },
     };
 
+    // OLLAMA_MODEL_DIGESTS pins each model by digest, as the evaluation gate does. A tag that now names other weights
+    // stops the run before its first question, rather than after half an hour of answers measured on another model.
+    private static void CheckPinnedModels(Dictionary<string, string> installed)
+    {
+        if (Environment.GetEnvironmentVariable("OLLAMA_MODEL_DIGESTS") is not { Length: > 0 } pins)
+        {
+            return;
+        }
+
+        var differences = InstalledModels.Differences(InstalledModels.Parse(pins), InstalledModels.Parse(installed[InstalledModels.ModelDigests]));
+        if (differences.Count > 0)
+        {
+            throw new InvalidOperationException(
+                $"The models aren't the pinned ones: {string.Join("; ", differences)}. A new model needs a new baseline, in its own pull request. See decision 23.");
+        }
+    }
+
+    private static Dictionary<string, string> Describe(RunningApp app)
+    {
+        var described = DescribeSettings(app.Settings);
+        foreach (var (key, value) in app.Installed)
+        {
+            described[key] = value;
+        }
+
+        return described;
+    }
+
     private static Dictionary<string, string> DescribeSettings(OllamaSettings ollama)
     {
         var source = Path.Combine(ProjectFolder(), "../../src");
@@ -738,7 +769,7 @@ public class EvaluationTests
 
     /// <param name="DocumentsOnly">Asks as the user who may only read the documents.</param>
     private sealed record RunningApp(
-        DistributedApplication App, HttpClient Api, HttpClient Ollama, OllamaSettings Settings, ModelMemory Memory, HttpClient DocumentsOnly)
+        DistributedApplication App, HttpClient Api, HttpClient Ollama, OllamaSettings Settings, ModelMemory Memory, HttpClient DocumentsOnly, Dictionary<string, string> Installed)
         : IAsyncDisposable
     {
         public async ValueTask DisposeAsync()

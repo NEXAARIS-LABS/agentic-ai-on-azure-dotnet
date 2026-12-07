@@ -1,21 +1,77 @@
 name: Evaluation gate
 
-# A trial of the evaluation gate: the small profile on a standard GitHub-hosted runner, the same as a fresh clone runs.
-# It runs only on pushes to the eval-gate-trial branch, to measure how long it takes and how much its results vary on
-# unchanged code. It isn't a required check, and no threshold is applied yet.
+# Asks the gate sets with the small profile on a standard GitHub-hosted runner, as a fresh clone would, and fails if the
+# answers get worse than the baseline in tests/EvaluationTests/gate-baseline.json. See decision 23.
+#
+# Only pull_request, never pull_request_target: a pull request from a fork runs with a read-only token and no secrets,
+# and an outside contributor's runs wait for approval.
 on:
+  pull_request:
   push:
-    branches: [eval-gate-trial]
+    branches: [main]
+  workflow_dispatch:
 
 permissions:
   contents: read
 
+concurrency:
+  group: evaluation-gate-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  # The Ollama image and the models the baseline was measured with, by digest, so that it can't drift under a tag. A
+  # test checks that these match the baseline. Ollama pulls a model only by its tag, so each run checks the digests of
+  # the models it pulled, and stops before its first question if they differ.
+  Ollama__ImageTag: 0.34.4
+  Ollama__ImageDigest: sha256:8262851b2846b87c649eddf3e76beb270c52f4d1bc94559f47efde16b0841551
+  OLLAMA_MODEL_DIGESTS: llama3.2:3b=sha256:a80c4f17acd55265feec403c7aef86be0c25983ab279d83f3bcd3abbcb5b8b72,nomic-embed-text:latest=sha256:0a109f422b47e3a30ba2b10eca18548e944e8a23073ee3f3e947efcf3c45e59f
+
 jobs:
-  evaluate:
-    name: ${{ matrix.set }}
+  changes:
+    name: What changed
     runs-on: ubuntu-latest
-    # The small model answers on 4 processor cores. Without a limit, a hang would hold the runner for 6 hours.
-    timeout-minutes: 300
+    outputs:
+      evaluate: ${{ steps.diff.outputs.evaluate }}
+      baseline: ${{ steps.diff.outputs.baseline }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Decide whether to ask the sets
+        id: diff
+        env:
+          EVENT: ${{ github.event_name }}
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          if [ "$EVENT" = workflow_dispatch ] || [ -z "$BASE" ] || ! git cat-file -e "$BASE^{commit}" 2>/dev/null; then
+            echo "evaluate=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          changed=$(git diff --name-only "$BASE" HEAD)
+          # The sets, the prompts and the code that answers them. Saved results and docs don't count.
+          if echo "$changed" | grep -v '^tests/EvaluationTests/results/' \
+            | grep -qE '^(prompts/|src/|samples/|tests/EvaluationTests/|\.github/workflows/evaluation-gate\.yml$|Directory\.(Packages|Build)\.props$|global\.json$)'; then
+            echo "evaluate=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "evaluate=false" >> "$GITHUB_OUTPUT"
+          fi
+          # The baseline changes only in a pull request of its own: with the gate's pins and docs, and nothing else.
+          if echo "$changed" | grep -qx 'tests/EvaluationTests/gate-baseline.json'; then
+            others=$(echo "$changed" | grep -vxE 'tests/EvaluationTests/gate-baseline\.json|\.github/workflows/evaluation-gate\.yml|.*\.md' || true)
+            if [ -n "$others" ]; then
+              echo "baseline=mixed" >> "$GITHUB_OUTPUT"
+              printf 'The baseline changed together with:\n%s\n' "$others"
+            fi
+          fi
+
+  evaluate:
+    name: Ask ${{ matrix.set }}
+    needs: changes
+    if: needs.changes.outputs.evaluate == 'true'
+    runs-on: ubuntu-latest
+    # The trial's longest set took 29 minutes, with the app's start. A hang fails the gate instead of holding the runner.
+    timeout-minutes: 90
     strategy:
       fail-fast: false
       matrix:
@@ -28,11 +84,6 @@ jobs:
       Ollama__Mode: Cpu
       Ollama__Profile: small
     steps:
-      # The images, the two models and the classifier need more space than the runner leaves free.
-      - name: Free disk space
-        run: |
-          sudo rm -rf /usr/local/lib/android /opt/ghc /usr/local/.ghcup /opt/hostedtoolcache/CodeQL /usr/share/swift
-          df -h /
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
@@ -56,12 +107,71 @@ jobs:
             export RUN_EVALUATION=gate EVALUATION_SETS="$SET"
             filter='*Answer_the_golden_sets*'
           fi
-          start=$(date +%s)
           dotnet test --project tests/EvaluationTests --configuration Release --no-build -- --filter-method "$filter"
-          echo "The set took $(( ($(date +%s) - start) / 60 )) minutes, with the app's start."
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        if: always()
         with:
           name: results-${{ matrix.set }}
           path: tests/EvaluationTests/results/**/gate-*.json
+          if-no-files-found: error
+
+  # The required check. It always runs, so that a pull request that changes nothing the sets measure still gets a result.
+  gate:
+    name: Evaluation gate
+    needs: [changes, evaluate]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - name: Decide
+        id: decide
+        env:
+          CHANGES: ${{ needs.changes.result }}
+          EVALUATE: ${{ needs.changes.outputs.evaluate }}
+          BASELINE: ${{ needs.changes.outputs.baseline }}
+          ASKED: ${{ needs.evaluate.result }}
+        run: |
+          if [ "$CHANGES" != success ]; then
+            echo "Couldn't tell what changed ($CHANGES)."
+            exit 1
+          fi
+          if [ "$BASELINE" = mixed ]; then
+            echo "gate-baseline.json changes only in a pull request of its own, with the gate's workflow and docs if needed. See decision 23." | tee -a "$GITHUB_STEP_SUMMARY"
+            exit 1
+          fi
+          if [ "$EVALUATE" != true ]; then
+            echo "Nothing the gate measures changed, so no sets were asked." | tee -a "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          if [ "$ASKED" != success ]; then
+            echo "A set didn't finish ($ASKED). Rerun the failed jobs: see decision 23." | tee -a "$GITHUB_STEP_SUMMARY"
+            exit 1
+          fi
+          echo "compare=true" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: steps.decide.outputs.compare == 'true'
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        if: steps.decide.outputs.compare == 'true'
+        with:
+          global-json-file: global.json
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        if: steps.decide.outputs.compare == 'true'
+        with:
+          pattern: results-*
+          path: gate-results
+      - name: Compare with the baseline
+        if: steps.decide.outputs.compare == 'true'
+        env:
+          GATE_RESULTS: ${{ github.workspace }}/gate-results
+          GATE_SCORES: ${{ github.workspace }}/gate-scores.json
+        run: |
+          dotnet build tests/EvaluationTests --configuration Release
+          dotnet test --project tests/EvaluationTests --configuration Release --no-build -- --filter-method '*Check_the_evaluation_gate*'
+      # Every run's scores, kept for 90 days, to see how much they vary and whether the bounds should move.
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always() && steps.decide.outputs.compare == 'true'
+        with:
+          name: gate-scores
+          path: gate-scores.json
           if-no-files-found: warn
+          retention-days: 90

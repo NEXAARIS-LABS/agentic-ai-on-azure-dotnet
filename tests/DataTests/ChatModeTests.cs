@@ -115,6 +115,20 @@ public class ChatModeTests
     }
 
     [Fact]
+    public async Task Pins_the_ollama_image_by_tag_and_digest_only_when_asked()
+    {
+        const string Digest = "8262851b2846b87c649eddf3e76beb270c52f4d1bc94559f47efde16b0841551";
+        var tagged = await OllamaImageAsync("--Ollama:ImageTag=0.34.4");
+        var pinned = await OllamaImageAsync("--Ollama:ImageTag=0.34.4", $"--Ollama:ImageDigest=sha256:{Digest}");
+        var unpinned = await OllamaImageAsync();
+
+        Assert.Equal(("0.34.4", null), (tagged.Tag, tagged.SHA256));
+        // The digest names one image exactly, so Aspire drops the tag.
+        Assert.Equal(("ollama/ollama", Digest), (pinned.Image, pinned.SHA256));
+        Assert.Null(unpinned.SHA256);
+    }
+
+    [Fact]
     public void Pins_the_classifier_to_a_revision_with_a_checksum_for_each_file()
     {
         using var settings = JsonDocument.Parse(File.ReadAllText(Path.Combine(RepositoryRoot(), "src", "AppHost", "appsettings.json")));
@@ -135,6 +149,12 @@ public class ChatModeTests
 
         Assert.Equal("small", settings.RootElement.GetProperty("Ollama").GetProperty("Profile").GetString());
         Assert.False(settings.RootElement.TryGetProperty("Chat", out _), "A Chat:Mode in the settings would override every profile.");
+    }
+
+    private static async Task<ContainerImageAnnotation> OllamaImageAsync(params string[] args)
+    {
+        var builder = await DistributedApplicationTestingBuilder.CreateAsync(typeof(SampleDocuments), ["--Ollama:Mode=Cpu", .. args], Cancellation);
+        return builder.Resources.Single(item => item.Name == "ollama").Annotations.OfType<ContainerImageAnnotation>().Single();
     }
 
     // The API's environment variables as the AppHost sets them.

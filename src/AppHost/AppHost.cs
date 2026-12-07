@@ -94,6 +94,17 @@ else
     else
     {
         var ollama = builder.AddOllama("ollama").WithDataVolume();
+        if (settings.ImageTag is { } tag)
+        {
+            ollama.WithImageTag(tag);
+        }
+
+        if (settings.ImageDigest is { } digest)
+        {
+            // Aspire adds the "sha256:" itself.
+            ollama.WithImageSHA256(digest.StartsWith("sha256:", StringComparison.Ordinal) ? digest["sha256:".Length..] : digest);
+        }
+
         if (settings.Mode is OllamaMode.Gpu)
         {
             // Two requests at once, each with its own cache, so that the guard's checks run beside the agent's calls

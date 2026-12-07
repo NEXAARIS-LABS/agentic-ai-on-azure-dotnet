@@ -15,3 +15,10 @@ dotnet test --solution AgenticAi.slnx
 - Keep secrets out of the repo. Use [user secrets](https://learn.microsoft.com/aspnet/core/security/app-secrets) or environment variables.
 - If you add a pattern or make a design decision, update `docs/patterns.md` or add an ADR to `docs/adr`.
 - Write documentation in British English.
+
+## The evaluation gate
+
+A pull request that changes the prompts, the code or the evaluation sets waits about 30 minutes for the **Evaluation gate** check. It asks four sets of questions with the `small` profile on a GitHub-hosted runner, and fails if the answers get worse than the baseline in `tests/EvaluationTests/gate-baseline.json`.
+
+- **If it fails,** its job summary shows which measure and by how much. [Decision 23](docs/adr/0023-evaluation-gate.md#rerunning-after-a-failure) says when to rerun the failed jobs (`gh run rerun <run id> --failed`) and when to fix the change.
+- **The baseline changes only in a pull request of its own,** whose `reason` says why. The gate fails a pull request that changes it along with anything else. [Decision 23](docs/adr/0023-evaluation-gate.md#changing-the-baseline) explains how to measure a new one.
