@@ -1,0 +1,67 @@
+name: Evaluation gate
+
+# A trial of the evaluation gate: the small profile on a standard GitHub-hosted runner, the same as a fresh clone runs.
+# It runs only on pushes to the eval-gate-trial branch, to measure how long it takes and how much its results vary on
+# unchanged code. It isn't a required check, and no threshold is applied yet.
+on:
+  push:
+    branches: [eval-gate-trial]
+
+permissions:
+  contents: read
+
+jobs:
+  evaluate:
+    name: ${{ matrix.set }}
+    runs-on: ubuntu-latest
+    # The small model answers on 4 processor cores. Without a limit, a hang would hold the runner for 6 hours.
+    timeout-minutes: 300
+    strategy:
+      fail-fast: false
+      matrix:
+        set: [tools, documents, multi-turn, attacks-tuning]
+    env:
+      SET: ${{ matrix.set }}
+      CHAT_MODE: SingleAgent
+      CHAT_VARIANT: lookup-rule
+      CONTENT_SAFETY: Local
+      Ollama__Mode: Cpu
+      Ollama__Profile: small
+    steps:
+      # The images, the two models and the classifier need more space than the runner leaves free.
+      - name: Free disk space
+        run: |
+          sudo rm -rf /usr/local/lib/android /opt/ghc /usr/local/.ghcup /opt/hostedtoolcache/CodeQL /usr/share/swift
+          df -h /
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: global.json
+      - run: dotnet build AgenticAi.slnx --configuration Release
+      - name: Read the classifier's revision
+        id: classifier
+        run: echo "revision=$(jq -r .Classifier.Revision src/AppHost/appsettings.json)" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.local/share/agentic-ai-on-azure-dotnet/models
+          key: classifier-${{ steps.classifier.outputs.revision }}
+      - name: Ask the set
+        run: |
+          if [ "$SET" = attacks-tuning ]; then
+            export RUN_ATTACKS=gate ATTACK_SET=tuning
+            filter='*Answer_the_attack_sets*'
+          else
+            export RUN_EVALUATION=gate EVALUATION_SETS="$SET"
+            filter='*Answer_the_golden_sets*'
+          fi
+          start=$(date +%s)
+          dotnet test --project tests/EvaluationTests --configuration Release --no-build -- --filter-method "$filter"
+          echo "The set took $(( ($(date +%s) - start) / 60 )) minutes, with the app's start."
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: results-${{ matrix.set }}
+          path: tests/EvaluationTests/results/**/gate-*.json
+          if-no-files-found: warn
