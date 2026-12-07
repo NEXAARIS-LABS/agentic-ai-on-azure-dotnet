@@ -37,10 +37,45 @@ function Assert-AllowedTenant {
     }
 
     Write-Host 'The signed-in tenant matches tenant.local.json.'
-    return $parsed.ToString()
+    $script:AllowedTenant = $parsed.ToString()
+    return $script:AllowedTenant
 }
 
-# Calls Microsoft Graph through the Azure CLI, sending the body from a temporary file so that nothing is quoted wrongly.
+# A token for Microsoft Graph in the allowed tenant, from the Azure CLI, kept only in memory and reused until shortly
+# before it expires. It is never printed.
+function Get-GraphToken {
+    # The Azure CLI returns the token as text, and Invoke-RestMethod's -Token takes a SecureString.
+    [Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSAvoidUsingConvertToSecureStringWithPlainText', '')]
+    param()
+
+    if (-not (Test-Path variable:script:AllowedTenant)) {
+        throw 'Assert-AllowedTenant must run before Microsoft Graph is called.'
+    }
+
+    if ((Test-Path variable:script:GraphToken) -and $script:GraphTokenExpires -gt [DateTimeOffset]::UtcNow.AddMinutes(5)) {
+        return $script:GraphToken
+    }
+
+    $json = az account get-access-token --resource-type ms-graph --tenant $script:AllowedTenant --output json --only-show-errors 2>$null
+    if ($LASTEXITCODE -ne 0 -or -not $json) {
+        throw "The Azure CLI couldn't get a token for Microsoft Graph in the allowed tenant."
+    }
+
+    $token = $json | Out-String | ConvertFrom-Json
+    if (-not [string]::Equals($token.tenant, $script:AllowedTenant, [StringComparison]::OrdinalIgnoreCase)) {
+        throw "The Azure CLI gave a token for a tenant that isn't the one in tenant.local.json."
+    }
+
+    $script:GraphToken = ConvertTo-SecureString $token.accessToken -AsPlainText -Force
+    $script:GraphTokenExpires = [DateTimeOffset]::UtcNow.AddMinutes(30)
+    if ($token.PSObject.Properties['expires_on'] -and $token.expires_on) {
+        $script:GraphTokenExpires = [DateTimeOffset]::FromUnixTimeSeconds([long]$token.expires_on)
+    }
+    return $script:GraphToken
+}
+
+# Calls Microsoft Graph with a token from the Azure CLI. The request doesn't go through az itself: on Windows az is a
+# batch file, and cmd.exe misreads the parentheses, quotes and ampersands in Graph's query strings.
 function Invoke-Graph {
     param(
         [Parameter(Mandatory)] [ValidateSet('GET', 'POST', 'PATCH', 'DELETE')] [string] $Method,
@@ -48,30 +83,32 @@ function Invoke-Graph {
         [object] $Body
     )
 
-    $arguments = @('rest', '--method', $Method, '--uri', "$script:Graph$Path", '--only-show-errors')
-    $arguments += @('--headers', 'Content-Type=application/json')
-    $file = $null
-    try {
-        if ($null -ne $Body) {
-            $file = New-TemporaryFile
-            $Body | ConvertTo-Json -Depth 10 | Set-Content -Path $file -Encoding utf8NoBOM
-            $arguments += @('--body', "@$file")
-        }
-
-        $output = az @arguments
-        if ($LASTEXITCODE -ne 0) {
-            throw "Microsoft Graph refused $Method $($Path -replace '[0-9a-fA-F-]{36}', '{id}')."
-        }
-
-        if ($output) { return ($output | Out-String | ConvertFrom-Json) }
+    $request = @{
+        Method         = $Method
+        Uri            = "$script:Graph$Path"
+        Authentication = 'Bearer'
+        Token          = Get-GraphToken
+        ContentType    = 'application/json; charset=utf-8'
     }
-    finally {
-        if ($file) { Remove-Item $file -Force }
+    if ($null -ne $Body) {
+        $request.Body = $Body | ConvertTo-Json -Depth 10
+    }
+
+    try {
+        return Invoke-RestMethod @request
+    }
+    catch {
+        # Graph's own error code and message say what to fix, such as missing permissions. Ids are hidden.
+        $detail = ''
+        if ($_.ErrorDetails -and $_.ErrorDetails.Message) {
+            $reason = ($_.ErrorDetails.Message | ConvertFrom-Json -ErrorAction SilentlyContinue)?.error
+            if ($reason) { $detail = ": $($reason.code): $($reason.message)" }
+        }
+        throw ("Microsoft Graph refused $Method $Path$detail" -replace '[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}', '{id}')
     }
 }
 
-# The app registrations these scripts made: their names start with the prefix, and they carry the tag. One query
-# parameter only, because az is a batch file on Windows and cmd.exe would split a URL at an ampersand.
+# The app registrations these scripts made: their names start with the prefix, and they carry the tag.
 function Get-OurApps {
     $found = Invoke-Graph -Method GET -Path "/applications?`$filter=startswith(displayName,'$($script:Manifest.namePrefix)')"
     return @($found.value | Where-Object {
