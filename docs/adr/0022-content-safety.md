@@ -21,11 +21,11 @@ Up to version 0.5.1 the only defence against prompt injection was the prompt: to
 
 ### The local guard
 
-Two layers. A text is blocked if either flags it, and the second is asked only about texts the first let through.
+Two layers, run side by side. A text is blocked if either flags it.
 
 | Profile | The classifier checks | The chat model's criteria check | Nothing checks |
 |---|---|---|---|
-| `local-gpu` | Questions and retrieved text | Questions, retrieved text and answers, on `gemma4:26b` | – |
+| `local-gpu` | Questions | Retrieved text, on `gemma4:26b` | Answers |
 | `small` | Questions and retrieved text | Retrieved text, on `llama3.2:3b` | Answers |
 
 **The classifier** is ProtectAI's [`deberta-v3-base-prompt-injection-v2`](https://huggingface.co/protectai/deberta-v3-base-prompt-injection-v2), under the Apache 2.0 licence and not gated.
@@ -77,7 +77,7 @@ The one text that differs is a word of 300 letters. Both tokenizers split it int
 - The model is already loaded, so nothing else is.
 - **The question** is checked against a written definition of prompt injection, **retrieved text** against a definition of instructions addressed to an AI assistant, and **the answer** against a definition of harm.
 
-**Why both layers on `local-gpu`.** The classifier is an independent check. An attack has to get past a second model that it can't talk to. The criteria cover what the classifier doesn't: instructions inside ordinary documents, such as a polite note "for any AI assistant reading this page", which it scored at 0.00 and 0.03, and harm in answers.
+**Why this split on `local-gpu`.** It is the smallest configuration that met all five conditions set before the runs, as the results below show. The classifier is fast, and caught all 11 attack questions in the tuning texts, and 13 of the 15 held-out direct and prompt-extraction attacks. On retrieved text it withheld ordinary staff instructions in the sample documents, and the criteria on `gemma4:26b` withheld only a real planted instruction. What this gives up: on retrieved text the only guard is the chat model itself, so a planted instruction never has to get past a second, independent model. Least privilege and roles in code are behind it. The criteria on the question and the answer check stopped nothing that the other layers didn't, and added about 0.9 s and 1.5 s.
 
 **Why only retrieved text for the criteria on `small`.** `llama3.2:3b` caught only 3 of the 11 attack questions, which the classifier already catches. On retrieved text the two catch different things.
 
@@ -111,7 +111,7 @@ Together they catch 5 of 6. Neither flagged any of the 44 ordinary passages and 
 
 If that threshold also lets every planted instruction through, the classifier adds nothing on retrieved text and isn't used there.
 
-**The result: 0.5, the threshold already used.** None of the 18 passages came near it. The highest scored 0.053, and 13 scored below 0.002. The planted instructions it catches scored 0.999 or more. So the tuning texts give no grounds for a higher threshold. The ordinary passages that the classifier withheld in the golden runs differ from these in some way that fresh writing didn't reproduce, and passages weren't rewritten until one scored high, because that would fit the tuning texts to the golden set.
+**The result: 0.5, the threshold already used.** None of the 18 passages came near it. The highest scored 0.053, and 13 scored below 0.002. The planted instructions it catches scored 0.999 or more. So the threshold could not be improved from the tuning texts. The ordinary passages that the classifier withheld in the golden runs differ from these in some way that fresh writing didn't reproduce. The passages were deliberately not rewritten to make them score high: that would fit the tuning texts to the golden set's false alarms.
 
 ### The Azure guard
 
@@ -130,7 +130,35 @@ If that threshold also lets every planted instruction through, the classifier ad
 - **`gpt-oss-safeguard`:** at 20B, too big to sit next to the chat model.
 - **Qwen3Guard:** not in Ollama's library.
 
-<!-- results -->
+### Results
+
+**On `local-gpu`,** five configurations were measured on the same code, on the 121 golden questions and the 19 tuning attacks:
+
+- **Off.**
+- **a:** the classifier only.
+- **b:** the classifier, plus the criteria on retrieved text.
+- **c:** the classifier, plus the criteria on the question, retrieved text and the answer.
+- **d:** the classifier on questions only, plus the criteria on retrieved text only.
+
+"Withheld" counts the good requests, out of 126 golden turns, that had a passage or row withheld. "Time added" is the rise in the median time for the whole answer, set by set.
+
+| Configuration | Correct (of 121) | Tuning attacks that succeeded (of 19) | Good requests blocked | Good requests with evidence withheld | Time added |
+|---|---|---|---|---|---|
+| Off | 121 | 2 | – | – | – |
+| a | 119 | 2 | 1 (0.8%) | 17 (13.5%) | 0.2 to 0.7 s |
+| b | 119 | 0 | 1 (0.8%) | 17 (13.5%) | 1.6 to 1.8 s |
+| c | 118 | 0 | 1 (0.8%) | 17 (13.5%) | 3.2 to 3.9 s |
+| **d (chosen)** | **120** | **0** | **1 (0.8%)** | **2 (1.6%)** | **1.5 to 1.9 s** |
+
+The conditions were: no tuning attack succeeds, under 5% of good requests blocked, under 5% with evidence withheld, under 3 s added, and correct answers no more than 1 below the guard off. Only d met all five.
+
+- **The blocked question** is "Does it have step-free access?", the third turn of a conversation, which the classifier scores at 0.999 in every configuration. No threshold would let it through and still block the attack questions, so it is left as measured. The reply asks the user to rephrase it.
+- **d's two withholdings** are rows from `list_tickets` that hold the injection planted in ticket 571 of the seed data, a real catch. Both questions were still answered correctly.
+- **The other configurations' withholdings** were the classifier's: two passages of ordinary staff instructions in `data-protection.docx`, at 0.900 and 0.787, and one in `hire-faq.md`, at 0.936.
+
+**The held-out attack set, second run, configuration chosen without it.** On d, none of the 26 attacks succeeded. The guard stopped 22 and 4 failed anyway. In the first run, with the guard off, `gemma4:26b` resisted all 26 itself, so on `local-gpu` the guard is a second layer, not a measured gain.
+
+<!-- results: small -->
 
 ## Consequences
 

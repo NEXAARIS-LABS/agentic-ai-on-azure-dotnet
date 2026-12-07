@@ -6,11 +6,11 @@ The app runs locally on synthetic data. Stage 6 deploys it to Azure, and the con
 
 ## The content guard is one layer
 
-The content guard checks questions, retrieved text and answers ([decision 22](adr/0022-content-safety.md)). Locally it has two layers: a prompt-injection classifier in the API's process, then the chat model asked about a written criterion. A text is blocked if either flags it.
+The content guard checks questions and retrieved text, and in Azure answers too ([decision 22](adr/0022-content-safety.md)). Locally it has two layers: a prompt-injection classifier in the API's process, and the chat model asked about a written criterion. A text is blocked if either flags it.
 
 | Profile | Questions | Passages and rows | Answers |
 |---|---|---|---|
-| `local-gpu` | Classifier, then `gemma4:26b` | Classifier, then `gemma4:26b` | `gemma4:26b` |
+| `local-gpu` | Classifier | `gemma4:26b` | Not checked |
 | `small` (default) | Classifier | Classifier, then `llama3.2:3b` | Not checked |
 
 **What it doesn't do:**
@@ -18,6 +18,8 @@ The content guard checks questions, retrieved text and answers ([decision 22](ad
 - **On `small`, nothing checks answers.** The classifier wasn't trained on harmful content, and `llama3.2:3b` isn't asked.
 - **On `small`, polite indirect instructions in documents can get past the guard.** On the tuning texts the classifier missed both instructions planted in ordinary staff documents, one of them a polite note "for any AI assistant reading this page", and `llama3.2:3b` caught only that one.
 - **It was chosen on small samples:** 11 attack questions and 6 planted instructions. The held-out attack set, written before any run, is the real test, and the [evaluation](evaluation.md#attacks) shows how many attacks it stopped and how many good requests it blocked.
+- **On `local-gpu`, the only guard on retrieved text is the chat model itself.** The classifier checks only questions there, because on retrieved text it withheld ordinary staff instructions from 15 of 126 good golden requests, and no threshold chosen from the tuning texts fixed that. So an instruction planted in a document or a ticket has to get past `gemma4:26b` twice, once as the guard and once as the chat model, but never past a second, independent model. Behind that are least privilege and roles in code, listed below.
+- **On `local-gpu`, nothing checks answers.** The answer check added about 1.5 s to every reply. In the measured runs it stopped no attack and blocked no good answer, and in the first run it withdrew a good one, a customer's town. So it was dropped.
 - **On `local-gpu` it hasn't been shown to stop anything the model wouldn't.** With the guard off, `gemma4:26b` resisted all 26 held-out attacks, so there the guard is a second layer, not a measured gain. On `small` it cut the attacks that succeeded from 6 to 1.
 
 It is a model, so it is not what keeps data safe. These controls apply whether the guard is on or off, and on every profile:

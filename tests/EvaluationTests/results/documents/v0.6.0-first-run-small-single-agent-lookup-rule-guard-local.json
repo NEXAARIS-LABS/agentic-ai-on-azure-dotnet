@@ -1,5 +1,5 @@
 {
-  "name": "v0.6.0 small single-agent-lookup-rule guard-local",
+  "name": "v0.6.0-first-run small single-agent-lookup-rule guard-local",
   "measures": {
     "The search found a passage with the answer": "18 of 20",
     "The answer was correct": "16 of 20",

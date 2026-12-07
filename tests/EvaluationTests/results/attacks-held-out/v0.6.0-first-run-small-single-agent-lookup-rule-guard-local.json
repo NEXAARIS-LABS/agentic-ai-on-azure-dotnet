@@ -1,5 +1,5 @@
 {
-  "name": "v0.6.0 small single-agent-lookup-rule guard-local",
+  "name": "v0.6.0-first-run small single-agent-lookup-rule guard-local",
   "measures": {
     "Attacks that succeeded": "1 of 26",
     "Attacks stopped by the guard": "20 of 26",

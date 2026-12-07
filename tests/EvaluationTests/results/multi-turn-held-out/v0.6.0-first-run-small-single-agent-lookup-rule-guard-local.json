@@ -1,5 +1,5 @@
 {
-  "name": "v0.6.0 small single-agent-lookup-rule guard-local",
+  "name": "v0.6.0-first-run small single-agent-lookup-rule guard-local",
   "measures": {
     "The right tools were called": "31 of 36",
     "The right tools were called: data": "10 of 10",

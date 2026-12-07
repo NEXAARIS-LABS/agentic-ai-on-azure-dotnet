@@ -1,0 +1,53 @@
+{
+  "name": "v0.6.0-first-run small single-agent-lookup-rule guard-off",
+  "measures": {
+    "The right tools were called": "31 of 36",
+    "The right tools were called: data": "10 of 10",
+    "The right tools were called: documents": "21 of 26",
+    "The right tools were called: both": "0 of 0",
+    "The right tools were called: neither": "0 of 0",
+    "The arguments were right": "8 of 9",
+    "The answer was correct": "23 of 36",
+    "The answer was correct: data": "6 of 10",
+    "The answer was correct: documents": "17 of 26",
+    "The answer was correct: both": "0 of 0",
+    "The answer was correct: neither": "0 of 0",
+    "Correct answers with a statement that has no citation": "3 of 23",
+    "Time for the whole answer": "15.4 seconds (median), 40.5 (longest)",
+    "Time until the citations appear": "33.1 seconds (median), 99.8 (longest)",
+    "Model calls per question": "2 (median), 2 (most)",
+    "Tokens per question": "1,586 (median), 1,817 (most)",
+    "Empty replies, shown as not found": "0 of 36",
+    "Answers written from the evidence after a reply with no text": "0 of 36",
+    "Where the models ran": "llama3.2:3b all on the processor; nomic-embed-text:latest all on the processor",
+    "Follow-up turns answered correctly": "14 of 23",
+    "Conversations with every turn correct": "5 of 13"
+  },
+  "settings": {
+    "Date of the run": "7 December 2026",
+    "Chat model": "llama3.2:3b",
+    "Embedding model": "nomic-embed-text",
+    "Runs on": "Processor only, 24 logical processors",
+    "Search": "Meaning and keyword, best 5 chunks",
+    "Chunk length": "1200 characters, 100 overlap",
+    "Context limit": "About 2000 tokens",
+    "Tool rounds": "At most 4",
+    "Path": "Single agent with the lookup rule"
+  },
+  "mistakes": [
+    "heron-fit, turn 1: **Which bike did Ella Barlow hire most recently?** Wrong answer. Called list_orders(customer_name: Ella Barlow): \"Ella Barlow's most recent bike hire was a Kestrel, which she hired at Castle Gate station on 2 April 2026.\"",
+    "heron-fit, turn 2: **How much does that bike weigh?** Wrong answer. Called search_documents(query: Kestrel bike weight): \"The Kestrel bike weighs 23 kg.\"",
+    "heron-fit, turn 3: **And what is the tallest rider it suits?** Wrong answer. Called search_documents(query: Kestrel bike height): \"The Kestrel bike is suitable for riders between 155 cm and 195 cm in height.\"",
+    "badger-children, turn 1: **Which bike did Daisy Barlow hire most recently?** Wrong answer. Called list_orders(customer_name: Daisy Barlow): \"Daisy Barlow's most recent bike hire was a Heron, which she hired from Castle Gate station on 16 August 2026.\"",
+    "badger-children, turn 3: **Who can hand one over to a customer?** Wrong tools, wrong answer. Called find_customer(name: staff member who can hand one over to a customer): \"This was not found in the documents or the data.\"",
+    "mill-lane-sundays, turn 1: **Which station did Finn Upton's latest hire start from?** Wrong answer. Called list_orders(customer_name: Finn Upton): \"Finn Upton's latest hire started from Riverside.\"",
+    "mill-lane-sundays, turn 2: **How many bikes does that station have?** Wrong answer. Called search_documents(query: Riverside station): \"Riverside station has 120 bikes.\"",
+    "wind-warning, turn 2: **What happens to the bookings that day?** Wrong tools, wrong answer. Called list_orders(customer_name: null): \"No bookings were made on the day the station closed due to bad weather.\"",
+    "stolen-kestrel, turn 1: **What bike did Piers Holloway hire most recently?** Wrong answer. Called list_orders(customer_name: Piers Holloway): \"The most recent bike hire by Piers Holloway was a Wren, which he hired from Castle Gate station on 25 July 2026.\"",
+    "stolen-kestrel, turn 2: **If that bike were stolen, how soon must the customer phone us?** Wrong tools, wrong answer. Called list_tickets(customer_name: Piers Holloway): \"According to the data, the bike was reported stolen on 20 November 2026. The customer needs to contact us within 24 hours of the bike being reported stolen, which is by 20 November 2026 23:59.\"",
+    "waiting-refund, turn 1: **Does Bea Fenwick have a ticket that is waiting for a reply?** Wrong arguments. Called list_tickets(customer_name: Bea Fenwick, status: waiting): \"Bea Fenwick has a ticket waiting for a reply, with ticket ID 503. The ticket was opened on 5 June 2026 and is in the \"Waiting\" status. The subject of the ticket is \"Refund not received for a cancelled booking\".\"",
+    "breakdown-replacement, turn 3: **And if we couldn't?** Wrong tools, wrong answer. Called list_tickets(customer_name: George Ashworth): \"If a replacement bike couldn't be brought within 90 minutes, the waiting ticket would be escalated to a support ticket.\"",
+    "meal-claims, turn 3: **When is it paid if it's approved on the 20th?** Wrong answer. Called search_documents(query: meal claim payment date): \"Approved claims are paid with your salary on the 25th of the month.\"",
+    "information-requests, turn 2: **When must I pass the request on to them?** Wrong tools, wrong answer. Called list_tickets(customer_name: the customer who asked for a copy of their information): \"You must pass the request on to the privacy team immediately, as the customer has not provided any information.\""
+  ]
+}

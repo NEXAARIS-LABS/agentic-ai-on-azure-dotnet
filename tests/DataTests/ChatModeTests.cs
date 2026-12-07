@@ -60,7 +60,7 @@ public class ChatModeTests
 
     [Theory]
     [InlineData("Local", "RetrievedText", "--Ollama:Profile=small")]
-    [InlineData("Local", "UserInput,RetrievedText,ModelOutput", "--Ollama:Profile=local-gpu")]
+    [InlineData("Local", "RetrievedText", "--Ollama:Profile=local-gpu")]
     [InlineData("Off", "", "--Ollama:Profile=local-gpu", "--ContentSafety:Provider=Off")]
     [InlineData("Off", "", "--ModelProvider:Provider=Foundry", "--Model:Name=chat", "--Embedding:Model=embedding")]
     [InlineData("Local", "", "--Ollama:Profile=local-gpu", "--ContentSafety:ChatModelChecks=none")]
@@ -78,8 +78,9 @@ public class ChatModeTests
     }
 
     [Theory]
-    [InlineData("", null, "--Ollama:Profile=local-gpu")]
-    [InlineData("UserInput", null, "--Ollama:Profile=local-gpu", "--ContentSafety:ClassifierChecks=UserInput")]
+    [InlineData("UserInput", null, "--Ollama:Profile=local-gpu")]
+    [InlineData("", null, "--Ollama:Profile=small")]
+    [InlineData("UserInput,RetrievedText", null, "--Ollama:Profile=local-gpu", "--ContentSafety:ClassifierChecks=UserInput,RetrievedText")]
     [InlineData("", "0.95", "--Ollama:Profile=small", "--ContentSafety:ClassifierRetrievedThreshold=0.95")]
     public async Task Gives_the_classifier_its_targets_and_threshold_for_retrieved_text_when_chosen(
         string checks, string? threshold, params string[] args)

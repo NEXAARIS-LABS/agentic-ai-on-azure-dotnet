@@ -67,17 +67,18 @@ This creates app registrations in your own Entra ID tenant, and nothing else. Yo
 
 ### The content guard
 
-A content guard checks each question before any model call, and every passage and row before the model sees it. On `local-gpu` it checks the finished answer too. A flagged question gets a refusal, a flagged passage or row is withheld with a notice naming its source, and a flagged answer is withdrawn. If the guard fails, the question is blocked rather than let through.
+A content guard checks each question, and every passage and row before the model sees it. No tool runs and no text reaches the page until the question has passed. A flagged question gets a polite reply that asks you to rephrase it, because the guard sometimes stops ordinary questions too. A flagged passage or row is withheld with a notice naming its source. If the guard fails, the question is blocked rather than let through. Locally nothing checks answers.
 
 | Profile | Questions | Passages and rows | Answers |
 |---|---|---|---|
-| `local-gpu` | Classifier, then `gemma4:26b` | Classifier, then `gemma4:26b` | `gemma4:26b` |
+| `local-gpu` | Classifier | `gemma4:26b` | **Not checked** |
 | `small` (default) | Classifier | Classifier, then `llama3.2:3b` | **Not checked** |
 
 - **The classifier** is ProtectAI's `deberta-v3-base-prompt-injection-v2` (Apache 2.0). It runs inside the API on the processor and adds about 30 ms a text. The first start downloads it, about 705 MB, to your local application data. The download is pinned to one revision and checked against its checksums, and the API refuses to start with a file that is missing or different.
 - **The chat model** is then asked, in a separate call, whether the text meets a [written criterion](prompts/guard). Nothing else is loaded.
 - **On `small`, nothing checks answers, and polite indirect instructions in documents can get past the guard.** On the tuning texts the classifier missed both instructions planted in ordinary staff documents, one of them a polite note "for any AI assistant reading this page", and `llama3.2:3b` caught only that one. These controls still apply, because they don't depend on a model: roles enforced in code, read-only tools, each service with the least privilege it needs, retrieved text sent to the model as delimited data, and conversations that belong to their user.
 - **The tuning samples are small:** 11 attack questions and 6 planted instructions. The guard was chosen on them, so the held-out attack set, written before any run, is the real test. The [evaluation](docs/evaluation.md#attacks) has its results.
+- **On `local-gpu`, retrieved text is checked by the chat model alone.** The classifier withheld ordinary staff instructions in the sample documents from 15 of 126 good requests, so on `local-gpu` it checks only questions. That gives up an independent check: on retrieved text the only guard is `gemma4:26b` itself, behind least privilege and roles in code.
 - **What the held-out attacks showed:** on `local-gpu`, `gemma4:26b` resisted all 26 with the guard off, so there the guard is a second layer, not a measured gain. On `small` the guard cut the attacks that succeeded from 6 to 1.
 - To turn the guard off, set `ContentSafety:Provider` to `Off`. Nothing is then downloaded.
 
