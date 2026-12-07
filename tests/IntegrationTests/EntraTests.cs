@@ -51,6 +51,23 @@ public class EntraTests(ApiFactory factory) : IClassFixture<ApiFactory>
     }
 
     [Fact]
+    public async Task Says_which_chat_role_entra_gave_each_test_client()
+    {
+        var entra = EntraSettings.RequireConfigured();
+        await using var model = await FakeModel.StartAsync("Hello.", """{"quotes":[]}""");
+        using var client = ApiClient(entra, model, allowApplicationCallers: true);
+
+        var granted = new List<string?>();
+        foreach (var testClient in new[] { entra.DocumentsAndData, entra.DocumentsOnly })
+        {
+            client.DefaultRequestHeaders.Authorization = Bearer(await entra.TokenAsync(testClient, entra.ApiClientId));
+            granted.Add((await client.GetFromJsonAsync<JsonElement>("/account", Cancellation)).GetProperty("role").GetString());
+        }
+
+        Assert.Equal([Roles.DocumentsAndData, Roles.DocumentsOnly], granted);
+    }
+
+    [Fact]
     public async Task An_applications_token_from_entra_is_refused_unless_allowed()
     {
         var entra = EntraSettings.RequireConfigured();

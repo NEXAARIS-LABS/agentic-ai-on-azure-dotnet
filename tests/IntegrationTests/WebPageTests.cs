@@ -4,17 +4,33 @@ using System.Net;
 using System.Text.RegularExpressions;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.AspNetCore.TestHost;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace AgenticAi.IntegrationTests;
 
-/// <summary>Runs the web app with the development sign-in. It doesn't call the API in these tests.</summary>
+/// <summary>
+/// Runs the web app with the development sign-in. Its calls to the API go to the API running in memory, which shows the
+/// role the API grants.
+/// </summary>
 public sealed class WebFactory : WebApplicationFactory<WebApp::Program>
 {
+    private readonly ApiFactory api = new();
+
     protected override void ConfigureWebHost(IWebHostBuilder builder) =>
         builder.UseSetting("Auth:Mode", "Development")
             .UseSetting("Auth:SigningKey", ApiFactory.SigningKey)
             .UseSetting("Auth:ClientId", "web")
-            .UseSetting("Auth:DownstreamClientId", "api");
+            .UseSetting("Auth:DownstreamClientId", "api")
+            .UseSetting("services:api:http:0", "http://localhost")
+            .ConfigureTestServices(services => services.ConfigureHttpClientDefaults(client =>
+                client.ConfigurePrimaryHttpMessageHandler(() => api.Server.CreateHandler())));
+
+    public override async ValueTask DisposeAsync()
+    {
+        await api.DisposeAsync();
+        await base.DisposeAsync();
+    }
 }
 
 /// <summary>Reads the pages as the server first sends them, before the browser connects.</summary>

@@ -1,5 +1,6 @@
 using System.Net;
 using System.Net.Http.Headers;
+using System.Net.Http.Json;
 using System.Net.ServerSentEvents;
 using System.Runtime.CompilerServices;
 using System.Text.Json;
@@ -76,6 +77,36 @@ internal sealed class ChatApi(HttpClient http, AuthenticationStateProvider authe
         }
     }
 
+    /// <summary>
+    /// The chat role the API grants the signed-in user, or null if it grants none. The page shows this, not the role in
+    /// the web app's own sign-in token, which with Entra ID doesn't carry the API's roles.
+    /// </summary>
+    /// <remarks>
+    /// The client has no timeout, so that a reply can stream for as long as it takes. This lookup has its own, because the
+    /// page waits for it before it renders.
+    /// </remarks>
+    public async Task<string?> GetRoleAsync(TimeSpan timeout, CancellationToken cancellationToken)
+    {
+        using var limit = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        limit.CancelAfter(timeout);
+        try
+        {
+            using var request = new HttpRequestMessage(HttpMethod.Get, "/account");
+            using var response = await SendAsync(request, limit.Token);
+            await EnsureSuccessAsync(response, limit.Token);
+            return (await response.Content.ReadFromJsonAsync<AccountResponse>(limit.Token))?.Role;
+        }
+        catch (OperationCanceledException exception) when (!cancellationToken.IsCancellationRequested)
+        {
+            throw new TimeoutException($"The API didn't say which role the user has within {timeout.TotalSeconds:0} seconds.", exception);
+        }
+    }
+
+    /// <summary>How long the page waits to learn the signed-in user's role before it shows "role unknown".</summary>
+    public static readonly TimeSpan RoleTimeout = TimeSpan.FromSeconds(10);
+
+    private sealed record AccountResponse(string? Role);
+
     private async IAsyncEnumerable<SseItem<string>> StreamAsync(
         HttpRequestMessage request, [EnumeratorCancellation] CancellationToken cancellationToken)
     {
@@ -112,6 +143,12 @@ internal sealed class ChatApi(HttpClient http, AuthenticationStateProvider authe
         {
             using var problem = JsonDocument.Parse(await response.Content.ReadAsStringAsync(cancellationToken));
             detail = problem.RootElement.TryGetProperty("detail", out var value) ? value.GetString() : null;
+        }
+
+        // A signed-in user without either chat role. Roles are assigned on the agenticai-api enterprise application.
+        if (response.StatusCode is HttpStatusCode.Forbidden)
+        {
+            detail = "Your account has no chat role. Ask an administrator to give you Chat.DocumentsAndData or Chat.DocumentsOnly, then sign out and in again.";
         }
 
         throw new HttpRequestException(detail ?? $"The API answered {(int)response.StatusCode}.", null, response.StatusCode);
