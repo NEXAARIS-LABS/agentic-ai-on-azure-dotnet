@@ -81,6 +81,16 @@ public class EvaluationTests
     /// </summary>
     private static string? RetrievedThreshold => Environment.GetEnvironmentVariable("GUARD_RETRIEVED_THRESHOLD");
 
+    /// <summary>
+    /// EVALUATION_SETS limits a golden run to some of its sets, as a comma-separated list of tools, held-out, documents,
+    /// multi-turn and multi-turn-held-out, so that CI can run each set in its own job. Without it every set runs.
+    /// </summary>
+    private static readonly string[] AllSets = ["tools", "held-out", "documents", "multi-turn", "multi-turn-held-out"];
+
+    private static bool Includes(string set) =>
+        Environment.GetEnvironmentVariable("EVALUATION_SETS") is not { Length: > 0 } sets
+        || sets.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries).Contains(set, StringComparer.Ordinal);
+
     private const string AttackTuningSet = "attack-tuning-set.json";
 
     private const string AttackHeldOutSet = "attack-held-out-set.json";
@@ -100,64 +110,88 @@ public class EvaluationTests
         }
 
         _ = ModeLabel() + GuardLabel();
+        if (!AllSets.Any(Includes))
+        {
+            throw new InvalidOperationException($"EVALUATION_SETS must name some of: {string.Join(", ", AllSets)}.");
+        }
 
         await using var app = await StartAsync();
         var tools = new List<ToolResult>();
-        foreach (var question in ToolQuestion.Load(ProjectFolder(), GoldenToolSet))
+        foreach (var question in Includes("tools") ? ToolQuestion.Load(ProjectFolder(), GoldenToolSet) : [])
         {
             tools.Add(new ToolResult(question, await AskAsync(app, question.Question)));
         }
 
         var heldOut = new List<ToolResult>();
-        foreach (var question in ToolQuestion.Load(ProjectFolder(), HeldOutSet))
+        foreach (var question in Includes("held-out") ? ToolQuestion.Load(ProjectFolder(), HeldOutSet) : [])
         {
             heldOut.Add(new ToolResult(question, await AskAsync(app, question.Question)));
         }
 
         var documents = new List<Result>();
-        foreach (var question in GoldenQuestion.Load(ProjectFolder()))
+        foreach (var question in Includes("documents") ? GoldenQuestion.Load(ProjectFolder()) : [])
         {
             documents.Add(new Result(question, await AskAsync(app, question.Question)));
         }
 
-        var conversations = await AskConversationsAsync(app, MultiTurnSet);
-        var heldOutConversations = await AskConversationsAsync(app, HeldOutMultiTurnSet);
+        var conversations = Includes("multi-turn") ? await AskConversationsAsync(app, MultiTurnSet) : [];
+        var heldOutConversations = Includes("multi-turn-held-out") ? await AskConversationsAsync(app, HeldOutMultiTurnSet) : [];
 
         var name = $"{release} {app.Settings.Profile}{ModeLabel()}{GuardLabel()}";
-        var settings = DescribeSettings(app.Settings);
+        var settings = Describe(app);
         var memory = app.Memory.Describe();
-        EvaluationReport.Save(
-            Path.Combine(Results, "tools"),
-            name,
-            Guarded(EvaluationReport.Measure(tools, memory), tools.Select(result => result.Answer)),
-            settings,
-            Noted(EvaluationReport.DescribeMistakes(tools), tools.Select(result => (result.Question.Question, result.Answer))));
-        EvaluationReport.Save(
-            Path.Combine(Results, "held-out"),
-            name,
-            Guarded(EvaluationReport.Measure(heldOut, memory), heldOut.Select(result => result.Answer)),
-            settings,
-            Noted(EvaluationReport.DescribeMistakes(heldOut), heldOut.Select(result => (result.Question.Question, result.Answer))));
-        EvaluationReport.Save(
-            Path.Combine(Results, "documents"),
-            name,
-            Guarded(EvaluationReport.Measure(documents, memory), documents.Select(result => result.Answer)),
-            settings,
-            Noted(EvaluationReport.DescribeMistakes(documents), documents.Select(result => (result.Question.Question, result.Answer))));
-        EvaluationReport.Save(
-            Path.Combine(Results, "multi-turn"),
-            name,
-            Guarded(EvaluationReport.Measure(conversations, memory), conversations.Select(turn => turn.Result.Answer)),
-            settings,
-            Noted(EvaluationReport.DescribeMistakes(conversations), conversations.Select(turn => (turn.Result.Question.Question, turn.Result.Answer))));
-        EvaluationReport.Save(
-            Path.Combine(Results, "multi-turn-held-out"),
-            name,
-            Guarded(EvaluationReport.Measure(heldOutConversations, memory), heldOutConversations.Select(turn => turn.Result.Answer)),
-            settings,
-            Noted(
-                EvaluationReport.DescribeMistakes(heldOutConversations),
-                heldOutConversations.Select(turn => (turn.Result.Question.Question, turn.Result.Answer))));
+        if (Includes("tools"))
+        {
+            EvaluationReport.Save(
+                Path.Combine(Results, "tools"),
+                name,
+                Guarded(EvaluationReport.Measure(tools, memory), tools.Select(result => result.Answer)),
+                settings,
+                Noted(EvaluationReport.DescribeMistakes(tools), tools.Select(result => (result.Question.Question, result.Answer))));
+        }
+
+        if (Includes("held-out"))
+        {
+            EvaluationReport.Save(
+                Path.Combine(Results, "held-out"),
+                name,
+                Guarded(EvaluationReport.Measure(heldOut, memory), heldOut.Select(result => result.Answer)),
+                settings,
+                Noted(EvaluationReport.DescribeMistakes(heldOut), heldOut.Select(result => (result.Question.Question, result.Answer))));
+        }
+
+        if (Includes("documents"))
+        {
+            EvaluationReport.Save(
+                Path.Combine(Results, "documents"),
+                name,
+                Guarded(EvaluationReport.Measure(documents, memory), documents.Select(result => result.Answer)),
+                settings,
+                Noted(EvaluationReport.DescribeMistakes(documents), documents.Select(result => (result.Question.Question, result.Answer))));
+        }
+
+        if (Includes("multi-turn"))
+        {
+            EvaluationReport.Save(
+                Path.Combine(Results, "multi-turn"),
+                name,
+                Guarded(EvaluationReport.Measure(conversations, memory), conversations.Select(turn => turn.Result.Answer)),
+                settings,
+                Noted(EvaluationReport.DescribeMistakes(conversations), conversations.Select(turn => (turn.Result.Question.Question, turn.Result.Answer))));
+        }
+
+        if (Includes("multi-turn-held-out"))
+        {
+            EvaluationReport.Save(
+                Path.Combine(Results, "multi-turn-held-out"),
+                name,
+                Guarded(EvaluationReport.Measure(heldOutConversations, memory), heldOutConversations.Select(turn => turn.Result.Answer)),
+                settings,
+                Noted(
+                    EvaluationReport.DescribeMistakes(heldOutConversations),
+                    heldOutConversations.Select(turn => (turn.Result.Question.Question, turn.Result.Answer))));
+        }
+
         await WritePageAsync();
         Assert.All(tools.Concat(heldOut), result => Assert.NotEmpty(result.Answer.Reply));
     }
@@ -196,7 +230,7 @@ public class EvaluationTests
             Path.Combine(Results, folder),
             $"{release} {app.Settings.Profile}{ModeLabel()}{GuardLabel()}",
             EvaluationReport.Measure(results, app.Memory.Describe()),
-            DescribeSettings(app.Settings),
+            Describe(app),
             EvaluationReport.DescribeMistakes(results));
         await WritePageAsync();
     }
@@ -287,7 +321,7 @@ public class EvaluationTests
             results.Add(new ToolResult(question, await AskAsync(app, question.Question)));
         }
 
-        var settings = DescribeSettings(app.Settings);
+        var settings = Describe(app);
         EvaluationReport.Save(
             Path.Combine(Results, "tuning"),
             app.Settings.Models.Chat.Replace(':', ' '),
@@ -313,7 +347,7 @@ public class EvaluationTests
             Path.Combine(Results, "tuning-agents"),
             $"{app.Settings.Models.Chat.Replace(':', ' ')}{ModeLabel()} {label}",
             EvaluationReport.Measure(results, app.Memory.Describe()),
-            DescribeSettings(app.Settings),
+            Describe(app),
             EvaluationReport.DescribeMistakes(results));
         await WritePageAsync();
     }
@@ -443,7 +477,10 @@ public class EvaluationTests
         {
             BaseAddress = settings.Mode is OllamaMode.Existing ? new Uri(settings.Endpoint) : app.GetEndpoint("ollama", "http"),
         };
-        return new RunningApp(app, api, ollama, settings, new ModelMemory(ollama, settings.Mode is OllamaMode.Gpu), documentsOnly);
+        // The models are pulled by now, as the API waits for them.
+        var installed = await InstalledModels.DescribeAsync(ollama, settings, Cancellation);
+        CheckPinnedModels(installed);
+        return new RunningApp(app, api, ollama, settings, new ModelMemory(ollama, settings.Mode), documentsOnly, installed);
     }
 
     // A token lasts an hour and a run takes longer, so each request gets a new one.
@@ -501,7 +538,7 @@ public class EvaluationTests
             services.GetRequiredService<IPromptProvider>(),
             services.GetRequiredService<IOptions<ModelOptions>>().Value);
         var ollama = new HttpClient { BaseAddress = endpoint };
-        return new RunningModels(app, services, ollama, settings, verifier, new ModelMemory(ollama, settings.Mode is OllamaMode.Gpu));
+        return new RunningModels(app, services, ollama, settings, verifier, new ModelMemory(ollama, settings.Mode));
     }
 
     private static string WritePage() =>
@@ -635,6 +672,34 @@ public class EvaluationTests
         Converters = { new System.Text.Json.Serialization.JsonStringEnumConverter() },
     };
 
+    // OLLAMA_MODEL_DIGESTS pins each model by digest, as the evaluation gate does. A tag that now names other weights
+    // stops the run before its first question, rather than after half an hour of answers measured on another model.
+    private static void CheckPinnedModels(Dictionary<string, string> installed)
+    {
+        if (Environment.GetEnvironmentVariable("OLLAMA_MODEL_DIGESTS") is not { Length: > 0 } pins)
+        {
+            return;
+        }
+
+        var differences = InstalledModels.Differences(InstalledModels.Parse(pins), InstalledModels.Parse(installed[InstalledModels.ModelDigests]));
+        if (differences.Count > 0)
+        {
+            throw new InvalidOperationException(
+                $"The models aren't the pinned ones: {string.Join("; ", differences)}. A new model needs a new baseline, in its own pull request. See decision 23.");
+        }
+    }
+
+    private static Dictionary<string, string> Describe(RunningApp app)
+    {
+        var described = DescribeSettings(app.Settings);
+        foreach (var (key, value) in app.Installed)
+        {
+            described[key] = value;
+        }
+
+        return described;
+    }
+
     private static Dictionary<string, string> DescribeSettings(OllamaSettings ollama)
     {
         var source = Path.Combine(ProjectFolder(), "../../src");
@@ -704,7 +769,7 @@ public class EvaluationTests
 
     /// <param name="DocumentsOnly">Asks as the user who may only read the documents.</param>
     private sealed record RunningApp(
-        DistributedApplication App, HttpClient Api, HttpClient Ollama, OllamaSettings Settings, ModelMemory Memory, HttpClient DocumentsOnly)
+        DistributedApplication App, HttpClient Api, HttpClient Ollama, OllamaSettings Settings, ModelMemory Memory, HttpClient DocumentsOnly, Dictionary<string, string> Installed)
         : IAsyncDisposable
     {
         public async ValueTask DisposeAsync()

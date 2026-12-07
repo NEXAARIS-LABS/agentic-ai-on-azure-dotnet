@@ -35,5 +35,6 @@ Only patterns that exist in the code are listed here.
 | Checkpoint and resume | The workflow saves its state after each step, so a run that stops carries on without repeating finished steps. | [Checkpoint store](../src/Infrastructure/Memory/CosmosRunStore.cs), [test](../tests/DataTests/CosmosMemoryTests.cs) |
 | Budgets and timeouts | Steps, tool rounds, tokens and time are capped, and the answer is still written when a limit is reached. | [Agent options](../src/Application/Agents/AgentOptions.cs), [workflow](../src/Application/Agents/AgentWorkflow.cs) |
 | Time-to-live | Conversations and checkpoints delete themselves, so nothing is kept longer than it is needed. | [Containers](../src/AppHost/Memory.cs), [decision 19](adr/0019-cosmos-db-memory.md) |
+| Evaluation gate | Each pull request that changes prompts or code asks four sets on a GitHub-hosted runner, with the image and models pinned by digest, and fails if the answers get worse than a saved baseline. | [Workflow](../.github/workflows/evaluation-gate.yml), [decision 23](adr/0023-evaluation-gate.md) |
 | Baseline kept for comparison | The single agent stays selectable, so the multi-agent path is always measured against it. | [Evaluation](evaluation.md) |
 | Policy as code | Azure rules are reviewed and versioned like any other code. | [Policy](../infra/policy/main.tf) |

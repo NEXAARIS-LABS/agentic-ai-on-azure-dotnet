@@ -169,7 +169,7 @@ The diagram shows Azure DevOps and azd. This repo uses GitHub Actions and Terraf
 | `src` | The application, in Clean Architecture layers, and the Aspire host that runs it |
 | `prompts` | The prompts and tool descriptions, one file each. See [prompt engineering](docs/prompt-engineering.md). |
 | `samples` | The documents the chat answers from |
-| `tests` | Unit, architecture, integration and data tests, and the evaluation |
+| `tests` | Unit, architecture, integration and data tests, and the evaluation, which gates pull requests ([decision 23](docs/adr/0023-evaluation-gate.md)) |
 | `infra` | Terraform and Azure Policy. CI validates both, and nothing has been deployed. |
 | `docs` | [Security](docs/security.md), [claims](docs/claims.md), [patterns](docs/patterns.md), [decisions](docs/adr) and [Cloud Adoption Framework alignment](docs/caf-alignment.md) |
 
