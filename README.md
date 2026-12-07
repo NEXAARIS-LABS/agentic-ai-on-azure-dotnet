@@ -63,7 +63,7 @@ This creates app registrations in your own Entra ID tenant, and nothing else. Yo
 2. Sign in with `az login --allow-no-subscriptions`, then run `pwsh infra/entra/setup.ps1`. It creates six app registrations, gives you the documents and data role, and writes the ids and secrets to the AppHost's user-secrets. It prints none of them. The secrets expire after 30 days.
 3. Run the app with `dotnet run --project src/AppHost -- --Auth:Mode=Entra`, then open `https://localhost:5301`.
 
-`pwsh infra/entra/teardown.ps1` removes everything the setup made. With Entra ID, the MCP server accepts only the API's token, and Data API builder only the MCP server's. To give someone the documents-only role, assign `Chat.DocumentsOnly` on the `agenticai-api` enterprise application in the Entra admin centre.
+`pwsh infra/entra/teardown.ps1` removes everything the setup made. With Entra ID, the MCP server accepts only the API's token, and Data API builder only the MCP server's. To give someone the documents-only role, assign `Chat.DocumentsOnly` on the `agenticai-api` enterprise application in the Entra admin centre. `pwsh infra/entra/tests/Test-EntraScripts.ps1` tests both scripts offline, against stand-ins for the Azure CLI and Microsoft Graph, and CI runs it.
 
 Where the ids and secrets live:
 
