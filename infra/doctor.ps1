@@ -136,7 +136,8 @@ $totalMemory = if ($IsWindows) { (Get-CimInstance Win32_ComputerSystem).TotalPhy
 elseif ($IsLinux) { [double]((Get-Content /proc/meminfo | Select-String '^MemTotal:\s+(\d+)').Matches[0].Groups[1].Value) * 1KB }
 else { [double](& sysctl -n hw.memsize) }
 $totalGib = [math]::Round($totalMemory / 1GB, 1)
-if ($totalGib -ge 16) { Write-Check PASS 'Memory' "$totalGib GiB" }
+# A 16 GiB machine reports a little less, because the firmware and the kernel keep some.
+if ($totalGib -ge 15) { Write-Check PASS 'Memory' "$totalGib GiB" }
 else { Write-Check WARN 'Memory' "$totalGib GiB. The app with the small profile uses about 9 GiB; 16 GiB is recommended." }
 
 # The repository's drive, and on Windows the system drive, where Docker Desktop keeps its images by default.
