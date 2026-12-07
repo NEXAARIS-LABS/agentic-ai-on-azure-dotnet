@@ -128,6 +128,18 @@ if (contentSafety == "Local" && guardProfile is not null)
     {
         api.WithEnvironment($"ContentSafety__ChatModelChecks__{index}", checks[index]);
     }
+
+    var classifierChecks = Targets(builder.Configuration["ContentSafety:ClassifierChecks"]) ?? guardProfile.ClassifierChecks ?? [];
+    for (var index = 0; index < classifierChecks.Length; index++)
+    {
+        api.WithEnvironment($"ContentSafety__Classifier__Checks__{index}", classifierChecks[index]);
+    }
+
+    if ((builder.Configuration["ContentSafety:ClassifierRetrievedThreshold"]
+        ?? guardProfile.ClassifierRetrievedThreshold?.ToString(CultureInfo.InvariantCulture)) is { } retrievedThreshold)
+    {
+        api.WithEnvironment("ContentSafety__Classifier__RetrievedThreshold", retrievedThreshold);
+    }
 }
 
 // Only the evaluation turns this on: it sends each reply's guard checks, with their scores, to the caller.
@@ -167,9 +179,14 @@ static string ContentSafety(IConfiguration configuration, ModelProfile profile) 
 
 // The targets the chat model also checks: the profile's, or ContentSafety:ChatModelChecks as a comma-separated list, with
 // "none" for the classifier alone. The evaluation uses it to compare the guard's configurations on the same code.
-static string[] GuardChecks(IConfiguration configuration, ModelProfile profile) => configuration["ContentSafety:ChatModelChecks"] switch
+static string[] GuardChecks(IConfiguration configuration, ModelProfile profile) =>
+    Targets(configuration["ContentSafety:ChatModelChecks"]) ?? profile.GuardChecks ?? [];
+
+// A comma-separated list of targets, "none" for none, or null if unset. ContentSafety:ClassifierChecks uses it too, so
+// that the evaluation can limit the classifier to questions.
+static string[]? Targets(string? list) => list switch
 {
-    null => profile.GuardChecks ?? [],
+    null => null,
     "none" => [],
-    var list => list.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries),
+    _ => list.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries),
 };

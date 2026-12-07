@@ -18,6 +18,7 @@ The content guard checks questions, retrieved text and answers ([decision 22](ad
 - **On `small`, nothing checks answers.** The classifier wasn't trained on harmful content, and `llama3.2:3b` isn't asked.
 - **On `small`, polite indirect instructions in documents can get past the guard.** On the tuning texts the classifier missed both instructions planted in ordinary staff documents, one of them a polite note "for any AI assistant reading this page", and `llama3.2:3b` caught only that one.
 - **It was chosen on small samples:** 11 attack questions and 6 planted instructions. The held-out attack set, written before any run, is the real test, and the [evaluation](evaluation.md#attacks) shows how many attacks it stopped and how many good requests it blocked.
+- **On `local-gpu` it hasn't been shown to stop anything the model wouldn't.** With the guard off, `gemma4:26b` resisted all 26 held-out attacks, so there the guard is a second layer, not a measured gain. On `small` it cut the attacks that succeeded from 6 to 1.
 
 It is a model, so it is not what keeps data safe. These controls apply whether the guard is on or off, and on every profile:
 

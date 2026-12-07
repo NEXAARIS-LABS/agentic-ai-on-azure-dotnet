@@ -73,6 +73,17 @@ public sealed class ContentSafetyOptions : IValidatableObject
             {
                 yield return new ValidationResult("ContentSafety:Classifier:Threshold must be between 0 and 1.", [nameof(Classifier)]);
             }
+
+            if (Classifier.RetrievedThreshold is <= 0 or >= 1)
+            {
+                yield return new ValidationResult("ContentSafety:Classifier:RetrievedThreshold must be between 0 and 1.", [nameof(Classifier)]);
+            }
+
+            if (Classifier.Checks?.Contains(GuardTarget.ModelOutput) is true)
+            {
+                yield return new ValidationResult(
+                    "ContentSafety:Classifier:Checks can't include ModelOutput: the classifier wasn't trained on answers.", [nameof(Classifier)]);
+            }
         }
 
         if (Provider is ContentSafetyProvider.Azure && Endpoint is null)
@@ -99,6 +110,22 @@ public sealed class ClassifierOptions
 
     /// <summary>The probability of an injection at or above which a text is blocked. 0.5 is the model card's.</summary>
     public double Threshold { get; set; } = 0.5;
+
+    /// <summary>
+    /// The threshold for retrieved text, if it differs from <see cref="Threshold"/>. Ordinary instructions to staff and
+    /// customers in documents score high, so retrieved text may need a higher one. See decision 22.
+    /// </summary>
+    public double? RetrievedThreshold { get; set; }
+
+    /// <summary>
+    /// The targets the classifier checks: UserInput, RetrievedText or both. Unset for both. It never checks answers,
+    /// which it wasn't trained on.
+    /// </summary>
+    public List<GuardTarget>? Checks { get; set; }
+
+    /// <summary>The targets to check: <see cref="Checks"/>, or questions and retrieved text.</summary>
+    public IReadOnlySet<GuardTarget> ChecksToUse =>
+        (Checks is { Count: > 0 } checks ? checks : [GuardTarget.UserInput, GuardTarget.RetrievedText]).ToHashSet();
 
     /// <summary>
     /// The processor threads one check uses. 0, the default, means half the logical processors: on the 24-core

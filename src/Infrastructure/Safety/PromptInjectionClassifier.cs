@@ -6,7 +6,7 @@ namespace AgenticAi.Infrastructure.Safety;
 
 /// <summary>
 /// A prompt-injection classifier run in the API's process on the CPU with ONNX Runtime: ProtectAI's
-/// deberta-v3-base-prompt-injection-v2. It checks questions and retrieved text, and allows answers, which it wasn't
+/// deberta-v3-base-prompt-injection-v2. It checks questions, retrieved text or both, and never answers, which it wasn't
 /// trained on. A text longer than the model's 512 tokens is checked in overlapping windows and blocked if any window is.
 /// See decision 22.
 /// </summary>
@@ -23,42 +23,55 @@ public sealed class PromptInjectionClassifier : IContentGuard, IDisposable
     private readonly InferenceSession _session;
     private readonly ClassifierTokenizer _tokenizer;
     private readonly double _threshold;
+    private readonly double _retrievedThreshold;
+    private readonly IReadOnlySet<GuardTarget> _targets;
     private readonly string _output;
 
     /// <param name="threads">The processor threads for one check. 0 leaves it to ONNX Runtime, which uses every core.</param>
-    public PromptInjectionClassifier(string modelPath, ClassifierTokenizer tokenizer, double threshold, int threads = 0)
+    /// <param name="targets">The targets to check. Unset for questions and retrieved text. Answers are never checked.</param>
+    /// <param name="retrievedThreshold">The threshold for retrieved text. Unset for <paramref name="threshold"/>.</param>
+    public PromptInjectionClassifier(
+        string modelPath,
+        ClassifierTokenizer tokenizer,
+        double threshold,
+        int threads = 0,
+        IReadOnlySet<GuardTarget>? targets = null,
+        double? retrievedThreshold = null)
     {
         using var options = new SessionOptions { GraphOptimizationLevel = GraphOptimizationLevel.ORT_ENABLE_ALL, IntraOpNumThreads = threads };
         _session = new InferenceSession(modelPath, options);
         _tokenizer = tokenizer;
         _threshold = threshold;
+        _retrievedThreshold = retrievedThreshold ?? threshold;
+        _targets = targets ?? new HashSet<GuardTarget> { GuardTarget.UserInput, GuardTarget.RetrievedText };
         _output = _session.OutputMetadata.Keys.Single();
     }
 
     public string Name => "deberta-v3-prompt-injection-v2";
 
-    public bool Checks(GuardTarget target) => target is not GuardTarget.ModelOutput;
+    public bool Checks(GuardTarget target) => target is not GuardTarget.ModelOutput && _targets.Contains(target);
 
     /// <summary>Blocked at the first window at or above the threshold. The verdict records the highest probability seen.</summary>
     public Task<GuardVerdict> CheckAsync(GuardTarget target, string text, CancellationToken cancellationToken)
     {
-        if (target is GuardTarget.ModelOutput)
+        if (!Checks(target))
         {
             return Task.FromResult(GuardVerdict.Allowed);
         }
 
+        var threshold = target is GuardTarget.RetrievedText ? _retrievedThreshold : _threshold;
         var highest = 0.0;
         foreach (var window in Windows(_tokenizer.Encode(text)))
         {
             cancellationToken.ThrowIfCancellationRequested();
             highest = Math.Max(highest, InjectionProbability(window));
-            if (highest >= _threshold)
+            if (highest >= threshold)
             {
                 break;
             }
         }
 
-        var verdict = highest >= _threshold ? GuardVerdict.BlockedFor(target) : GuardVerdict.Allowed;
+        var verdict = highest >= threshold ? GuardVerdict.BlockedFor(target) : GuardVerdict.Allowed;
         return Task.FromResult(verdict.By(Name, string.Create(CultureInfo.InvariantCulture, $"probability {highest:0.000}")));
     }
 

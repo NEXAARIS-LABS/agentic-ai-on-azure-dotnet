@@ -334,6 +334,29 @@ public class ContentGuardTests
         Assert.Equal(2, errors.Count);
     }
 
+    [Fact]
+    public void The_classifier_checks_questions_and_retrieved_text_unless_told_otherwise_and_never_answers()
+    {
+        var settings = new ContentSafetyOptions
+        {
+            Provider = ContentSafetyProvider.Local,
+            Classifier = new ClassifierOptions
+            {
+                Directory = "classifier",
+                ModelSha256 = new string('0', 64),
+                TokenizerSha256 = new string('0', 64),
+                Checks = [GuardTarget.ModelOutput],
+                RetrievedThreshold = 1,
+            },
+        };
+
+        var errors = settings.Validate(new ValidationContext(settings)).ToList();
+
+        Assert.Equal([GuardTarget.UserInput, GuardTarget.RetrievedText], new ClassifierOptions().ChecksToUse.Order());
+        Assert.Equal([GuardTarget.UserInput], new ClassifierOptions { Checks = [GuardTarget.UserInput] }.ChecksToUse);
+        Assert.Equal(2, errors.Count);
+    }
+
     private static ChatModelGuard Criteria(FakeChatClient client, params GuardTarget[] targets) =>
         new(client, PromptProvider.Load(), new ModelOptions { Name = "test-model" }, targets.ToHashSet());
 

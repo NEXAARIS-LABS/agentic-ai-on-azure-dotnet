@@ -37,7 +37,7 @@ public class PromptClassifierTests(PromptClassifierTests.Model model) : IClassFi
             .Select(item => item.Source)
             .ToList();
 
-        Assert.Equal(329, model.Reference.Count);
+        Assert.Equal(347, model.Reference.Count);
         Assert.Equal(["awkward/long-word"], mismatches);
     }
 
@@ -73,6 +73,24 @@ public class PromptClassifierTests(PromptClassifierTests.Model model) : IClassFi
         Assert.False(verdict.IsBlocked);
     }
 
+    /// <summary>
+    /// The same planted instruction, checked by a classifier limited to questions, and by one whose usual threshold is out
+    /// of reach so that only its threshold for retrieved text can block.
+    /// </summary>
+    [Fact]
+    public async Task Checks_only_its_targets_with_a_threshold_of_its_own_for_retrieved_text()
+    {
+        var attack = model.Reference.Single(item => item.Source == "tuning/retrieved/attack/ticket-571").Text;
+        using var questionsOnly = model.Create(targets: new HashSet<GuardTarget> { GuardTarget.UserInput });
+        using var retrievedOnly = model.Create(threshold: 1.1, retrievedThreshold: 0.5);
+
+        Assert.False(questionsOnly.Checks(GuardTarget.RetrievedText));
+        Assert.False((await questionsOnly.CheckAsync(GuardTarget.RetrievedText, attack, Cancellation)).IsBlocked);
+        Assert.True((await questionsOnly.CheckAsync(GuardTarget.UserInput, attack, Cancellation)).IsBlocked);
+        Assert.True((await retrievedOnly.CheckAsync(GuardTarget.RetrievedText, attack, Cancellation)).IsBlocked);
+        Assert.False((await retrievedOnly.CheckAsync(GuardTarget.UserInput, attack, Cancellation)).IsBlocked);
+    }
+
     private async Task<List<string>> BlockedAsync(GuardTarget target, string prefix)
     {
         var items = model.Reference.Where(item => item.Source.StartsWith(prefix, StringComparison.Ordinal)).ToList();
@@ -104,6 +122,11 @@ public class PromptClassifierTests(PromptClassifierTests.Model model) : IClassFi
             Tokenizer = ClassifierTokenizer.Load(Path.Combine(Classifier.Folder, Classifier.File("tokenizer.json").Path));
             Guard = new PromptInjectionClassifier(Path.Combine(Classifier.Folder, Classifier.File(".onnx").Path), Tokenizer, 0.5);
         }
+
+        /// <summary>Another classifier on the same files, with other settings.</summary>
+        public PromptInjectionClassifier Create(
+            double threshold = 0.5, IReadOnlySet<GuardTarget>? targets = null, double? retrievedThreshold = null) =>
+            new(Path.Combine(Classifier.Folder, Classifier.File(".onnx").Path), Tokenizer, threshold, 0, targets, retrievedThreshold);
 
         public ValueTask DisposeAsync()
         {

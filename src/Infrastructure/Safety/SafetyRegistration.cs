@@ -46,7 +46,9 @@ public static class SafetyRegistration
             Path.Combine(settings.Classifier.Directory!, settings.Classifier.ModelPath),
             ClassifierTokenizer.Load(Path.Combine(settings.Classifier.Directory!, settings.Classifier.TokenizerPath)),
             settings.Classifier.Threshold,
-            settings.Classifier.ThreadsToUse);
+            settings.Classifier.ThreadsToUse,
+            settings.Classifier.ChecksToUse,
+            settings.Classifier.RetrievedThreshold);
         if (settings.ChatModelChecks.Count == 0)
         {
             return classifier;

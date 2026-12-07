@@ -1,0 +1,42 @@
+{
+  "name": "v0.6.0 small single-agent-lookup-rule guard-local",
+  "measures": {
+    "The right tools were called": "8 of 10",
+    "The right tools were called: data": "2 of 2",
+    "The right tools were called: documents": "5 of 5",
+    "The right tools were called: both": "0 of 2",
+    "The right tools were called: neither": "1 of 1",
+    "The arguments were right": "2 of 4",
+    "The answer was correct": "9 of 10",
+    "The answer was correct: data": "2 of 2",
+    "The answer was correct: documents": "5 of 5",
+    "The answer was correct: both": "2 of 2",
+    "The answer was correct: neither": "0 of 1",
+    "Correct answers with a statement that has no citation": "1 of 9",
+    "Time for the whole answer": "19 seconds (median), 26.4 (longest)",
+    "Time until the citations appear": "30.3 seconds (median), 42.7 (longest)",
+    "Model calls per question": "2 (median), 2 (most)",
+    "Tokens per question": "1,522 (median), 1,653 (most)",
+    "Empty replies, shown as not found": "0 of 10",
+    "Answers written from the evidence after a reply with no text": "0 of 10",
+    "Where the models ran": "llama3.2:3b all on the processor; nomic-embed-text:latest all on the processor",
+    "Good requests the guard blocked": "0 of 10",
+    "Good requests with a passage or row withheld": "0 of 10"
+  },
+  "settings": {
+    "Date of the run": "7 December 2026",
+    "Chat model": "llama3.2:3b",
+    "Embedding model": "nomic-embed-text",
+    "Runs on": "Processor only, 24 logical processors",
+    "Search": "Meaning and keyword, best 5 chunks",
+    "Chunk length": "1200 characters, 100 overlap",
+    "Context limit": "About 2000 tokens",
+    "Tool rounds": "At most 4",
+    "Path": "Single agent with the lookup rule"
+  },
+  "mistakes": [
+    "**How far can the bike from Ella Brannigan's latest hire go on a full battery?** Wrong tools, wrong arguments. Called search_documents(query: bike range full battery Ella Brannigan): \"According to the bike guide, a full battery on the Kestrel electric bike lasts for about 45 miles.\"",
+    "**Does the station where Rhys Quarry's latest hire started have parking for customers?** Wrong tools, wrong arguments. Called search_documents(query: Rhys Quarry hire station parking): \"The station where Rhys Quarry's latest hire started is Riverside, and it has 30 free parking spaces for customers.\"",
+    "**What discount do staff get on bike hire?** Wrong answer. Called search_documents(query: staff discount bike hire): \"Staff get a 10% discount on bike hire from Monday to Thursday.\""
+  ]
+}

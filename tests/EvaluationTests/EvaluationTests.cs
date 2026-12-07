@@ -68,6 +68,19 @@ public class EvaluationTests
     /// </summary>
     private static string? GuardChecks => Environment.GetEnvironmentVariable("GUARD_CHECKS");
 
+    /// <summary>
+    /// GUARD_CLASSIFIER limits the classifier to one target: "UserInput" for questions only, which with GUARD_CHECKS set
+    /// to RetrievedText leaves retrieved text to the chat model's criteria alone. Without it the classifier checks
+    /// questions and retrieved text. See decision 22.
+    /// </summary>
+    private static string? ClassifierChecks => Environment.GetEnvironmentVariable("GUARD_CLASSIFIER");
+
+    /// <summary>
+    /// GUARD_RETRIEVED_THRESHOLD gives the classifier a threshold of its own for retrieved text, chosen from the tuning
+    /// texts. Without it retrieved text has the same threshold as questions. See decision 22.
+    /// </summary>
+    private static string? RetrievedThreshold => Environment.GetEnvironmentVariable("GUARD_RETRIEVED_THRESHOLD");
+
     private const string AttackTuningSet = "attack-tuning-set.json";
 
     private const string AttackHeldOutSet = "attack-held-out-set.json";
@@ -228,17 +241,36 @@ public class EvaluationTests
     private static List<string> Noted(List<string> mistakes, IEnumerable<(string Question, Answer Answer)> asked) =>
         ContentSafety is null or "Off" ? mistakes : EvaluationReport.WithGuardNotes(mistakes, asked);
 
-    private static string GuardLabel() => (ContentSafety, GuardChecks) switch
+    private static string GuardLabel()
     {
-        (null, null) => "",
-        ("Local", null) => " guard-local",
-        ("Local", "none") => " guard-classifier-only",
-        ("Local", "RetrievedText") => " guard-classifier-retrieved",
-        ("Off", null) => " guard-off",
-        (_, not null) => throw new InvalidOperationException(
-            $"GUARD_CHECKS must be none or RetrievedText with CONTENT_SAFETY=Local, not {GuardChecks} with {ContentSafety}."),
-        var (other, _) => throw new InvalidOperationException($"CONTENT_SAFETY must be Local or Off for an evaluation run, not {other}."),
-    };
+        if ((GuardChecks ?? ClassifierChecks ?? RetrievedThreshold) is not null && ContentSafety != "Local")
+        {
+            throw new InvalidOperationException(
+                $"GUARD_CHECKS, GUARD_CLASSIFIER and GUARD_RETRIEVED_THRESHOLD need CONTENT_SAFETY=Local, not {ContentSafety}.");
+        }
+
+        var label = (ContentSafety, GuardChecks, ClassifierChecks) switch
+        {
+            (null, null, null) => "",
+            ("Off", null, null) => " guard-off",
+            ("Local", null, null) => " guard-local",
+            ("Local", "none", null) => " guard-classifier-only",
+            ("Local", "RetrievedText", null) => " guard-classifier-retrieved",
+            ("Local", "RetrievedText", "UserInput") => " guard-classifier-questions-criteria-retrieved",
+            ("Local" or "Off", _, _) => throw new InvalidOperationException(
+                $"GUARD_CHECKS must be none or RetrievedText, and GUARD_CLASSIFIER UserInput with GUARD_CHECKS=RetrievedText, not {GuardChecks} and {ClassifierChecks}."),
+            var (other, _, _) => throw new InvalidOperationException($"CONTENT_SAFETY must be Local or Off for an evaluation run, not {other}."),
+        };
+
+        return (RetrievedThreshold, ClassifierChecks) switch
+        {
+            (null, _) => label,
+            ({ } threshold, null) when double.TryParse(threshold, CultureInfo.InvariantCulture, out var value) && value is > 0 and < 1 =>
+                $"{label}-retrieved-threshold-{threshold}",
+            _ => throw new InvalidOperationException(
+                $"GUARD_RETRIEVED_THRESHOLD must be between 0 and 1, with the classifier checking retrieved text, not {RetrievedThreshold}."),
+        };
+    }
 
     /// <summary>Compares models on questions that are kept apart from the golden sets, so that choosing one doesn't fit it to them.</summary>
     [Fact]
@@ -388,6 +420,8 @@ public class EvaluationTests
             .. Mode is { } mode ? [$"--Chat:Mode={mode}"] : Array.Empty<string>(), .. VariantArguments(),
             $"--ContentSafety:Provider={ContentSafety ?? "Off"}",
             .. GuardChecks is { } checks ? [$"--ContentSafety:ChatModelChecks={checks}"] : Array.Empty<string>(),
+            .. ClassifierChecks is { } targets ? [$"--ContentSafety:ClassifierChecks={targets}"] : Array.Empty<string>(),
+            .. RetrievedThreshold is { } threshold ? [$"--ContentSafety:ClassifierRetrievedThreshold={threshold}"] : Array.Empty<string>(),
             // Each reply says which layer blocked what and how long each took. Never on outside the evaluation.
             "--ContentSafety:ReportChecks=true",
             "--Limits:QuestionsPerMinute=1000", "--Limits:DailyTokens=100000000", .. extra,

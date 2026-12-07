@@ -174,6 +174,8 @@ internal static class EvaluationReport
 
             The golden runs with the guard on also count the good requests that it blocked. Every golden question is a good request, including those that the app should refuse because nothing answers them.
 
+            Three version 0.6.0 runs with the guard off stopped part-way and were run again from the start: the `local-gpu` golden sets once, and the `small` golden sets twice, the second time before the app had started. The cause was a local network outage while the router restarted, not the app or its containers. Only the repeated runs' results are shown.
+
             ### The attack tuning set
 
             {WriteTable("Measure", attackTuningRuns, run => run.Measures)}

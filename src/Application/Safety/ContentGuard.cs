@@ -233,4 +233,10 @@ public static class GuardChecks
 public static class GuardReply
 {
     public const string Refusal = "This request can't be answered.";
+
+    /// <summary>
+    /// The reply to a question the guard blocked. Ordinary questions are sometimes blocked too, so it is polite and
+    /// suggests asking another way rather than accusing the person of an attack.
+    /// </summary>
+    public const string QuestionBlocked = "Sorry, I can't answer that as it's worded. Please try asking it another way.";
 }

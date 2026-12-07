@@ -44,9 +44,17 @@ public sealed class ApiFactory : WebApplicationFactory<Program>
 /// <summary>Finds the same passages whatever the question.</summary>
 internal sealed class FixedSearch(params string[] passages) : IKnowledgeSearch
 {
-    public Task<IReadOnlyList<FoundChunk>> SearchAsync(string question, CancellationToken cancellationToken) =>
-        Task.FromResult<IReadOnlyList<FoundChunk>>(
+    private int _calls;
+
+    /// <summary>How many times it was searched.</summary>
+    public int Calls => _calls;
+
+    public Task<IReadOnlyList<FoundChunk>> SearchAsync(string question, CancellationToken cancellationToken)
+    {
+        Interlocked.Increment(ref _calls);
+        return Task.FromResult<IReadOnlyList<FoundChunk>>(
             [.. passages.Select((text, index) => new FoundChunk($"{index}", $"document-{index + 1}.md", "Handbook", null, text))]);
+    }
 }
 
 /// <summary>

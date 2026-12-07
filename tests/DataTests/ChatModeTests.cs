@@ -77,6 +77,22 @@ public class ChatModeTests
         Assert.Equal(provider == "Local", environment.ContainsKey("ContentSafety__Classifier__ModelSha256"));
     }
 
+    [Theory]
+    [InlineData("", null, "--Ollama:Profile=local-gpu")]
+    [InlineData("UserInput", null, "--Ollama:Profile=local-gpu", "--ContentSafety:ClassifierChecks=UserInput")]
+    [InlineData("", "0.95", "--Ollama:Profile=small", "--ContentSafety:ClassifierRetrievedThreshold=0.95")]
+    public async Task Gives_the_classifier_its_targets_and_threshold_for_retrieved_text_when_chosen(
+        string checks, string? threshold, params string[] args)
+    {
+        var environment = await EnvironmentAsync(args);
+
+        Assert.Equal(
+            checks,
+            string.Join(",", environment.Where(pair => pair.Key.StartsWith("ContentSafety__Classifier__Checks__", StringComparison.Ordinal))
+                .OrderBy(pair => pair.Key, StringComparer.Ordinal).Select(pair => pair.Value)));
+        Assert.Equal(threshold, environment.GetValueOrDefault("ContentSafety__Classifier__RetrievedThreshold") as string);
+    }
+
     [Fact]
     public async Task Reports_the_guards_checks_only_when_the_evaluation_asks()
     {

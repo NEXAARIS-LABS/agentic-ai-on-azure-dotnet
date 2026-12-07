@@ -118,11 +118,12 @@ internal static partial class ChatEndpoint
         await Task.CompletedTask;
     }
 
-    // The refusal in place of a blocked question, then the end of the reply.
+    // A polite reply in place of a blocked question, suggesting another way to ask, then the end of the reply. A guard
+    // that couldn't be reached gets the plain refusal, as rephrasing wouldn't help.
     private static IEnumerable<SseItem<string>> Blocked(GuardVerdict verdict, GuardLog? report, IReadOnlyList<GuardCheck>? more = null)
     {
         yield return new SseItem<string>(NoticeFor(verdict, NoticePart.InputBlocked), "notice");
-        yield return new SseItem<string>(GuardReply.Refusal);
+        yield return new SseItem<string>(verdict == GuardVerdict.Unavailable ? GuardReply.Refusal : GuardReply.QuestionBlocked);
         if (report is not null)
         {
             yield return Event("guard", (IReadOnlyList<GuardCheck>)[.. report.Checks, .. more ?? []]);
