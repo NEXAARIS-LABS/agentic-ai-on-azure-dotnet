@@ -65,6 +65,16 @@ This creates app registrations in your own Entra ID tenant, and nothing else. Yo
 
 `pwsh infra/entra/teardown.ps1` removes everything the setup made. With Entra ID, the MCP server accepts only the API's token, and Data API builder only the MCP server's. To give someone the documents-only role, assign `Chat.DocumentsOnly` on the `agenticai-api` enterprise application in the Entra admin centre.
 
+Where the ids and secrets live:
+
+| Where | Ids | Secrets |
+|---|---|---|
+| Local development | The allowed tenant id in `infra/entra/tenant.local.json`, which git ignores; the tenant and client ids in the AppHost's user-secrets | The client secrets, valid for 30 days, in the AppHost's user-secrets. The development signing key and the SQL passwords aren't stored anywhere: Aspire generates new ones each time the app starts |
+| CI | None | None. CI uses the development sign-in, and the Entra tests skip |
+| Azure (stage 6) | App settings from Terraform | None for Azure services: each app signs in with its managed identity, and each app registration trusts that identity through a federated credential instead of a client secret. Key Vault holds anything a third party issues |
+
+GitHub secrets aren't used. When stage 6 deploys from GitHub Actions, the workflow will sign in to Azure with OpenID Connect federation, a credential that trusts this repository's workflow, not a stored secret. [This decision](docs/adr/0024-secrets.md) explains the choices.
+
 ### The content guard
 
 A content guard checks each question, and every passage and row before the model sees it. No tool runs and no text reaches the page until the question has passed. A flagged question gets a polite reply that asks you to rephrase it, because the guard sometimes stops ordinary questions too. A flagged passage or row is withheld with a notice naming its source. If the guard fails, the question is blocked rather than let through. Locally nothing checks answers.
