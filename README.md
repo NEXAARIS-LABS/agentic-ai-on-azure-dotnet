@@ -10,6 +10,8 @@ A working .NET reference implementation of an agentic AI system on Azure, built 
 
 You need the [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0) and [Docker](https://docs.docker.com/get-started/get-docker/), which runs the model and the database.
 
+[Getting started](docs/getting-started.md) goes through it step by step, with a check after each step, the Entra ID sign-in and the problems people have hit.
+
 ```shell
 git clone https://github.com/NEXAARIS-LABS/agentic-ai-on-azure-dotnet.git
 cd agentic-ai-on-azure-dotnet
