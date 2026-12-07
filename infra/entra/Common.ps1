@@ -5,6 +5,8 @@ Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 
 $script:Graph = 'https://graph.microsoft.com/v1.0'
+$script:GraphAttempts = 6
+$script:GraphRetrySeconds = 3
 $script:Here = $PSScriptRoot
 $script:Root = Resolve-Path (Join-Path $PSScriptRoot '../..')
 $script:AppHost = Join-Path $script:Root 'src/AppHost'
@@ -80,12 +82,17 @@ function Invoke-Graph {
     param(
         [Parameter(Mandatory)] [ValidateSet('GET', 'POST', 'PATCH', 'DELETE')] [string] $Method,
         [Parameter(Mandatory)] [string] $Path,
-        [object] $Body
+        [object] $Body,
+        # For a call about an object made moments before: Graph can answer 400 or 404 until the new object has reached
+        # every replica, so these are tried again a few times before giving up.
+        [switch] $AfterCreate
     )
 
+    # A path from Graph itself, such as the next page of a list, is already a whole URL.
+    $uri = if ($Path.StartsWith("$script:Graph/", [StringComparison]::Ordinal)) { $Path } else { "$script:Graph$Path" }
     $request = @{
         Method         = $Method
-        Uri            = "$script:Graph$Path"
+        Uri            = $uri
         Authentication = 'Bearer'
         Token          = Get-GraphToken
         ContentType    = 'application/json; charset=utf-8'
@@ -94,32 +101,57 @@ function Invoke-Graph {
         $request.Body = $Body | ConvertTo-Json -Depth 10
     }
 
-    try {
-        return Invoke-RestMethod @request
-    }
-    catch {
-        # Graph's own error code and message say what to fix, such as missing permissions. Ids are hidden.
-        $detail = ''
-        if ($_.ErrorDetails -and $_.ErrorDetails.Message) {
-            # A body that isn't JSON, such as a proxy's error page, keeps the plain message.
-            try {
-                $reason = ($_.ErrorDetails.Message | ConvertFrom-Json).error
-                if ($reason) { $detail = ": $($reason.code): $($reason.message)" }
-            }
-            catch {
-                $detail = ''
-            }
+    for ($attempt = 1; ; $attempt++) {
+        try {
+            return Invoke-RestMethod @request
         }
-        throw ("Microsoft Graph refused $Method $Path$detail" -replace '[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}', '{id}')
+        catch {
+            $response = $_.Exception.PSObject.Properties['Response']
+            $status = if ($response -and $response.Value) { [int]$response.Value.StatusCode } else { 0 }
+            if (-not $AfterCreate -or $status -notin 400, 404 -or $attempt -ge $script:GraphAttempts) {
+                throw (Get-GraphFailureMessage -Method $Method -Path $Path -Failure $_)
+            }
+
+            Start-Sleep -Seconds ($script:GraphRetrySeconds * $attempt)
+        }
     }
 }
 
-# The app registrations these scripts made: their names start with the prefix, and they carry the tag.
+# The message for a refusal, with Graph's own error code and message, which say what to fix, such as missing
+# permissions. Ids are hidden.
+function Get-GraphFailureMessage([string] $Method, [string] $Path, [Management.Automation.ErrorRecord] $Failure) {
+    $detail = ''
+    if ($Failure.ErrorDetails -and $Failure.ErrorDetails.Message) {
+        # A body that isn't JSON, such as a proxy's error page, keeps the plain message.
+        try {
+            $reason = ($Failure.ErrorDetails.Message | ConvertFrom-Json).error
+            if ($reason) { $detail = ": $($reason.code): $($reason.message)" }
+        }
+        catch {
+            $detail = ''
+        }
+    }
+    return "Microsoft Graph refused $Method $($Path.Replace($script:Graph, ''))$detail" -replace '[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}', '{id}'
+}
+
+# Every item of a Graph list, following its pages. The caller wraps the call in @() to count it: PowerShell passes an
+# empty list on as nothing and a list of one as the item itself, and strict mode has no Count on nothing.
+function Get-GraphList([Parameter(Mandatory)] [string] $Path) {
+    $next = $Path
+    while ($next) {
+        $page = Invoke-Graph -Method GET -Path $next
+        foreach ($item in @($page.value)) { $item }
+        $link = $page.PSObject.Properties['@odata.nextLink']
+        $next = if ($link) { $link.Value } else { $null }
+    }
+}
+
+# The app registrations these scripts made: their names start with the prefix, and they carry the tag. Wrap the call
+# in @(), as above.
 function Get-OurApps {
-    $found = Invoke-Graph -Method GET -Path "/applications?`$filter=startswith(displayName,'$($script:Manifest.namePrefix)')"
-    return @($found.value | Where-Object {
-            $_.displayName.StartsWith($script:Manifest.namePrefix, [StringComparison]::Ordinal) -and $_.tags -contains $script:Manifest.tag
-        })
+    Get-GraphList "/applications?`$filter=startswith(displayName,'$($script:Manifest.namePrefix)')" | Where-Object {
+        $_.displayName.StartsWith($script:Manifest.namePrefix, [StringComparison]::Ordinal) -and @($_.tags) -contains $script:Manifest.tag
+    }
 }
 
 # Sets the AppHost's user-secrets from a hashtable, through standard input, so that no secret is on a command line.

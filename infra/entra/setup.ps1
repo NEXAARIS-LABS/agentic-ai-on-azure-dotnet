@@ -22,7 +22,7 @@ param()
 
 $tenant = Assert-AllowedTenant
 
-if ((Get-OurApps).Count -gt 0) {
+if (@(Get-OurApps).Count -gt 0) {
     throw 'App registrations from an earlier run exist. Run teardown.ps1 first. Nothing was changed.'
 }
 
@@ -83,12 +83,12 @@ function New-AppRegistration($app) {
             })
     }
 
-    Invoke-Graph -Method PATCH -Path "/applications/$($registration.id)" -Body $patch | Out-Null
-    $principal = Invoke-Graph -Method POST -Path '/servicePrincipals' -Body @{ appId = $registration.appId; tags = @($Manifest.tag) }
+    Invoke-Graph -Method PATCH -Path "/applications/$($registration.id)" -Body $patch -AfterCreate | Out-Null
+    $principal = Invoke-Graph -Method POST -Path '/servicePrincipals' -AfterCreate -Body @{ appId = $registration.appId; tags = @($Manifest.tag) }
 
     $secret = $null
     if ($app.secret) {
-        $password = Invoke-Graph -Method POST -Path "/applications/$($registration.id)/addPassword" -Body @{
+        $password = Invoke-Graph -Method POST -Path "/applications/$($registration.id)/addPassword" -AfterCreate -Body @{
             passwordCredential = @{ displayName = 'local development'; endDateTime = $until }
         }
         $secret = $password.secretText
@@ -123,7 +123,7 @@ try {
             continue
         }
 
-        Invoke-Graph -Method POST -Path "/servicePrincipals/$($resource.PrincipalId)/appRoleAssignedTo" -Body @{
+        Invoke-Graph -Method POST -Path "/servicePrincipals/$($resource.PrincipalId)/appRoleAssignedTo" -AfterCreate -Body @{
             principalId = $principalId
             resourceId  = $resource.PrincipalId
             appRoleId   = $resource.Roles[$assignment.role]

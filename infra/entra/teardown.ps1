@@ -24,7 +24,7 @@ param(
 
 Assert-AllowedTenant | Out-Null
 
-$apps = Get-OurApps
+$apps = @(Get-OurApps)
 foreach ($app in $apps) {
     if ($PSCmdlet.ShouldProcess($app.displayName, 'Delete the app registration')) {
         Invoke-Graph -Method DELETE -Path "/applications/$($app.id)" | Out-Null
