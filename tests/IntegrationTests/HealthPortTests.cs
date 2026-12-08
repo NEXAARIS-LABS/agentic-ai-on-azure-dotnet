@@ -16,12 +16,14 @@ public class HealthPortTests
 {
     private static CancellationToken Cancellation => TestContext.Current.CancellationToken;
 
-    [Fact]
-    public async Task Serves_health_only_on_the_health_port_and_before_sign_in()
+    [Theory]
+    [InlineData("Production")]
+    [InlineData("Development")]
+    public async Task Serves_health_only_on_the_health_port_and_before_sign_in(string environment)
     {
         var appPort = FreePort();
         var healthPort = FreePort();
-        var builder = WebApplication.CreateSlimBuilder(new WebApplicationOptions { EnvironmentName = "Production" });
+        var builder = WebApplication.CreateSlimBuilder(new WebApplicationOptions { EnvironmentName = environment });
         builder.Configuration[ServiceDefaultsExtensions.HealthPortSetting] = healthPort.ToString(CultureInfo.InvariantCulture);
         builder.WebHost.UseUrls($"http://127.0.0.1:{appPort}", $"http://127.0.0.1:{healthPort}");
         builder.AddServiceDefaults();

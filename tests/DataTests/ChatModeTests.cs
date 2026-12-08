@@ -38,6 +38,17 @@ public class ChatModeTests
     }
 
     [Fact]
+    public async Task Passes_the_reasoning_effort_to_the_api_on_foundry_only_when_set()
+    {
+        string[] foundry = ["--ModelProvider:Provider=Foundry", "--Model:Name=chat", "--Embedding:Model=embedding"];
+        var on = await EnvironmentAsync([.. foundry, "--Model:ReasoningEffort=Low"]);
+        var off = await EnvironmentAsync(foundry);
+
+        Assert.Equal("Low", on["Model__ReasoningEffort"]);
+        Assert.DoesNotContain("Model__ReasoningEffort", off.Keys);
+    }
+
+    [Fact]
     public async Task Passes_the_usage_limits_to_the_api_only_when_set()
     {
         var on = await EnvironmentAsync("--Limits:QuestionsPerMinute=1000", "--Limits:DailyTokens=100000000");

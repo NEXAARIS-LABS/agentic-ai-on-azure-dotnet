@@ -71,12 +71,12 @@ public static class ServiceDefaultsExtensions
     }
 
     /// <summary>
-    /// Maps the health endpoints on the app's own port, in development only, because they are public. In Azure they are
-    /// on the health port instead.
+    /// Maps the health endpoints on the app's own port, in development only, because they are public, and only when no
+    /// health port is set. With one, in any environment, they are served on that port alone.
     /// </summary>
     public static WebApplication MapDefaultEndpoints(this WebApplication app)
     {
-        if (app.Environment.IsDevelopment())
+        if (app.Environment.IsDevelopment() && app.Configuration.GetValue<int?>(HealthPortSetting) is null)
         {
             // Open even where every other endpoint needs sign-in, so that Aspire can check the service.
             app.MapHealthChecks(ReadinessPath).AllowAnonymous();
