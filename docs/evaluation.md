@@ -516,7 +516,7 @@ The [evaluation gate](adr/0023-evaluation-gate.md) asks the golden tool, documen
 | cancelled-week, turn 3 | 4 | Wording: it says a refund can't go to a different card, which the refunds policy says too, but not "original card" or "same card", which the check needs |
 | private-then-public, turn 1 | 9 | Wording: it says the email address isn't available, which is right, but not "not found", the refusal the check needs |
 
-The two castle-gate-access turns fail together, so five points decide the score, and that's enough to move it between 15 and 20. Three of the five are mistakes. The other three turns are right, or nearly, in substance, and fail only because the older sets' checks look for set wording. So part of the variation is in how an answer is worded, not in whether it is right. The checks weren't changed, so that the saved results stay comparable. The turns weren't changed or removed. That's why the gate's multi-turn floor is 13: it catches a large drop, and a small one is caught by the local runs on this page before a release.
+The two castle-gate-access turns fail together, so five points decide the score, and that's enough to move it between 15 and 20. Two of the five are mistakes. The other three are right, or nearly, in substance, and fail only because the older sets' checks look for set wording. So part of the variation is in how an answer is worded, not in whether it is right. The checks weren't changed, so that the saved results stay comparable. The turns weren't changed or removed. That's why the gate's multi-turn floor is 13: it catches a large drop, and a small one is caught by the local runs on this page before a release.
 
 ## Settings
 
