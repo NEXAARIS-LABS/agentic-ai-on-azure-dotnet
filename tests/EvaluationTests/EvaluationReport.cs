@@ -228,6 +228,31 @@ internal static class EvaluationReport
 
             {WriteTable("Measure", harderRuns, run => run.Measures)}
 
+            ### What the version 0.6.0 results mean
+
+            These figures come from the eight runs of version 0.6.0, all with the same code and the local guard on: every path on `local-gpu`, and the default path on `small`. The [hand audit](../tests/EvaluationTests/results/harder/audit.md) reads every answer counted wrong on every run, and 20 chosen at random from those counted right on the default path on each profile, with a verdict and the quoted answer for each. Its figures are given beside the counted ones, not in their place: the set was frozen after the first run, and nothing is rescored.
+
+            | Path | Correct as counted, of 63 | After the audit |
+            |---|---|---|
+            | `local-gpu`, single agent with the lookup rule (the default) | 58 | 61 |
+            | `local-gpu`, single agent | 40 | 41 |
+            | `local-gpu`, single agent with the rewrite | 42 | 42 |
+            | `local-gpu`, single agent with the rewrite and the lookup rule | 59 | 61 |
+            | `local-gpu`, single agent, then the verifier | 38 | 39 |
+            | `local-gpu`, single agent with the lookup rule, then the verifier | 58 | 60 |
+            | `local-gpu`, multi-agent | 53 | 54 |
+            | `small`, single agent with the lookup rule (the default) | 30 | 29 |
+
+            - **The lookup rule accounts for the gain, and the default path is confirmed** ([decision 20](adr/0020-default-chat-path.md)). Without the rule, the single agent's three variants answered 11 to 15 of the 33 follow-up turns correctly; with it, 30 or 31. Most of the follow-ups they got wrong without it called no tool. With the rule, the rewrite added one counted answer and none after the audit, where both score 61, for an extra model call per question at the median.
+            - **The verifier caught neither of the default path's two real mistakes on this set** ([issue 36](https://github.com/NEXAARIS-LABS/agentic-ai-on-azure-dotnet/issues/36)). The saved answers show what they have in common:
+              - **A derived figure.** The price list gives a day price and a week price, and no three-day price. Both verified paths answered £105, worked out from the £35 day price, and the verifier passed it.
+              - **A real rule applied to the wrong case.** The refunds page gives a full refund only more than 48 hours before the start. For a cancellation 47 hours before, the verified path with the lookup rule answered "a full refund because they cancelled more than 48 hours before the booking", and the verifier passed it. The path without the rule refused that question.
+            - **Without the lookup rule, the verifier lowered the score by turning answers into refusals.** It rejected 18 answers, and most of the answers written again were refusals: that path refused 22 questions that have an answer, against 5 for the single agent without it, and scored 38 against 40. With the rule, it scored 58, the same as the rule alone, and 60 after the audit against 61. On the verifier set it caught 19 of 20 seeded errors, which are a wrong figure, a claim the sources don't make, or a wrong source, not these two kinds.
+            - **The default path's two real mistakes** ([issue 37](https://github.com/NEXAARIS-LABS/agentic-ai-on-azure-dotnet/issues/37)). It gave £105 for three days, as did four other paths on `local-gpu`; only the multi-agent path refused. It gave a full refund at 47 hours; the two paths with the rewrite gave half, and the others gave a full refund or refused. Any prompt change for these must come from new tuning cases of the same kind, never from these questions, which are held out.
+            - **The multi-agent path** scored 53, and 54 after the audit, at 5 model calls per question at the median against 3 for the default. It was the only path that refused the three-day price, but it also refused the 47-hour cancellation.
+            - **On `small`, the counted score flatters the default path slightly.** 2 of the 20 answers sampled from those counted right were wrong: one gives the facts between "I couldn't find any information" and the refusal sentence, and one lists every station's closing time without naming the customer's. With one answer counted wrong that is right, it scores 29 after the audit, against 30 counted. The other 10 answers counted right were not audited. The run took 64 minutes on the processor, at 27.3 seconds per answer at the median.
+            - **Some of the checks were wrong.** Across the eight runs, 11 answers counted wrong are right, from three checks: the longest-phrase rule for overlapping yes and no phrases, a missing variant, and a yes or no answer that gives the fact without the word. Of the 40 answers sampled from those counted right, 2 were wrong, both on `small`. The same checks are wrong wherever the answers use the same words, not on particular paths. [Issue 38](https://github.com/NEXAARIS-LABS/agentic-ai-on-azure-dotnet/issues/38) carries them into version 2 of the checks. The results stand as counted.
+
             ## The verifier
 
             The [verifier set](../tests/EvaluationTests/verifier-set.json) gives the verifier {seeded.Count(answer => answer.Error is not null)} answers with a known error and {seeded.Count(answer => answer.Error is null)} good ones, each with the passages or rows it was written from: {seeded.Count(answer => answer.Error == "wrong_figure")} with a wrong figure, {seeded.Count(answer => answer.Error == "unsupported")} with a claim the sources don't make, and {seeded.Count(answer => answer.Error == "wrong_source")} that name the wrong source. An error counts as caught if the verifier rejects any statement of that answer, because then the answer is written again or flagged. The verifier runs on its own here, with the app's own model client and prompt.
