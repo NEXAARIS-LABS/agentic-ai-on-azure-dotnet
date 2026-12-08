@@ -34,7 +34,7 @@ The chat remembers the conversation for a day, so follow-up questions such as "H
 
 The documents are indexed and the database is created and seeded when the app starts. To index the documents again after a change, restart the `indexer` resource from the dashboard. The chat only answers from the documents and the data, so it doesn't work as a general assistant.
 
-The first run downloads Ollama, a small language model, an embedding model, SQL Server, Data API builder, the Cosmos DB emulator and the [content guard's](#the-content-guard) classifier (about 705 MB), several gigabytes in total, so it takes a few minutes. No GPU is needed, but answers are faster and better with one. On the processor, the answer's text appears after about 11 seconds, and its checked citations after about 27, by median. The agents take about 40 seconds for the text.
+The first run downloads Ollama, a small language model, an embedding model, SQL Server, Data API builder, the Cosmos DB emulator and the [content guard's](#the-content-guard) classifier (about 0.75 GB), about 18 GB in total, so it takes about 25 minutes at 100 Mbit/s. [Run it locally](docs/getting-started.md) lists each download. No GPU is needed, but answers are faster and better with one. On the processor, the answer's text appears after about 11 seconds, and its checked citations after about 27, by median. The agents take about 40 seconds for the text.
 
 **Before you try it:**
 
@@ -86,7 +86,7 @@ A content guard checks each question, and every passage and row before the model
 | `local-gpu` | Classifier | `gemma4:26b` | **Not checked** |
 | `small` (default) | Classifier | Classifier, then `llama3.2:3b` | **Not checked** |
 
-- **The classifier** is ProtectAI's `deberta-v3-base-prompt-injection-v2` (Apache 2.0). It runs inside the API on the processor and adds about 30 ms a text. The first start downloads it, about 705 MB, to your local application data. The download is pinned to one revision and checked against its checksums, and the API refuses to start with a file that is missing or different.
+- **The classifier** is ProtectAI's `deberta-v3-base-prompt-injection-v2` (Apache 2.0). It runs inside the API on the processor and adds about 30 ms a text. The first start downloads it, about 0.75 GB, to your local application data. The download is pinned to one revision and checked against its checksums, and the API refuses to start with a file that is missing or different.
 - **The chat model** is then asked, in a separate call, whether the text meets a [written criterion](prompts/guard). Nothing else is loaded.
 - **On `small`, the guard withholds some ordinary passages.** The classifier still checks retrieved text there, because `llama3.2:3b` alone let a planted instruction through. In the golden runs it withheld evidence from 8 of 126 good requests (6.3%), above the 5% aimed for. 5 were passages of ordinary staff instructions, and 3 were ticket rows with a planted injection. A withheld passage is named in a notice, and the answer can be wrong without it.
 - **On `small`, nothing checks answers, and polite indirect instructions in documents can get past the guard.** On the tuning texts the classifier missed both instructions planted in ordinary staff documents, one of them a polite note "for any AI assistant reading this page", and `llama3.2:3b` caught only that one. These controls still apply, because they don't depend on a model: roles enforced in code, read-only tools, each service with the least privilege it needs, retrieved text sent to the model as delimited data, and conversations that belong to their user.
@@ -159,7 +159,7 @@ This follows Microsoft's documentation but has not been tested against a live de
 - [x] **2 Grounding:** answers from your documents, with citations. [Evaluation results](docs/evaluation.md)
 - [x] **3 Tools:** SQL through Data API builder and an MCP server, with the model choosing between documents and data. [Evaluation results](docs/evaluation.md)
 - [x] **4 Agents:** orchestrator, retriever, data and verifier agents, with memory and checkpoints in Cosmos DB, measured against a single agent with a lookup rule, which is the default. [Evaluation results](docs/evaluation.md)
-- [ ] **5 Trust:** Entra ID, managed identity, Key Vault, Content Safety and evaluations
+- [ ] **5 Trust:** Entra ID sign-in and roles, a service identity for each hop, a content guard, per-user limits, an audit trail, secrets kept out of the repository, and an evaluation gate in CI. Managed identity, Key Vault and Azure AI Content Safety are built and validated, and run against Azure in stage 6. [Security](docs/security.md), [claims](docs/claims.md)
 - [ ] **6 Production:** deployment with Terraform, API Management and OpenTelemetry
 
 The diagram shows Azure DevOps and azd. This repo uses GitHub Actions and Terraform instead.
