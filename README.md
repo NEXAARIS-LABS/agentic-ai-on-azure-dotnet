@@ -196,10 +196,27 @@ Terraform is given the subscription explicitly, and applies only a plan you have
    ```
 
    **Check:** `pwsh infra/deploy/preflight.ps1` prints "The tenant and the default subscription match tenant.local.json", then PASS for each check. It only reads.
-2. **Set the variables** for this PowerShell session: the tag values `$env:TF_VAR_cost_center` and `$env:TF_VAR_ops_team`, and `$env:TF_VAR_sql_administrator`, the Entra group that administers the database, as `{"name":"<group name>","object_id":"<group object id>"}`. They stay in the session, not in a file.
-3. **Create the state storage:** `pwsh infra/deploy/bootstrap-state.ps1`. Try it with `-WhatIf` first.
-4. **Deploy:** `pwsh infra/deploy/deploy.ps1` saves and shows a plan. Read it, then `pwsh infra/deploy/deploy.ps1 -Apply` applies exactly that plan. Do the same for the policy with `-Part policy`.
-5. **Tear down:** `pwsh infra/deploy/teardown.ps1`, then `-Apply`. Then `pwsh infra/deploy/leftovers.ps1` checks by tag that nothing is left, including soft-deleted resources. `-Purge` purges those that can be purged.
+2. **Publish the images.** In GitHub, run the **Images** workflow on `main` (Actions, Images, Run workflow). It builds the web app, the API, the MCP server, the indexer, the migrator and Data API builder, and publishes them to GitHub Container Registry, tagged with the commit. The first time, make each of the six packages public in the organisation's package settings, or Container Apps can't pull them. They hold no secret.
+3. **Set the variables** for this PowerShell session. They stay in the session, not in a file.
+
+   ```powershell
+   $env:TF_VAR_cost_center = "<cost centre tag>"
+   $env:TF_VAR_ops_team = "<operations team tag>"
+   $env:TF_VAR_image_tag = "<the commit the Images workflow built>"
+   # The client ids that infra/entra/setup.ps1 saved in the AppHost's user-secrets. Nothing is printed.
+   $ids = @{}
+   dotnet user-secrets list --project src/AppHost |
+       Select-String '^Parameters:entra-(web|api|mcp|dab)-client-id = (.+)$' |
+       ForEach-Object { $ids[$_.Matches[0].Groups[1].Value] = $_.Matches[0].Groups[2].Value.Trim() }
+   $env:TF_VAR_entra_client_ids = $ids | ConvertTo-Json -Compress
+   ```
+
+   The SQL server needs no administrator group: the migrator's managed identity administers it. For an evaluation run only, also set `$env:TF_VAR_evaluation_session = "true"`, then remove it and deploy again afterwards.
+4. **Create the state storage:** `pwsh infra/deploy/bootstrap-state.ps1`. Try it with `-WhatIf` first.
+5. **Deploy:** `pwsh infra/deploy/deploy.ps1` saves and shows a plan. Read it, then `pwsh infra/deploy/deploy.ps1 -Apply` applies exactly that plan. Do the same for the policy with `-Part policy`. The plan creates the data services, the models, monitoring, the Container Apps environment with the apps and jobs, API Management and the budget. Still to come in stage 6: the Entra update for the deployed addresses, uploading the documents, and starting the migrator and indexer jobs.
+6. **Tear down:** `pwsh infra/deploy/teardown.ps1`, then `-Apply`. Then `pwsh infra/deploy/leftovers.ps1` checks by tag that nothing is left, including soft-deleted resources. `-Purge` purges those that can be purged.
+
+What the demo profile builds, and why, is in [decision 27](docs/adr/0027-deployment-and-region.md) and, for the gateway, [decision 28](docs/adr/0028-gateway-tier.md).
 
 ## Roadmap
 

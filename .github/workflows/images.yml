@@ -1,0 +1,61 @@
+name: Images
+
+# Builds the images that the demo profile deploys and publishes them to GitHub Container Registry, tagged with the
+# commit. Run by hand, from main, before a deployment; then set TF_VAR_image_tag to that commit. The images hold no
+# secret: every setting comes from the Terraform at run time. The first time, make each package public in the
+# organisation's package settings, or Container Apps can't pull it. See the README.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: images-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    name: Publish the images
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: global.json
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      # The .NET SDK builds each image itself, on Microsoft's runtime images, running as a user without root.
+      - name: Publish the .NET apps and jobs
+        run: |
+          repository="${GITHUB_REPOSITORY,,}"
+          while read -r name project; do
+            dotnet publish "$project" --configuration Release --os linux --arch x64 \
+              -t:PublishContainer \
+              -p:EnableSdkContainerSupport=true \
+              -p:ContainerRegistry=ghcr.io \
+              -p:ContainerRepository="$repository/$name" \
+              -p:ContainerImageTag="$GITHUB_SHA"
+          done <<'APPS'
+          web src/Web/Web.csproj
+          api src/ApiService/ApiService.csproj
+          mcp src/McpServer/McpServer.csproj
+          indexer src/Indexer/Indexer.csproj
+          migrator src/DatabaseMigrator/DatabaseMigrator.csproj
+          APPS
+      - name: Publish Data API builder with its configuration
+        run: |
+          image="ghcr.io/${GITHUB_REPOSITORY,,}/dab:$GITHUB_SHA"
+          docker build --file infra/images/dab/Dockerfile --tag "$image" src/AppHost/entra
+          docker push "$image"
+      - name: Say which tag to deploy
+        run: echo "Set TF_VAR_image_tag to $GITHUB_SHA" >> "$GITHUB_STEP_SUMMARY"

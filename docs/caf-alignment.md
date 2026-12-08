@@ -1,6 +1,6 @@
 # Cloud Adoption Framework alignment
 
-This page shows how the Terraform follows Microsoft's [Cloud Adoption Framework](https://learn.microsoft.com/azure/cloud-adoption-framework/). CI validates it, but nothing has been deployed.
+This page shows how the Terraform follows Microsoft's [Cloud Adoption Framework](https://learn.microsoft.com/azure/cloud-adoption-framework/). CI validates it. The demo profile is deployed for single sessions and torn down the same day; until stage 6 is proven on Azure, nothing here is.
 
 ## Naming
 
@@ -23,12 +23,12 @@ The [list of tag names](../infra/terraform/modules/tags/mandatory-tags.json) is 
 ## Resource organisation
 
 - Each profile has its own resource group and its own Terraform state.
-- **demo** is for free and consumption tiers. **secure** is for private endpoints and a virtual network. The demo profile uses the free tiers of AI Search and Document Intelligence. The secure profile uses paid tiers and turns off public access, so it needs the private endpoints that stage 6 adds.
+- **demo** is for free and consumption tiers, apart from API Management Basic v2 and Content Safety S0. It uses the free tiers of AI Search, Document Intelligence, Cosmos DB and Azure SQL, and a consumption-only Container Apps environment, all in UK South ([decision 27](adr/0027-deployment-and-region.md)). **secure** is for private endpoints and a virtual network. It uses paid tiers and turns off public access. It is validate-only: the virtual network, private endpoints and private DNS are documented, not built.
 - Policy is a separate Terraform configuration with its own state. It is assigned to the workload's resource group, so it can be tried with rights over that group alone. **A real landing zone assigns these policies at management group level**, where every subscription inherits them and a workload team can't remove them. The rules about resource groups themselves, their tags and their regions, only work there, so they are left out of the resource group assignment.
 
 ## Access
 
-Each app has its own managed identity, with [only the roles it needs](../infra/terraform/access.tf): the web app, the API, the MCP server, Data API builder and the indexer. The API can only read the search index and call Content Safety. The indexer can read the documents, fill the index and extract text. The web app, the API and the MCP server can read Key Vault secrets. Keys are turned off on every service, including Content Safety.
+Each app has its own managed identity, with [only the roles it needs](../infra/terraform/access.tf): the web app, the API, the MCP server, Data API builder, the indexer, the migrator and the gateway. The API can only read the search index, use the Cosmos DB database and call Content Safety. The indexer can read the documents, fill the index and extract text. The web app, the API and the MCP server can read Key Vault secrets. Only the gateway can call the models: the API and the indexer go through it. The migrator administers the SQL server. Everything that sends telemetry may publish to Application Insights and nothing more. Keys are turned off on every service, including Content Safety, Foundry, Application Insights and Log Analytics.
 
 People and services sign in with Entra ID, as [decision 21](adr/0021-sign-in-and-roles.md) sets out. Users get one of two app roles on the API. Each service calls the next with its own identity and an app role that only it holds: the API calls the MCP server with `Tools.Call`, and the MCP server calls Data API builder with `Data.Read`. Locally those identities are app registrations with short-lived client secrets. In Azure, stage 6 gives each app registration a federated credential for the app's managed identity, so no secret is left.
 
@@ -56,3 +56,10 @@ The [policy initiative](../infra/policy/main.tf) uses Azure's built-in definitio
 | Azure AI services, including Document Intelligence and Content Safety, have key access disabled | Deny |
 | SQL servers do not allow public network access | Audit, until stage 6 adds private endpoints |
 | Selected resource types have diagnostic settings | Audit |
+
+## Monitoring and cost
+
+- Logs and metrics go to one [Log Analytics workspace](../infra/terraform/monitoring.tf) for every resource type the policy audits, with the SQL server's audit events, the Container Apps environment's logs and API Management's requests. Application Insights is based on the same workspace.
+- Both have a daily cap, 0.2 GB by default, and keep data for 30 days, the most that costs nothing extra.
+- A [budget](../infra/terraform/main.tf) on the resource group alerts its owners at 50%, 80% and 100% of £20 spent, and at 100% forecast. Cost Management lags by hours, so it can't stop a session. The model quotas, the gateway's token limits, the daily caps and same-day teardown do that.
+- API Management is the one charge by the hour, about £3.76 a day ([decision 28](adr/0028-gateway-tier.md)).
