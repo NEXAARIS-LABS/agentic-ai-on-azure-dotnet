@@ -76,9 +76,14 @@ function Get-Pins {
 # - tenant.local.json names a tenant and a subscription;
 # - the Azure CLI is signed in to that tenant;
 # - the CLI's default subscription is that subscription (it is never switched quietly);
-# - that subscription is enabled, belongs to that tenant, and is a Visual Studio Enterprise subscription.
+# - that subscription belongs to that tenant;
+# - and, unless -Cleanup, it is enabled, its offer is a Visual Studio one and its spending limit is on, read from Azure
+#   Resource Manager rather than from its name, which anyone can change. If they can't be read, it stops.
 # Then it hands the subscription to Terraform explicitly, so nothing falls back to a default.
+# -Cleanup is for teardown and the leftovers check: they must still work if the limit has been reached or turned off.
 function Assert-AllowedSubscription {
+    param([switch] $Cleanup)
+
     $pins = Get-Pins
     Assert-AllowedTenant | Out-Null
 
@@ -98,18 +103,61 @@ function Assert-AllowedSubscription {
     if (-not [string]::Equals("$($account.tenantId)", $pins.tenantId, [StringComparison]::OrdinalIgnoreCase)) {
         throw "The subscription in tenant.local.json doesn't belong to the tenant in tenant.local.json. Nothing was changed."
     }
-    if ("$($account.state)" -ne 'Enabled') {
-        throw "The subscription in tenant.local.json isn't enabled: its state is $($account.state). Nothing was changed."
-    }
-    if ("$($account.name)" -notlike $script:AllowedSubscriptionName) {
-        throw "The subscription in tenant.local.json isn't a Visual Studio Enterprise subscription. These scripts deploy only to one, because its spending limit stops the services instead of running up a bill. Nothing was changed."
+
+    if (-not $Cleanup) {
+        if ("$($account.state)" -ne 'Enabled') {
+            throw "The subscription in tenant.local.json isn't enabled: its state is $($account.state). Nothing was changed."
+        }
+        if ("$($account.name)" -notlike $script:AllowedSubscriptionName) {
+            throw "The subscription in tenant.local.json isn't a Visual Studio Enterprise subscription. These scripts deploy only to one, because its spending limit stops the services instead of running up a bill. Nothing was changed."
+        }
+
+        $details = Invoke-ArmGet -Path '' -ApiVersion '2022-12-01' -AllowFailure
+        $policies = if ($details -and $details.PSObject.Properties['subscriptionPolicies']) { $details.subscriptionPolicies } else { $null }
+        if (-not $policies) {
+            throw "The subscription's offer and spending limit couldn't be read, so the deploy can't confirm the limit is on. Nothing was changed."
+        }
+        if ("$($policies.quotaId)" -notlike 'MSDN_*') {
+            throw "The subscription in tenant.local.json isn't on a Visual Studio offer, whatever its name says. Nothing was changed."
+        }
+        if ("$($policies.spendingLimit)" -ne 'On') {
+            throw "The subscription's spending limit isn't on (it is $($policies.spendingLimit)). These scripts deploy only where it is, so a mistake stops the services instead of running up a bill. Nothing was changed."
+        }
     }
 
     # Terraform's azurerm provider and backend read these, and the configuration's subscription_id variable must match.
     $env:ARM_SUBSCRIPTION_ID = $pins.subscriptionId
     $env:ARM_TENANT_ID = $pins.tenantId
     $env:TF_VAR_subscription_id = $pins.subscriptionId
-    Write-Host 'The default subscription matches tenant.local.json, and it is a Visual Studio Enterprise subscription.'
+    if ($Cleanup) {
+        Write-Host 'The default subscription matches tenant.local.json.'
+    }
+    else {
+        Write-Host 'The default subscription matches tenant.local.json. It is on a Visual Studio offer, with its spending limit on.'
+    }
+}
+
+# The exact names the Terraform naming module gives this deployment's resources: the same hash of the subscription id
+# and the name suffix (infra/terraform/modules/naming). Only resources with these names are ever purged.
+function Get-WorkloadNames([string] $DeployProfile = 'demo') {
+    if (-not (Test-Path variable:script:PinnedSubscription)) {
+        throw 'Assert-AllowedSubscription must run before the names are known.'
+    }
+
+    $suffix = "$($script:Workload)-$DeployProfile-$($script:Location)-001"
+    $bytes = [Security.Cryptography.SHA256]::HashData([Text.Encoding]::UTF8.GetBytes("$script:PinnedSubscription-$suffix"))
+    $unique = [Convert]::ToHexString($bytes).ToLowerInvariant().Substring(0, 4)
+    return [pscustomobject]@{
+        ResourceGroup        = "rg-$suffix"
+        ContentSafety        = "cs-$suffix-$unique"
+        DocumentIntelligence = "di-$suffix-$unique"
+        Foundry              = "aif-$suffix-$unique"
+        ApiManagement        = "apim-$suffix-$unique"
+        KeyVault             = "kv$($script:Workload)$DeployProfile$unique"
+        Storage              = "st$($script:Workload)$DeployProfile$unique"
+        SqlServer            = "sql-$suffix-$unique"
+        LogAnalytics         = "log-$suffix"
+    }
 }
 
 # Runs the Azure CLI against the pinned subscription, always naming it, and returns the parsed JSON. Errors are shown
@@ -238,7 +286,10 @@ function Initialize-Terraform([string] $Part, [string] $DeployProfile) {
 function Get-WorkloadOutput {
     $folder = Get-TerraformFolder 'workload'
     $json = & terraform "-chdir=$folder" output -json 2>$null
-    if ($LASTEXITCODE -ne 0 -or -not $json) { return [pscustomobject]@{} }
+    if ($LASTEXITCODE -ne 0) {
+        throw "Terraform couldn't read the workload's state, so it can't tell what is deployed. Check the sign-in and the state storage, then try again."
+    }
+    if (-not $json) { return [pscustomobject]@{} }
     return ($json | Out-String | ConvertFrom-Json)
 }
 
@@ -246,7 +297,9 @@ function Get-WorkloadOutput {
 function Get-StateCount([string] $Part) {
     $folder = Get-TerraformFolder $Part
     $lines = @(& terraform "-chdir=$folder" state list 2>$null)
-    if ($LASTEXITCODE -ne 0) { return 0 }
+    if ($LASTEXITCODE -ne 0) {
+        throw "Terraform couldn't read the $Part configuration's state, so it can't tell what is deployed. Check the sign-in and the state storage, then try again."
+    }
     return @($lines | Where-Object { "$_".Trim() }).Count
 }
 

@@ -94,9 +94,20 @@ else {
         throw 'The saved plan is incomplete, because planning failed. Make a new plan. Nothing was changed.'
     }
 
-    Invoke-Terraform -Part $Part -Command 'apply' -Arguments @($planFile)
-    # Terraform refuses to apply a saved plan twice, so the file is of no further use.
-    Remove-Item $planPath -Force
+    try {
+        Invoke-Terraform -Part $Part -Command 'apply' -Arguments @($planFile)
+    }
+    catch {
+        # Some resources may exist now and be costing money, so the way out comes before the error.
+        Write-CostWarning
+        Write-Host 'The apply stopped part-way. What it created is in the Terraform state, and may be costing money.'
+        Write-TeardownCommands
+        throw
+    }
+    finally {
+        # Terraform refuses to apply a saved plan twice, whether or not it succeeded, so the file is of no further use.
+        Remove-Item $planPath -Force -ErrorAction SilentlyContinue
+    }
 
     Write-Host ''
     if ($Part -eq 'workload') {

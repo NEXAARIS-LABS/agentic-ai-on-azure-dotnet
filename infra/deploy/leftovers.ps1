@@ -5,19 +5,22 @@ Checks by tag, after teardown.ps1, that nothing of the workload is left in the s
 infra/entra/tenant.local.json, including soft-deleted resources, and says what each costs.
 
 .DESCRIPTION
-Makes the same tenant and subscription checks as deploy.ps1, then lists:
+Checks the tenant and the subscription as deploy.ps1 does, but not the spending limit, so it still works once the limit
+has been reached. Then it lists:
 - resource groups and resources tagged app=agenticai (the Terraform state storage, tagged env=state, is listed
   apart: it is kept on purpose, and bootstrap-state.ps1 -Remove deletes it);
 - the policy definition and any assignment that the policy configuration makes at subscription level;
 - soft-deleted AI services accounts, API Management services, Key Vaults, Log Analytics workspaces, storage
-  accounts and SQL servers whose names belong to this workload.
+  accounts and SQL servers with the exact names this deployment's resources have. The names come from the same hash
+  of the subscription id that the Terraform naming module uses. Others with similar names are mentioned and left
+  alone.
 
-It changes nothing unless -Purge is given. -Purge purges the soft-deleted AI services accounts and API Management
-services, the two kinds that can be purged and that would block the names on the next deploy. A Key Vault can't be
-purged: purge protection keeps it for its retention period.
+It changes nothing unless -Purge is given. -Purge purges this deployment's soft-deleted AI services accounts and API
+Management service, the two kinds that can be purged and that would block the names on the next deploy. A Key Vault
+can't be purged: purge protection keeps it for its retention period.
 
-Names are hidden in everything it prints. Exits with 1 while anything is left that should not be: a workload
-resource, a subscription-level policy object or a soft-deleted resource that can be purged.
+Names are hidden in everything it prints. Exits with 1 while anything is left that should not be, or if any list
+couldn't be read, because then the check is incomplete.
 
 .EXAMPLE
 pwsh infra/deploy/leftovers.ps1
@@ -27,27 +30,52 @@ pwsh infra/deploy/leftovers.ps1 -Purge
 #>
 [CmdletBinding(SupportsShouldProcess)]
 param(
-    # Purge the soft-deleted resources that can be purged.
+    [ValidateSet('demo', 'secure')]
+    [Alias('Profile')]
+    [string] $DeployProfile = 'demo',
+
+    # Purge this deployment's soft-deleted resources that can be purged.
     [switch] $Purge
 )
 
 . (Join-Path $PSScriptRoot 'Guard.ps1')
 
-Assert-AllowedSubscription
+Assert-AllowedSubscription -Cleanup
+$names = Get-WorkloadNames $DeployProfile
 
 $script:Left = 0
-function Write-Item([ValidateSet('LEFT', 'KEPT', 'NOTE')] [string] $Outcome, [string] $Text) {
-    $colour = @{ LEFT = 'Red'; KEPT = 'Gray'; NOTE = 'Yellow' }[$Outcome]
+$script:Incomplete = 0
+function Write-Item([ValidateSet('LEFT', 'KEPT', 'NOTE', 'FAIL')] [string] $Outcome, [string] $Text) {
+    $colour = @{ LEFT = 'Red'; KEPT = 'Gray'; NOTE = 'Yellow'; FAIL = 'Red' }[$Outcome]
     if ($Outcome -eq 'LEFT') { $script:Left++ }
+    if ($Outcome -eq 'FAIL') { $script:Incomplete++ }
     Write-Host ("{0,-5} {1}" -f $Outcome, ($Text | Protect-Output)) -ForegroundColor $colour
 }
 
-function Test-Ours($Item) { "$($Item.name)" -like "*$script:Workload*" }
+# A list from Azure, or nothing and a FAIL line if it couldn't be read: an unread list is never taken as empty.
+function Get-Inventory([string] $What, [scriptblock] $Read) {
+    try {
+        $items = @(& $Read)
+        return $items
+    }
+    catch {
+        Write-Item FAIL "couldn't check $What : $($_.Exception.Message)"
+        return @()
+    }
+}
+
+# Soft-deleted items whose names look like this workload's but aren't this deployment's are left alone.
+function Write-Other([object[]] $Items, [string] $What) {
+    $others = @($Items | Where-Object { "$($_.name)" -like "*$script:Workload*" })
+    if ($others.Count -gt 0) {
+        Write-Item NOTE "$($others.Count) other soft-deleted $What with similar names, not this deployment's: left alone"
+    }
+}
 
 Write-Host ''
 Write-Host 'Resource groups and resources tagged app=agenticai'
-$groups = @(Invoke-Az -Arguments @('group', 'list', '--tag', "app=$script:Workload"))
-$resources = @(Invoke-Az -Arguments @('resource', 'list', '--tag', "app=$script:Workload"))
+$groups = @(Get-Inventory 'resource groups' { Invoke-Az -Arguments @('group', 'list', '--tag', "app=$script:Workload") })
+$resources = @(Get-Inventory 'resources' { Invoke-Az -Arguments @('resource', 'list', '--tag', "app=$script:Workload") })
 foreach ($group in $groups) {
     if ((Get-Tag $group 'env') -eq 'state') { Write-Item KEPT "resource group $($group.name): the Terraform state, kept on purpose. bootstrap-state.ps1 -Remove deletes it" }
     else { Write-Item LEFT "resource group $($group.name)" }
@@ -60,21 +88,28 @@ if ($groups.Count + $resources.Count -eq 0) { Write-Host 'None.' }
 
 Write-Host ''
 Write-Host 'Policy objects at subscription level'
-$definitions = @(Invoke-Az -AllowFailure -Arguments @('policy', 'set-definition', 'list') | Where-Object { "$($_.name)" -like "$script:Workload-*" })
-$assignments = @(Invoke-Az -AllowFailure -Arguments @('policy', 'assignment', 'list') | Where-Object { "$($_.name)" -like "$script:Workload-*" })
+$definitions = @(Get-Inventory 'policy set definitions' { Invoke-Az -Arguments @('policy', 'set-definition', 'list') } | Where-Object { "$($_.name)" -like "$script:Workload-*" })
+$assignments = @(Get-Inventory 'policy assignments' { Invoke-Az -Arguments @('policy', 'assignment', 'list') } | Where-Object { "$($_.name)" -like "$script:Workload-*" })
 foreach ($definition in $definitions) { Write-Item LEFT "policy set definition $($definition.name). It costs nothing, but teardown.ps1 should have removed it" }
 foreach ($assignment in $assignments) { Write-Item LEFT "policy assignment $($assignment.name)" }
 if ($definitions.Count + $assignments.Count -eq 0) { Write-Host 'None.' }
 
 Write-Host ''
-Write-Host 'Soft-deleted resources'
+Write-Host 'Soft-deleted resources with this deployment''s names'
 $found = 0
 
-foreach ($account in @(Invoke-Az -AllowFailure -Arguments @('cognitiveservices', 'account', 'list-deleted') | Where-Object { Test-Ours $_ })) {
+# The id names the location and resource group an account was deleted from: .../locations/{l}/resourceGroups/{g}/deletedAccounts/{n}
+$deletedAccountId = '/locations/([^/]+)/resourceGroups/([^/]+)/deletedAccounts/([^/]+)$'
+$accountNames = @($names.ContentSafety, $names.DocumentIntelligence, $names.Foundry)
+$deletedAccounts = @(Get-Inventory 'soft-deleted AI services accounts' { Invoke-Az -Arguments @('cognitiveservices', 'account', 'list-deleted') })
+$ourAccounts = @($deletedAccounts | Where-Object {
+        "$($_.id)" -match $deletedAccountId -and $accountNames -contains $Matches[3] -and $Matches[2] -eq $names.ResourceGroup
+    })
+Write-Other @($deletedAccounts | Where-Object { $ourAccounts -notcontains $_ }) 'AI services accounts'
+foreach ($account in $ourAccounts) {
     $found++
-    # The id names the resource group and location the account was deleted from: .../locations/{l}/resourceGroups/{g}/deletedAccounts/{n}
-    if ("$($account.id)" -match '/locations/([^/]+)/resourceGroups/([^/]+)/deletedAccounts/([^/]+)$' -and $Purge -and
-        $PSCmdlet.ShouldProcess(("the soft-deleted AI services account $($account.name)" | Protect-Output), 'Purge')) {
+    $null = "$($account.id)" -match $deletedAccountId
+    if ($Purge -and $PSCmdlet.ShouldProcess(("the soft-deleted AI services account $($account.name)" | Protect-Output), 'Purge')) {
         Invoke-Az -Arguments @('cognitiveservices', 'account', 'purge', '--location', $Matches[1], '--resource-group', $Matches[2], '--name', $Matches[3]) | Out-Null
         Write-Item NOTE "purged the AI services account $($account.name)"
         continue
@@ -82,7 +117,9 @@ foreach ($account in @(Invoke-Az -AllowFailure -Arguments @('cognitiveservices',
     Write-Item LEFT "AI services account $($account.name), soft-deleted for 48 hours. It holds the name, and provisioned deployments on it would be billed until it is purged (this workload's are pay-per-token). Purge it with -Purge"
 }
 
-foreach ($gateway in @(Invoke-Az -AllowFailure -Arguments @('apim', 'deletedservice', 'list') | Where-Object { Test-Ours $_ })) {
+$deletedGateways = @(Get-Inventory 'soft-deleted API Management services' { Invoke-Az -Arguments @('apim', 'deletedservice', 'list') })
+Write-Other @($deletedGateways | Where-Object { "$($_.name)" -ne $names.ApiManagement }) 'API Management services'
+foreach ($gateway in @($deletedGateways | Where-Object { "$($_.name)" -eq $names.ApiManagement })) {
     $found++
     if ($Purge -and $PSCmdlet.ShouldProcess(("the soft-deleted API Management service $($gateway.name)" | Protect-Output), 'Purge')) {
         Invoke-Az -Arguments @('apim', 'deletedservice', 'purge', '--service-name', $gateway.name, '--location', $gateway.location) | Out-Null
@@ -92,29 +129,27 @@ foreach ($gateway in @(Invoke-Az -AllowFailure -Arguments @('apim', 'deletedserv
     Write-Item LEFT "API Management service $($gateway.name), soft-deleted for 48 hours. It holds the name, and Microsoft's documentation doesn't say whether it is billed meanwhile. Purge it with -Purge"
 }
 
-foreach ($vault in @(Invoke-Az -AllowFailure -Arguments @('keyvault', 'list-deleted', '--resource-type', 'vault') | Where-Object { Test-Ours $_ })) {
+$deletedVaults = @(Get-Inventory 'soft-deleted Key Vaults' { Invoke-Az -Arguments @('keyvault', 'list-deleted', '--resource-type', 'vault') })
+foreach ($vault in @($deletedVaults | Where-Object { "$($_.name)" -eq $names.KeyVault })) {
     $found++
     $until = if ($vault.PSObject.Properties['properties'] -and $vault.properties.scheduledPurgeDate) { ([datetime]$vault.properties.scheduledPurgeDate).ToString('d MMMM yyyy') } else { 'the end of its retention period' }
     Write-Item KEPT "Key Vault $($vault.name), soft-deleted until $until. It can't be purged, because purge protection is on. Nothing can be done to a deleted vault, so it isn't charged. The next deploy recovers it"
 }
 
-foreach ($workspace in @(Invoke-Az -AllowFailure -Arguments @('monitor', 'log-analytics', 'workspace', 'list-deleted-workspaces') | Where-Object { Test-Ours $_ })) {
+$deletedWorkspaces = @(Get-Inventory 'soft-deleted Log Analytics workspaces' { Invoke-Az -Arguments @('monitor', 'log-analytics', 'workspace', 'list-deleted-workspaces') })
+foreach ($workspace in @($deletedWorkspaces | Where-Object { "$($_.name)" -eq $names.LogAnalytics })) {
     $found++
     Write-Item NOTE "Log Analytics workspace $($workspace.name), soft-deleted for 14 days. Terraform deletes it permanently on destroy, so this means that setting was off. It can only be removed early by recovering it and deleting it with --force"
 }
 
-$storage = Invoke-ArmGet -Path '/providers/Microsoft.Storage/deletedAccounts' -ApiVersion '2023-05-01' -AllowFailure
-if ($null -eq $storage) { Write-Item NOTE 'deleted storage accounts could not be checked' }
-$deletedStorage = if ($storage) { @($storage.value) } else { @() }
-foreach ($account in @($deletedStorage | Where-Object { Test-Ours $_ })) {
+$deletedStorage = @(Get-Inventory 'deleted storage accounts' { (Invoke-ArmGet -Path '/providers/Microsoft.Storage/deletedAccounts' -ApiVersion '2023-05-01').value })
+foreach ($account in @($deletedStorage | Where-Object { "$($_.name)" -eq $names.Storage -or "$($_.name)" -like "st$($script:Workload)state*" })) {
     $found++
     Write-Item KEPT "storage account $($account.name), deleted and recoverable for 14 days. It can't be purged, and Azure deletes it after that"
 }
 
-$servers = Invoke-ArmGet -Path '/providers/Microsoft.Sql/deletedServers' -ApiVersion '2021-11-01' -AllowFailure
-if ($null -eq $servers) { Write-Item NOTE 'deleted SQL servers could not be checked' }
-$deletedServers = if ($servers) { @($servers.value) } else { @() }
-foreach ($server in @($deletedServers | Where-Object { Test-Ours $_ })) {
+$deletedServers = @(Get-Inventory 'deleted SQL servers' { (Invoke-ArmGet -Path '/providers/Microsoft.Sql/deletedServers' -ApiVersion '2021-11-01').value })
+foreach ($server in @($deletedServers | Where-Object { "$($_.name)" -eq $names.SqlServer })) {
     $found++
     Write-Item KEPT "SQL server $($server.name), deleted and recoverable for 7 days. It can't be purged, and Azure deletes it after that"
 }
@@ -122,6 +157,10 @@ foreach ($server in @($deletedServers | Where-Object { Test-Ours $_ })) {
 if ($found -eq 0) { Write-Host 'None.' }
 
 Write-Host ''
+if ($script:Incomplete -gt 0) {
+    Write-Host "$script:Incomplete lists couldn't be read, so this check is incomplete. Fix the cause shown above and run it again."
+    exit 1
+}
 if ($script:Left -gt 0) {
     Write-Host "$script:Left items are left that should not be. Run teardown.ps1 again, or -Purge for the soft-deleted ones."
     exit 1

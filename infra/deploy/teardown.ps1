@@ -34,7 +34,8 @@ param(
 . (Join-Path $PSScriptRoot 'Guard.ps1')
 
 Assert-Terraform
-Assert-AllowedSubscription
+# Teardown must work even if the spending limit has been reached or turned off, so it checks only the pins.
+Assert-AllowedSubscription -Cleanup
 
 $planFile = "$DeployProfile.destroy.tfplan"
 
@@ -73,8 +74,20 @@ foreach ($part in 'policy', 'workload') {
 
     $plan = Get-PlanJson -Part $part -PlanFile $planFile
     Assert-PlanForPinnedSubscription $plan
-    Invoke-Terraform -Part $part -Command 'apply' -Arguments @($planFile)
-    Remove-Item $planPath -Force
+    try {
+        Invoke-Terraform -Part $part -Command 'apply' -Arguments @($planFile)
+    }
+    catch {
+        Write-CostWarning
+        Write-Host "Destroying the $part configuration stopped part-way. What is left may be costing money. Make a new destroy plan and apply it:"
+        Write-Host '  pwsh infra/deploy/teardown.ps1'
+        Write-Host '  pwsh infra/deploy/teardown.ps1 -Apply'
+        Write-Host '  pwsh infra/deploy/leftovers.ps1'
+        throw
+    }
+    finally {
+        Remove-Item $planPath -Force -ErrorAction SilentlyContinue
+    }
     $planned++
     Write-Host "Destroyed the $part configuration."
 }

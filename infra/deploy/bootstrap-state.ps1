@@ -38,7 +38,8 @@ param(
 
 . (Join-Path $PSScriptRoot 'Guard.ps1')
 
-Assert-AllowedSubscription
+# Removing the state must work even if the spending limit has been reached or turned off. Creating it must not.
+Assert-AllowedSubscription -Cleanup:$Remove
 
 # The account name must be unique across Azure, so it ends with a hash of the subscription id: the id can't be read
 # back from it.
@@ -92,10 +93,6 @@ if (-not $existing) {
                 '--location', $script:Location, '--sku', 'Standard_LRS', '--kind', 'StorageV2', '--https-only', 'true',
                 '--min-tls-version', 'TLS1_2', '--allow-blob-public-access', 'false', '--allow-shared-key-access', 'false',
                 '--tags') + $tags)
-        Invoke-Az -Arguments @(
-            'storage', 'account', 'blob-service-properties', 'update', '--account-name', $account,
-            '--resource-group', $resourceGroup, '--enable-versioning', 'true', '--enable-delete-retention', 'true',
-            '--delete-retention-days', '7') | Out-Null
         Write-Host 'Created the storage account for the Terraform state, with shared keys and public blob access off.'
     }
 }
@@ -107,6 +104,15 @@ else {
 }
 
 if ($existing) {
+    # Every run sets these, so a run that stopped part-way is repaired by the next.
+    if ($PSCmdlet.ShouldProcess('the state storage account', 'Turn on blob versioning and 7 days of soft delete')) {
+        Invoke-Az -Arguments @(
+            'storage', 'account', 'blob-service-properties', 'update', '--account-name', $account,
+            '--resource-group', $resourceGroup, '--enable-versioning', 'true', '--enable-delete-retention', 'true',
+            '--delete-retention-days', '7') | Out-Null
+        Write-Host 'Blob versioning and 7 days of soft delete are on for the state.'
+    }
+
     $me = Invoke-Az -Tenant -Arguments @('ad', 'signed-in-user', 'show')
     $assigned = @(Invoke-Az -Arguments @('role', 'assignment', 'list', '--assignee', $me.id, '--scope', $existing.id, '--role', 'Storage Blob Data Contributor'))
     if ($assigned.Count -eq 0 -and $PSCmdlet.ShouldProcess('you, on the state storage account', 'Grant Storage Blob Data Contributor')) {

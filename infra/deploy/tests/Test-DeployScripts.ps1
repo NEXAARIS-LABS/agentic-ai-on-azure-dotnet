@@ -40,6 +40,10 @@ $me = '33333333-3333-3333-3333-333333333333'
 $pinFile = Join-Path $entra 'tenant.local.json'
 $pound = [char]0xA3
 $backend = Join-Path $workload 'backend.hcl'
+# This deployment's names, from the same hash of the subscription id that Guard.ps1 and the naming module use.
+$suffix = 'agenticai-demo-uksouth-001'
+$unique = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([Text.Encoding]::UTF8.GetBytes("$subscription-$suffix"))).ToLowerInvariant().Substring(0, 4)
+$ourNames = @{ ContentSafety = "cs-$suffix-$unique"; ApiManagement = "apim-$suffix-$unique"; KeyVault = "kvagenticaidemo$unique"; ResourceGroup = "rg-$suffix" }
 # What the Terraform stand-in prints in a plan: an id, a host, a user and two resource names.
 $secretsInOutput = @(
     '66666666-6666-6666-6666-666666666666', 'ca-agenticai-demo-uksouth-001.blue-sky-1a2b.uksouth.azurecontainerapps.io',
@@ -63,12 +67,16 @@ function Reset-Fake {
         [object[]] $DeletedGateways = @(),
         [object[]] $DeletedVaults = @(),
         [object[]] $Cosmos = @(),
-        [bool] $StateExists = $false
+        [bool] $StateExists = $false,
+        # Calls that fail: Azure CLI calls matching these patterns, and Terraform commands with these names.
+        [string[]] $AzFail = @(),
+        [string[]] $TfFail = @()
     )
     $global:DeployFake = @{
         Tenant = $SignedIn; Default = $Default; Name = $Name; State = $State; Offer = $Offer; Spending = $Spending
         Deployed = $Deployed; Groups = $Groups; Resources = $Resources; DeletedAccounts = $DeletedAccounts
         DeletedGateways = $DeletedGateways; DeletedVaults = $DeletedVaults; Cosmos = $Cosmos; StateExists = $StateExists
+        AzFail = $AzFail; TfFail = $TfFail
         # The stand-ins read the made-up ids from here: PowerShell looks a variable up through its callers' scopes,
         # so a name like $tenant would find the scripts' own variables and parameters first.
         Printed = $secretsInOutput
@@ -97,6 +105,7 @@ function global:az {
     $call = @($args | ForEach-Object { "$_" })
     $fake.AzCalls.Add($call)
     $line = $call -join ' '
+    if (@($fake.AzFail | Where-Object { $line -like $_ }).Count -gt 0) { $global:LASTEXITCODE = 1; return }
     $named = if ($call -contains '--subscription') { $call[[array]::IndexOf($call, '--subscription') + 1] } else { $null }
 
     if ($line -like 'account show --query tenantId*') { return $fake.Tenant }
@@ -162,6 +171,7 @@ function global:terraform {
     $folder = if ($call[0] -like '-chdir=*') { $call[0].Substring(7) } else { $null }
     $rest = if ($folder) { @($call | Select-Object -Skip 1) } else { $call }
     $fake.TfCalls.Add([pscustomobject]@{ Folder = $folder; Args = $rest; Subscription = $env:ARM_SUBSCRIPTION_ID; Variable = $env:TF_VAR_subscription_id })
+    if ($fake.TfFail -contains $rest[0]) { $global:LASTEXITCODE = 1; return 'Error: a made-up failure' }
 
     switch ($rest[0]) {
         'version' { return '{"terraform_version":"1.17.3"}' }
@@ -270,22 +280,29 @@ $refusals = @(
     @{ Name = 'tenant.local.json has no subscriptionId'; Setup = { Set-Pins @{ tenantId = $tenant } }; Message = '*must hold a subscriptionId*' },
     @{ Name = 'the subscriptionId is not a GUID'; Setup = { Set-Pins @{ tenantId = $tenant; subscriptionId = 'my-subscription' } }; Message = '*must hold a subscriptionId*' },
     @{ Name = 'the CLI is signed in to another tenant'; Setup = { $global:DeployFake.Tenant = $otherTenant }; Message = "*isn't the one in tenant.local.json*" },
-    @{ Name = 'the CLI''s default subscription is another one'; Setup = { $global:DeployFake.Default = $otherSubscription }; Message = "*default subscription isn't the one in tenant.local.json*" },
+    @{ Name = 'the CLI''s default subscription is another one'; Setup = { $global:DeployFake.Default = $otherSubscription }; Message = "*default subscription isn't the one in tenant.local.json*" }
+)
+# Only the scripts that create things check these, so teardown and the leftovers check still work once the spending
+# limit has been reached and the subscription is disabled.
+$createRefusals = @(
     @{ Name = 'the subscription is not Visual Studio Enterprise'; Setup = { $global:DeployFake.Name = 'Pay-As-You-Go' }; Message = "*isn't a Visual Studio Enterprise subscription*" },
-    @{ Name = 'the subscription is disabled'; Setup = { $global:DeployFake.State = 'Disabled' }; Message = "*isn't enabled*" }
+    @{ Name = 'the subscription is disabled'; Setup = { $global:DeployFake.State = 'Disabled' }; Message = "*isn't enabled*" },
+    @{ Name = 'the subscription is not on a Visual Studio offer'; Setup = { $global:DeployFake.Offer = 'PayAsYouGo_2014-09-01' }; Message = "*isn't on a Visual Studio offer*" },
+    @{ Name = 'the spending limit is off'; Setup = { $global:DeployFake.Spending = 'Off' }; Message = "*spending limit isn't on*" },
+    @{ Name = 'the spending limit can''t be read'; Setup = { $global:DeployFake.AzFail = @('rest --method get --url *') }; Message = "*couldn't be read*" }
 )
 
 try {
     foreach ($target in @(
-            @{ Name = 'deploy.ps1'; Arguments = @{} },
-            @{ Name = 'deploy.ps1'; Arguments = @{ Apply = $true }; Label = 'deploy.ps1 -Apply' },
+            @{ Name = 'deploy.ps1'; Arguments = @{}; Create = $true },
+            @{ Name = 'deploy.ps1'; Arguments = @{ Apply = $true }; Label = 'deploy.ps1 -Apply'; Create = $true },
             @{ Name = 'teardown.ps1'; Arguments = @{}; Deployed = $true },
             @{ Name = 'teardown.ps1'; Arguments = @{ Apply = $true }; Deployed = $true; Label = 'teardown.ps1 -Apply' },
-            @{ Name = 'bootstrap-state.ps1'; Arguments = @{ CostCenter = 'demo'; OpsTeam = 'demo' } },
+            @{ Name = 'bootstrap-state.ps1'; Arguments = @{ CostCenter = 'demo'; OpsTeam = 'demo' }; Create = $true },
             @{ Name = 'leftovers.ps1'; Arguments = @{ Purge = $true }; Label = 'leftovers.ps1 -Purge' })) {
         $label = if ($target.Label) { $target.Label } else { $target.Name }
         Write-Host "$label refuses before changing anything when"
-        foreach ($refusal in $refusals) {
+        foreach ($refusal in $refusals + $(if ($target['Create']) { $createRefusals } else { @() })) {
             Reset-Fake -Deployed ([bool]$target['Deployed']) -DeletedAccounts @(@{ name = 'cs-agenticai-demo-uksouth-001-ab12'; id = '/subscriptions/x/providers/Microsoft.CognitiveServices/locations/uksouth/resourceGroups/rg-agenticai-demo-uksouth-001/deletedAccounts/cs-agenticai-demo-uksouth-001-ab12' })
             & $refusal.Setup
             $run = Invoke-Script $target.Name $target.Arguments
@@ -342,6 +359,16 @@ try {
     }
     Test-Case '-Apply ends with the cost warning and the teardown commands, and prints no ids' {
         $run.Output -like "*about $($pound)3.76 a day*" -and $run.Output -like '*pwsh infra/deploy/teardown.ps1*' -and (Test-NothingPrinted $run.Text)
+    }
+
+    Reset-Fake
+    Invoke-Script 'deploy.ps1' | Out-Null
+    $global:DeployFake.TfFail = @('apply')
+    $run = Invoke-Script 'deploy.ps1' @{ Apply = $true }
+    Test-Case 'when the apply stops part-way it warns about the cost, prints the teardown commands and removes the used plan' {
+        $text = $run.Output
+        $null -ne $run.Error -and $text -like "*about $($pound)3.76 a day*" -and $text -like '*apply stopped part-way*' -and
+        $text -like '*pwsh infra/deploy/teardown.ps1 -Apply*' -and -not (Test-Path (Join-Path $workload 'demo.tfplan')) -and (Test-NothingPrinted $run.Text)
     }
 
     Reset-Fake
@@ -425,6 +452,27 @@ try {
         $null -eq $run.Error -and (Get-TfCommands) -notcontains 'plan' -and $run.Output -like '*Nothing is deployed.*'
     }
 
+    Reset-Fake -Deployed $true -TfFail @('state')
+    $run = Invoke-Script 'teardown.ps1'
+    Test-Case 'when the state can''t be read it stops, and never says nothing is deployed' {
+        $null -ne $run.Error -and (Get-TfCommands) -notcontains 'plan' -and $run.Output -notlike '*Nothing is deployed*' -and (Test-NothingPrinted $run.Text)
+    }
+
+    Reset-Fake -Deployed $true -Spending 'Off' -State 'Disabled'
+    $run = Invoke-Script 'teardown.ps1'
+    Test-Case 'it still plans the teardown once the spending limit is reached and the subscription is disabled' {
+        $null -eq $run.Error -and @($global:DeployFake.TfCalls | Where-Object { $_.Args[0] -eq 'plan' }).Count -eq 2
+    }
+
+    Reset-Fake -Deployed $true
+    Invoke-Script 'teardown.ps1' | Out-Null
+    $global:DeployFake.TfFail = @('apply')
+    $run = Invoke-Script 'teardown.ps1' @{ Apply = $true }
+    Test-Case 'when a destroy stops part-way it warns about the cost and says how to finish, and removes the used plan' {
+        $null -ne $run.Error -and $run.Output -like "*about $($pound)3.76 a day*" -and $run.Output -like '*stopped part-way*' -and
+        $run.Output -like '*pwsh infra/deploy/teardown.ps1 -Apply*' -and -not (Test-Path (Join-Path $policy 'demo.destroy.tfplan')) -and (Test-NothingPrinted $run.Text)
+    }
+
     Write-Host 'bootstrap-state.ps1'
 
     Reset-Fake
@@ -454,6 +502,20 @@ try {
     }
     Test-Case 'every Azure CLI call names the pinned subscription' { Test-SubscriptionNamed }
 
+    Reset-Fake -StateExists $true
+    $run = Invoke-Script 'bootstrap-state.ps1' @{ CostCenter = 'demo'; OpsTeam = 'demo' }
+    Test-Case 'run again on an existing account, it creates no account and sets versioning and soft delete again' {
+        $changes = @(Get-AzChanges | ForEach-Object { $_ -join ' ' })
+        $null -eq $run.Error -and -not ($changes | Where-Object { $_ -like 'storage account create*' }) -and
+        ($changes | Where-Object { $_ -like 'storage account blob-service-properties update*--enable-versioning true*--delete-retention-days 7*' })
+    }
+
+    Reset-Fake -StateExists $true -Spending 'Off' -Groups @(@{ name = 'rg-agenticai-state-uksouth-001'; tags = @{ app = 'agenticai'; env = 'state' } })
+    $run = Invoke-Script 'bootstrap-state.ps1' @{ Remove = $true; WhatIf = $true }
+    Test-Case '-Remove still works once the spending limit is reached' {
+        $null -eq $run.Error -and (Get-AzChanges).Count -eq 0 -and @($global:DeployFake.AzCalls | Where-Object { ($_ -join ' ') -like 'group list*' }).Count -gt 0
+    }
+
     Reset-Fake -StateExists $true -Groups @(@{ name = 'rg-agenticai-demo-uksouth-001'; tags = @{ app = 'agenticai'; env = 'demo' } })
     $run = Invoke-Script 'bootstrap-state.ps1' @{ Remove = $true }
     Test-Case '-Remove refuses while the workload is deployed' {
@@ -471,16 +533,28 @@ try {
 
     Reset-Fake -Spending 'Off'
     $run = Invoke-Script 'preflight.ps1'
-    Test-Case 'it fails when the spending limit is off' { $run.Exit -eq 1 -and $run.Output -like '*FAIL*Spending limit*' }
+    Test-Case 'it fails when the spending limit is off' { $run.Exit -eq 1 -and $run.Output -like '*FAIL*spending limit isn''t on*' }
 
     Reset-Fake -Cosmos @(@{ id = '/subscriptions/x/resourceGroups/rg-other/providers/Microsoft.DocumentDB/databaseAccounts/other'; enableFreeTier = $true })
     $run = Invoke-Script 'preflight.ps1'
     Test-Case 'it fails when another Cosmos DB account has the free tier' { $run.Exit -eq 1 -and $run.Output -like '*FAIL*Cosmos DB free tier*' }
 
-    Reset-Fake -DeletedGateways @(@{ name = 'apim-agenticai-demo-uksouth-001-ab12'; location = 'UK South' })
+    Reset-Fake -DeletedGateways @(@{ name = $ourNames.ApiManagement; location = 'UK South' })
     $run = Invoke-Script 'preflight.ps1'
     Test-Case 'it fails when a soft-deleted gateway holds a name the deploy needs, and hides the name' {
         $run.Exit -eq 1 -and $run.Output -like '*FAIL*Soft-deleted API Management*' -and $run.Output -notlike '*apim-agenticai-demo*'
+    }
+
+    Reset-Fake -DeletedGateways @(@{ name = 'apim-agenticai-demo-uksouth-001-other'; location = 'UK South' }) -DeletedAccounts @(
+        @{ name = "cs-$suffix-other"; id = "/subscriptions/x/providers/Microsoft.CognitiveServices/locations/uksouth/resourceGroups/rg-$suffix/deletedAccounts/cs-$suffix-other" },
+        @{ name = $ourNames.ContentSafety; id = "/subscriptions/x/providers/Microsoft.CognitiveServices/locations/uksouth/resourceGroups/rg-elsewhere/deletedAccounts/$($ourNames.ContentSafety)" })
+    $run = Invoke-Script 'preflight.ps1'
+    Test-Case 'soft-deleted resources with similar names that aren''t this deployment''s don''t fail it' { $run.Exit -eq 0 -and $run.Output -notlike '*FAIL*' }
+
+    Reset-Fake -AzFail @('apim deletedservice list*')
+    $run = Invoke-Script 'preflight.ps1'
+    Test-Case 'it fails when the soft-deleted gateways can''t be read, rather than passing' {
+        $run.Exit -eq 1 -and $run.Output -like '*FAIL*Soft-deleted API Management*could not be read*' -and (Test-NothingPrinted $run.Text)
     }
 
     Reset-Fake -Default $otherSubscription
@@ -507,9 +581,11 @@ try {
         $run.Exit -eq 1 -and $run.Output -like '*LEFT*Microsoft.KeyVault/vaults kv{name}*' -and $run.Output -notlike '*kvagenticaidemoab12*'
     }
 
-    $deleted = @{ name = 'cs-agenticai-demo-uksouth-001-ab12'; id = "/subscriptions/$subscription/providers/Microsoft.CognitiveServices/locations/uksouth/resourceGroups/rg-agenticai-demo-uksouth-001/deletedAccounts/cs-agenticai-demo-uksouth-001-ab12" }
-    $gateway = @{ name = 'apim-agenticai-demo-uksouth-001-ab12'; location = 'UK South' }
-    $vault = @{ name = 'kvagenticaidemoab12'; properties = @{ scheduledPurgeDate = '2027-03-08T10:00:00Z' } }
+    $deleted = @{ name = $ourNames.ContentSafety; id = "/subscriptions/$subscription/providers/Microsoft.CognitiveServices/locations/uksouth/resourceGroups/rg-$suffix/deletedAccounts/$($ourNames.ContentSafety)" }
+    $gateway = @{ name = $ourNames.ApiManagement; location = 'UK South' }
+    $vault = @{ name = $ourNames.KeyVault; properties = @{ scheduledPurgeDate = '2027-03-08T10:00:00Z' } }
+    $otherAccount = @{ name = "cs-$suffix-other"; id = "/subscriptions/$subscription/providers/Microsoft.CognitiveServices/locations/uksouth/resourceGroups/rg-$suffix/deletedAccounts/cs-$suffix-other" }
+    $otherGateway = @{ name = 'apim-agenticai-demo-uksouth-001-other'; location = 'UK South' }
     Reset-Fake -DeletedAccounts @($deleted) -DeletedGateways @($gateway) -DeletedVaults @($vault)
     $run = Invoke-Script 'leftovers.ps1'
     Test-Case 'soft-deleted resources that can be purged fail the check; a protected vault does not' {
@@ -522,14 +598,36 @@ try {
     Test-Case '-Purge purges the AI services account and the gateway, and not the vault' {
         $purges = @(Get-AzChanges | ForEach-Object { $_ -join ' ' })
         $run.Exit -eq 0 -and $purges.Count -eq 2 -and
-        ($purges | Where-Object { $_ -like 'cognitiveservices account purge --location uksouth --resource-group rg-agenticai-demo-uksouth-001 --name cs-agenticai-demo-uksouth-001-ab12*' }) -and
-        ($purges | Where-Object { $_ -like 'apim deletedservice purge --service-name apim-agenticai-demo-uksouth-001-ab12 --location UK South*' }) -and
+        ($purges | Where-Object { $_ -like "cognitiveservices account purge --location uksouth --resource-group rg-$suffix --name $($ourNames.ContentSafety) *" }) -and
+        ($purges | Where-Object { $_ -like "apim deletedservice purge --service-name $($ourNames.ApiManagement) --location UK South *" }) -and
         (Test-SubscriptionNamed) -and (Test-NothingPrinted $run.Text)
     }
 
     Reset-Fake -DeletedAccounts @($deleted)
     $run = Invoke-Script 'leftovers.ps1' @{ Purge = $true; WhatIf = $true }
     Test-Case '-Purge -WhatIf purges nothing' { (Get-AzChanges).Count -eq 0 }
+
+    Reset-Fake -DeletedAccounts @($otherAccount) -DeletedGateways @($otherGateway)
+    $run = Invoke-Script 'leftovers.ps1' @{ Purge = $true }
+    Test-Case '-Purge leaves alone soft-deleted resources with similar names that aren''t this deployment''s' {
+        $run.Exit -eq 0 -and (Get-AzChanges).Count -eq 0 -and $run.Output -like '*NOTE*1 other soft-deleted AI services accounts*left alone*' -and
+        $run.Output -like '*NOTE*1 other soft-deleted API Management services*left alone*' -and (Test-NothingPrinted $run.Text)
+    }
+
+    foreach ($unread in 'policy assignment list*', 'apim deletedservice list*', 'keyvault list-deleted*', 'rest --method get --url *Microsoft.Sql/deletedServers*') {
+        Reset-Fake -AzFail @($unread)
+        $run = Invoke-Script 'leftovers.ps1'
+        Test-Case "a list that can't be read makes the check incomplete and exits with 1: $($unread.TrimEnd('*'))" {
+            $run.Exit -eq 1 -and $run.Output -like '*FAIL*couldn''t check*' -and $run.Output -like '*check is incomplete*' -and
+            $run.Output -notlike '*Nothing of the workload is left*' -and (Test-NothingPrinted $run.Text)
+        }
+    }
+
+    Reset-Fake -Spending 'Off' -State 'Disabled' -DeletedAccounts @($deleted)
+    $run = Invoke-Script 'leftovers.ps1' @{ Purge = $true }
+    Test-Case 'it still checks and purges once the spending limit is reached and the subscription is disabled' {
+        $null -eq $run.Error -and $run.Exit -eq 0 -and @(Get-AzChanges).Count -eq 1
+    }
 
     Write-Host 'Guard.ps1'
 

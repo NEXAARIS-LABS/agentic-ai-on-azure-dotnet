@@ -6,8 +6,8 @@ profile, and prints PASS, WARN, FAIL or INFO for each check.
 
 .DESCRIPTION
 It reads only. It checks:
-- the tools, and the same tenant and subscription guard as deploy.ps1;
-- that the subscription is a Visual Studio one (its offer) with its spending limit on;
+- the tools, and the same tenant and subscription guard as deploy.ps1, which also checks that the subscription is a
+  Visual Studio one (its offer) with its spending limit on;
 - that you are an Owner of it, which creating role assignments and the policy definition needs;
 - that each resource provider is registered and offers its resource type in UK South;
 - that the subscription's one free Cosmos DB account, free AI Search service and Document Intelligence F0 account
@@ -63,26 +63,13 @@ Write-Host ''
 Write-Host 'Tenant and subscription'
 try {
     Assert-AllowedSubscription
-    Write-Check PASS 'The tenant and the default subscription match tenant.local.json'
+    Write-Check PASS 'The tenant and the default subscription match tenant.local.json, and it is a Visual Studio subscription with its spending limit on'
 }
 catch {
     Write-Check FAIL 'Tenant and subscription' $_.Exception.Message
     Write-Host ''
     Write-Host 'The other checks need the right subscription, so they were skipped.'
     exit 1
-}
-
-$details = Invoke-ArmGet -Path '' -ApiVersion '2022-12-01' -AllowFailure
-if ($details) {
-    $policies = $details.subscriptionPolicies
-    if ("$($policies.quotaId)" -like 'MSDN_*') { Write-Check PASS 'The subscription is a Visual Studio subscription' }
-    else { Write-Check FAIL 'Offer' 'the subscription is not a Visual Studio subscription' }
-
-    if ("$($policies.spendingLimit)" -eq 'On') { Write-Check PASS 'The spending limit is on' }
-    else { Write-Check FAIL 'Spending limit' "it is $($policies.spendingLimit). These scripts deploy only where it is on" }
-}
-else {
-    Write-Check WARN 'Offer and spending limit' 'could not be read'
 }
 
 $me = Invoke-Az -Tenant -AllowFailure -Arguments @('ad', 'signed-in-user', 'show')
@@ -190,17 +177,32 @@ $groups = @(Invoke-Az -Arguments @('group', 'list', '--tag', "app=$script:Worklo
 if ($groups.Count -gt 0) { Write-Check WARN 'The workload is already deployed' "$($script:CostWarning) Tear it down if this is not the session you meant to continue" }
 else { Write-Check PASS 'Nothing of the workload is deployed' }
 
-$deletedAccounts = @(Invoke-Az -AllowFailure -Arguments @('cognitiveservices', 'account', 'list-deleted') | Where-Object { "$($_.name)" -like "*$script:Workload*" })
-if ($deletedAccounts.Count -gt 0) { Write-Check FAIL 'Soft-deleted AI services accounts' "$($deletedAccounts.Count) hold names the deploy needs. Purge them: pwsh infra/deploy/leftovers.ps1 -Purge" }
-else { Write-Check PASS 'No soft-deleted AI services accounts' }
+# Only this deployment's exact names block the deploy. The names come from the same hash of the subscription id that
+# the Terraform naming module uses. A list that can't be read fails the check rather than passing it.
+$names = Get-WorkloadNames 'demo'
+$deletedAccountId = '/resourceGroups/([^/]+)/deletedAccounts/([^/]+)$'
+$accountNames = @($names.ContentSafety, $names.DocumentIntelligence, $names.Foundry)
+try {
+    $deletedAccounts = @(Invoke-Az -Arguments @('cognitiveservices', 'account', 'list-deleted'))
+    $blocking = @($deletedAccounts | Where-Object { "$($_.id)" -match $deletedAccountId -and $accountNames -contains $Matches[2] -and $Matches[1] -eq $names.ResourceGroup })
+    if ($blocking.Count -gt 0) { Write-Check FAIL 'Soft-deleted AI services accounts' "$($blocking.Count) hold names the deploy needs. Purge them: pwsh infra/deploy/leftovers.ps1 -Purge" }
+    else { Write-Check PASS 'No soft-deleted AI services account holds a name the deploy needs' }
+}
+catch { Write-Check FAIL 'Soft-deleted AI services accounts' "could not be read: $($_.Exception.Message)" }
 
-$deletedGateways = @(Invoke-Az -AllowFailure -Arguments @('apim', 'deletedservice', 'list') | Where-Object { "$($_.name)" -like "*$script:Workload*" })
-if ($deletedGateways.Count -gt 0) { Write-Check FAIL 'Soft-deleted API Management' "$($deletedGateways.Count) hold names the deploy needs. Purge them: pwsh infra/deploy/leftovers.ps1 -Purge" }
-else { Write-Check PASS 'No soft-deleted API Management' }
+try {
+    $deletedGateways = @(Invoke-Az -Arguments @('apim', 'deletedservice', 'list'))
+    if (@($deletedGateways | Where-Object { "$($_.name)" -eq $names.ApiManagement }).Count -gt 0) { Write-Check FAIL 'Soft-deleted API Management' 'it holds the name the deploy needs. Purge it: pwsh infra/deploy/leftovers.ps1 -Purge' }
+    else { Write-Check PASS 'No soft-deleted API Management service holds the name the deploy needs' }
+}
+catch { Write-Check FAIL 'Soft-deleted API Management' "could not be read: $($_.Exception.Message)" }
 
-$deletedVaults = @(Invoke-Az -AllowFailure -Arguments @('keyvault', 'list-deleted', '--resource-type', 'vault') | Where-Object { "$($_.name)" -like "*$script:Workload*" })
-if ($deletedVaults.Count -gt 0) { Write-Check INFO 'Soft-deleted Key Vault' 'purge protection keeps it for its retention period; Terraform recovers it on deploy' }
-else { Write-Check PASS 'No soft-deleted Key Vault' }
+try {
+    $deletedVaults = @(Invoke-Az -Arguments @('keyvault', 'list-deleted', '--resource-type', 'vault'))
+    if (@($deletedVaults | Where-Object { "$($_.name)" -eq $names.KeyVault }).Count -gt 0) { Write-Check INFO 'Soft-deleted Key Vault' 'purge protection keeps it for its retention period; Terraform recovers it on deploy' }
+    else { Write-Check PASS 'No soft-deleted Key Vault holds the name the deploy needs' }
+}
+catch { Write-Check FAIL 'Soft-deleted Key Vault' "could not be read: $($_.Exception.Message)" }
 
 Write-Host ''
 if ($script:Failures -gt 0) {
