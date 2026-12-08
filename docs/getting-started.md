@@ -284,6 +284,7 @@ Set any of these for one run as `dotnet run --project src/AppHost -- --Name=Valu
 | `ModelProvider:Provider` | `Ollama`, `Foundry` | `Ollama` | Local models, or a deployment in Microsoft Foundry. See the [README](../README.md#use-microsoft-foundry-instead) |
 | `ModelProvider:Endpoint`, `Model:Name`, `Embedding:Model` | Your Foundry endpoint and deployments | None | With `Foundry` |
 | `Model:AcceptsSampling` | `true`, `false` | `false` | Sends temperature and top_p to Foundry |
+| `Model:ReasoningEffort` | `None`, `Low`, `Medium`, `High` | unset: the model's default | How much a reasoning model in Foundry reasons before it answers |
 
 ## 6. Ports
 

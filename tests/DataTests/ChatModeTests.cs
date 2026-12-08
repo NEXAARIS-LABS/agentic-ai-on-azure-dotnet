@@ -38,6 +38,17 @@ public class ChatModeTests
     }
 
     [Fact]
+    public async Task Passes_the_reasoning_effort_to_the_api_on_foundry_only_when_set()
+    {
+        string[] foundry = ["--ModelProvider:Provider=Foundry", "--Model:Name=chat", "--Embedding:Model=embedding"];
+        var on = await EnvironmentAsync([.. foundry, "--Model:ReasoningEffort=Low"]);
+        var off = await EnvironmentAsync(foundry);
+
+        Assert.Equal("Low", on["Model__ReasoningEffort"]);
+        Assert.DoesNotContain("Model__ReasoningEffort", off.Keys);
+    }
+
+    [Fact]
     public async Task Passes_the_usage_limits_to_the_api_only_when_set()
     {
         var on = await EnvironmentAsync("--Limits:QuestionsPerMinute=1000", "--Limits:DailyTokens=100000000");
@@ -102,6 +113,18 @@ public class ChatModeTests
 
         Assert.Equal("true", on["ContentSafety__ReportChecks"]);
         Assert.DoesNotContain("ContentSafety__ReportChecks", off.Keys);
+    }
+
+    [Fact]
+    public async Task Gives_the_api_the_azure_guards_endpoint_also_when_the_evaluation_asks_for_its_checks()
+    {
+        const string Endpoint = "https://content-safety.example.test/";
+        var plain = await EnvironmentAsync("--ContentSafety:Provider=Azure", $"--ContentSafety:Endpoint={Endpoint}");
+        var reporting = await EnvironmentAsync("--ContentSafety:Provider=Azure", $"--ContentSafety:Endpoint={Endpoint}", "--ContentSafety:ReportChecks=true");
+
+        Assert.Equal(Endpoint, plain["ContentSafety__Endpoint"]);
+        Assert.Equal(Endpoint, reporting["ContentSafety__Endpoint"]);
+        Assert.Equal("true", reporting["ContentSafety__ReportChecks"]);
     }
 
     [Theory]

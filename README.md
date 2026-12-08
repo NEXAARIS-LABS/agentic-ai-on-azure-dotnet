@@ -148,7 +148,7 @@ dotnet user-secrets --project src/AppHost set "Model:Name" "<deployment>"
 dotnet user-secrets --project src/AppHost set "Embedding:Model" "<embedding deployment>"
 ```
 
-Temperature and top_p are not sent to Foundry, because some models reject them. To send them, set `Model:AcceptsSampling` to `true` in the same way.
+Temperature and top_p are not sent to Foundry, because some models reject them. To send them, set `Model:AcceptsSampling` to `true` in the same way. For a reasoning model, `Model:ReasoningEffort` sets how much it reasons before answering, such as `Low`; unset, the model uses its own default.
 
 This follows Microsoft's documentation but has not been tested against a live deployment yet.
 

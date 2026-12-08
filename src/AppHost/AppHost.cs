@@ -65,6 +65,12 @@ if (builder.Configuration["ModelProvider:Provider"] == "Foundry")
         // Off unless asked for, because some reasoning models reject temperature and top_p.
         .WithEnvironment("Model__AcceptsSampling", builder.Configuration["Model:AcceptsSampling"] ?? "false");
 
+    // Only when set: without it the model uses its own default effort.
+    if (builder.Configuration["Model:ReasoningEffort"] is { Length: > 0 } effort)
+    {
+        api.WithEnvironment("Model__ReasoningEffort", effort);
+    }
+
     foreach (var service in new[] { api, indexer })
     {
         service.WithEnvironment("ModelProvider__Provider", "Foundry")
@@ -158,7 +164,8 @@ if (builder.Configuration["ContentSafety:ReportChecks"] is { } reportChecks)
 {
     api.WithEnvironment("ContentSafety__ReportChecks", reportChecks);
 }
-else if (contentSafety == "Azure")
+
+if (contentSafety == "Azure")
 {
     api.WithEnvironment("ContentSafety__Endpoint", builder.Configuration["ContentSafety:Endpoint"]);
 }
