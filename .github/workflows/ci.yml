@@ -62,6 +62,10 @@ jobs:
       - name: Entra script tests
         shell: pwsh
         run: ./infra/entra/tests/Test-EntraScripts.ps1
+      # The deploy scripts, against stand-ins for the Azure CLI and Terraform. They reach no subscription.
+      - name: Deploy script tests
+        shell: pwsh
+        run: ./infra/deploy/tests/Test-DeployScripts.ps1
       - run: terraform fmt -check -recursive -diff infra
       - name: Validate
         run: |

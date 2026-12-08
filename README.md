@@ -152,6 +152,37 @@ Temperature and top_p are not sent to Foundry, because some models reject them. 
 
 This follows Microsoft's documentation but has not been tested against a live deployment yet.
 
+## Deploy to Azure
+
+> **Cost warning.** API Management Basic v2 costs about £3.76 a day (£0.157 an hour) for as long as it exists, with or without traffic. Tear down after each session. The rest of the demo profile uses free tiers or is billed only when used.
+
+The scripts in `infra/deploy` have been tested only against stand-ins for the Azure CLI and Terraform. Nothing has been deployed with them yet: stage 6 adds the rest of the deployment.
+
+They deploy to one subscription only, which must be a Visual Studio Enterprise subscription: its spending limit stops the services instead of running up a bill. Each script refuses before changing anything if:
+
+- the Azure CLI is signed in to a tenant other than the one in `infra/entra/tenant.local.json`;
+- the file has no `subscriptionId`;
+- the CLI's default subscription is a different one (the scripts never switch it for you);
+- the subscription isn't enabled, or isn't a Visual Studio Enterprise subscription.
+
+Terraform is given the subscription explicitly, and applies only a plan you have saved and read. Everything the scripts print has ids, domains, user names and resource names hidden.
+
+1. **Pin the subscription.** Make the Visual Studio Enterprise subscription the CLI's default, then write its id next to the tenant id. Git ignores the file.
+
+   ```powershell
+   az account list --query "[].name" --output tsv
+   az account set --subscription "<the Visual Studio Enterprise subscription's name>"
+   $account = az account show | ConvertFrom-Json
+   @{ tenantId = $account.tenantId; subscriptionId = $account.id } | ConvertTo-Json | Set-Content infra/entra/tenant.local.json
+   git check-ignore infra/entra/tenant.local.json   # prints the path: git ignores it
+   ```
+
+   **Check:** `pwsh infra/deploy/preflight.ps1` prints "The tenant and the default subscription match tenant.local.json", then PASS for each check. It only reads.
+2. **Set the variables** for this PowerShell session: the tag values `$env:TF_VAR_cost_center` and `$env:TF_VAR_ops_team`, and `$env:TF_VAR_sql_administrator`, the Entra group that administers the database, as `{"name":"<group name>","object_id":"<group object id>"}`. They stay in the session, not in a file.
+3. **Create the state storage:** `pwsh infra/deploy/bootstrap-state.ps1`. Try it with `-WhatIf` first.
+4. **Deploy:** `pwsh infra/deploy/deploy.ps1` saves and shows a plan. Read it, then `pwsh infra/deploy/deploy.ps1 -Apply` applies exactly that plan. Do the same for the policy with `-Part policy`.
+5. **Tear down:** `pwsh infra/deploy/teardown.ps1`, then `-Apply`. Then `pwsh infra/deploy/leftovers.ps1` checks by tag that nothing is left, including soft-deleted resources. `-Purge` purges those that can be purged.
+
 ## Roadmap
 
 - [x] **0 Foundations:** solution structure, architecture tests, Terraform and policy scaffold, CI
@@ -172,7 +203,7 @@ The diagram shows Azure DevOps and azd. This repo uses GitHub Actions and Terraf
 | `prompts` | The prompts and tool descriptions, one file each. See [prompt engineering](docs/prompt-engineering.md). |
 | `samples` | The documents the chat answers from |
 | `tests` | Unit, architecture, integration and data tests, and the evaluation, which gates pull requests ([decision 23](docs/adr/0023-evaluation-gate.md)) |
-| `infra` | Terraform and Azure Policy. CI validates both, and nothing has been deployed. |
+| `infra` | Terraform, Azure Policy and the deploy scripts. CI validates the first two and tests the scripts offline. Nothing has been deployed. |
 | `docs` | [Security](docs/security.md), [claims](docs/claims.md), [patterns](docs/patterns.md), [decisions](docs/adr) and [Cloud Adoption Framework alignment](docs/caf-alignment.md) |
 
 ## Built by Nexaaris Labs

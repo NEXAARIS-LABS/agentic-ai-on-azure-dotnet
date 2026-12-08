@@ -1,3 +1,14 @@
+variable "subscription_id" {
+  description = "The subscription to deploy to. infra/deploy/deploy.ps1 sets it from the git-ignored infra/entra/tenant.local.json, so the provider never falls back to the Azure CLI's default."
+  type        = string
+  nullable    = false
+
+  validation {
+    condition     = can(regex("^[0-9a-fA-F]{8}-([0-9a-fA-F]{4}-){3}[0-9a-fA-F]{12}$", var.subscription_id))
+    error_message = "The subscription id must be a GUID."
+  }
+}
+
 variable "profile" {
   description = "Deployment profile: demo (free and consumption tiers) or secure (private networking)."
   type        = string

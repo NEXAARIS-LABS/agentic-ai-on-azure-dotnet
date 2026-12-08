@@ -25,6 +25,13 @@ resource "azurerm_resource_group" "main" {
   name     = module.naming.resource_group
   location = var.location
   tags     = module.tags.tags
+
+  lifecycle {
+    precondition {
+      condition     = lower(data.azurerm_client_config.current.subscription_id) == lower(var.subscription_id)
+      error_message = "Terraform is signed in to a subscription other than the one in subscription_id."
+    }
+  }
 }
 
 module "storage" {
