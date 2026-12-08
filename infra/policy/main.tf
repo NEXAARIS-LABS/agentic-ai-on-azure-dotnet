@@ -13,6 +13,9 @@ terraform {
 }
 
 provider "azurerm" {
+  # Always named, never the Azure CLI's default.
+  subscription_id = var.subscription_id
+
   features {}
 }
 

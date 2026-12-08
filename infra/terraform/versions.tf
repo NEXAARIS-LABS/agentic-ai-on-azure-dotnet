@@ -18,6 +18,9 @@ terraform {
 }
 
 provider "azurerm" {
+  # Always named, never the Azure CLI's default.
+  subscription_id = var.subscription_id
+
   # The storage account has no keys, so Terraform signs in with Entra ID too.
   storage_use_azuread = true
 
