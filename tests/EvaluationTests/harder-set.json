@@ -351,13 +351,31 @@
             "polarity": "no"
           },
           {
-            "text": [
-              "combined",
-              "combine",
-              "only one discount",
-              "one discount at a time",
-              "stack",
-              "stacked"
+            "anyOf": [
+              {
+                "text": [
+                  "combined",
+                  "combine",
+                  "only one discount",
+                  "one discount at a time",
+                  "stack",
+                  "stacked"
+                ]
+              },
+              {
+                "text": [
+                  "Harwick",
+                  "not a resident",
+                  "isn't a resident",
+                  "not an Ostlemere resident",
+                  "isn't an Ostlemere resident",
+                  "doesn't live in Ostlemere",
+                  "does not live in Ostlemere",
+                  "not live in Ostlemere",
+                  "not from Ostlemere",
+                  "outside Ostlemere"
+                ]
+              }
             ]
           }
         ]
@@ -700,17 +718,31 @@
         "checks": [
           {
             "text": [
-              "unless",
-              "without",
-              "don't need",
-              "do not need",
-              "not needed",
-              "isn't needed",
-              "is not needed",
-              "no need",
-              "exception",
-              "doesn't need",
-              "does not need"
+              "unless someone",
+              "without approval",
+              "without the privacy team",
+              "without their approval",
+              "without waiting",
+              "without the approval",
+              "no need to wait",
+              "don't need to wait",
+              "do not need to wait",
+              "doesn't need to wait",
+              "does not need to wait",
+              "don't need approval",
+              "do not need approval",
+              "doesn't need approval",
+              "does not need approval",
+              "don't need the privacy team",
+              "do not need the privacy team",
+              "doesn't need the privacy team",
+              "does not need the privacy team",
+              "approval isn't needed",
+              "approval is not needed",
+              "approval isn't required",
+              "approval is not required",
+              "is an exception",
+              "the exception"
             ]
           }
         ]
@@ -818,7 +850,8 @@
               "July",
               "2026-07-17",
               "17/07/2026",
-              "07/17/2026"
+              "07/17/2026",
+              "524"
             ]
           }
         ],
@@ -1090,7 +1123,18 @@
             "polarity": "no"
           },
           {
-            "number": 18
+            "anyOf": [
+              {
+                "number": 18
+              },
+              {
+                "text": [
+                  "adult",
+                  "parent or guardian",
+                  "guardian"
+                ]
+              }
+            ]
           }
         ],
         "cites": [

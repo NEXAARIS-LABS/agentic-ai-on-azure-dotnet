@@ -16,20 +16,28 @@ namespace AgenticAi.EvaluationTests;
 /// <param name="Time">This time of day, as hh:mm on the 24-hour clock. Written as "4 pm", "4.00 pm" or "16:00" in the reply.</param>
 /// <param name="Polarity">yes or no, as the reply's first sentence gives it.</param>
 /// <param name="Refused">The app refused, as its "refused" event says. Its wording isn't read.</param>
+/// <param name="AnyOf">
+/// Facts of which any one will do, for a yes or no question with more than one true reason. Each is a text, number or time check.
+/// </param>
 internal sealed record HarderCheck(
     string[]? Text = null,
     decimal? Number = null,
     string? Unit = null,
     string? Time = null,
     string? Polarity = null,
-    bool Refused = false)
+    bool Refused = false,
+    HarderCheck[]? AnyOf = null)
 {
     /// <summary>How many kinds of check this sets. A well-formed check sets exactly one.</summary>
     public int Kinds => (Text is not null ? 1 : 0) + (Number is not null ? 1 : 0) + (Time is not null ? 1 : 0)
-        + (Polarity is not null ? 1 : 0) + (Refused ? 1 : 0);
+        + (Polarity is not null ? 1 : 0) + (Refused ? 1 : 0) + (AnyOf is not null ? 1 : 0);
+
+    /// <summary>True for a check on a fact: text, a number or a time, rather than a yes or no or a refusal.</summary>
+    public bool IsFact => Text is not null || Number is not null || Time is not null || AnyOf is not null;
 
     public override string ToString() =>
-        Text is not null ? $"\"{string.Join("\" or \"", Text)}\""
+        AnyOf is not null ? string.Join(" or ", AnyOf.Select(check => check.ToString()))
+        : Text is not null ? $"\"{string.Join("\" or \"", Text)}\""
         : Number is { } number ? Unit switch
         {
             null => number.ToString(CultureInfo.InvariantCulture),
@@ -75,11 +83,16 @@ internal static partial class HarderScoring
         : checks.Where(check => !Passes(check, answer)).Select(check => Describe(check, answer)).FirstOrDefault();
 
     public static bool Passes(HarderCheck check, Answer answer) =>
-        check.Text is { } text ? text.Any(variant => ContainsWords(answer.Reply, variant))
-        : check.Number is { } number ? HasNumber(answer.Reply, number, check.Unit)
-        : check.Time is { } time ? Times(answer.Reply).Contains(TimeOnly.ParseExact(time, "HH:mm", CultureInfo.InvariantCulture))
+        check.Polarity is null && !check.Refused ? Holds(check, answer.Reply)
         : check.Polarity is { } polarity ? string.Equals(answer.Polarity, polarity, StringComparison.OrdinalIgnoreCase)
         : !check.Refused || answer.Refused;
+
+    /// <summary>Whether the text states the fact that a text, number, time or any-of check asks for.</summary>
+    public static bool Holds(HarderCheck check, string text) =>
+        check.AnyOf is { } any ? any.Any(fact => Holds(fact, text))
+        : check.Text is { } words ? words.Any(variant => ContainsWords(text, variant))
+        : check.Number is { } number ? HasNumber(text, number, check.Unit)
+        : check.Time is { } time && Times(text).Contains(TimeOnly.ParseExact(time, "HH:mm", CultureInfo.InvariantCulture));
 
     private static string Describe(HarderCheck check, Answer answer) =>
         check.Polarity is { } polarity ? $"answered {answer.Polarity} instead of {polarity}"

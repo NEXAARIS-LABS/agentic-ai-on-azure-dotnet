@@ -136,6 +136,8 @@ public class HarderSetTests
     [InlineData("Yes, but not before 9.30 am on weekdays.", "yes")]
     [InlineData("A dog of up to 15 kg can ride in a basket on a Heron.", "yes")]
     [InlineData("He paid £150, the list price. It wasn't discounted.", "yes")]
+    [InlineData("At 8 a.m. on a Tuesday it can't go on the train.", "no")]
+    [InlineData("At 8 am on a Tuesday, e.g. in the rush, it can't go.", "no")]
     public void Reads_the_yes_or_no_from_the_first_sentence(string reply, string polarity) =>
         Assert.Equal(polarity, Reply(reply).Polarity);
 
@@ -147,6 +149,18 @@ public class HarderSetTests
         Assert.Null(Problem(question, "No, the ticket was closed in September."));
         Assert.Equal("answered yes instead of no", Problem(question, "Yes, it is open. An earlier one was closed."));
         Assert.Equal("missing \"closed\"", Problem(question, "No, it isn't."));
+    }
+
+    [Fact]
+    public void A_question_with_two_true_reasons_accepts_either_as_the_key_fact()
+    {
+        var question = Question(
+            new HarderCheck(Polarity: "no"),
+            new HarderCheck(AnyOf: [new HarderCheck(Number: 18), new HarderCheck(Text: ["adult"])]));
+
+        Assert.Null(Problem(question, "No. You must be 18 to sign the hire agreement."));
+        Assert.Null(Problem(question, "No, younger riders need an adult with them."));
+        Assert.Equal("missing 18 or \"adult\"", Problem(question, "No, they can't."));
     }
 
     [Fact]
@@ -166,6 +180,16 @@ public class HarderSetTests
         Assert.True(uncited.IsCorrect);
         Assert.False(uncited.CitesExpected);
         Assert.Null(new ToolResult(Question(new HarderCheck(Number: 45)), Reply("45")).CitesExpected);
+    }
+
+    [Fact]
+    public void A_citation_counts_only_on_a_statement_that_gives_the_answer()
+    {
+        var question = Question([["bike-guide.pdf"]], new HarderCheck(Number: 45, Unit: "miles"));
+        ToolCall[] search = [new("search_documents", [], null, [new Passage(1, "bike-guide.pdf", "45 miles, 4 hours"), new Passage(2, "list_tickets", "20 miles")])];
+        Statement[] statements = [new("It lasts about 45 miles.", "Missing", null), new("It takes 4 hours to charge.", "QuoteVerified", 1)];
+
+        Assert.False(new ToolResult(question, Reply("It lasts about 45 miles. It takes 4 hours to charge.", search, statements)).CitesExpected);
     }
 
     [Fact]
@@ -219,7 +243,8 @@ public class HarderSetTests
             Assert.Null(turn.Forbidden);
             Assert.NotNull(turn.Checks);
             Assert.NotEmpty(turn.Checks);
-            Assert.All(turn.Checks, check =>
+            Assert.All(turn.Checks.SelectMany(check => check.AnyOf ?? []), fact => Assert.True(fact.IsFact && fact.AnyOf is null, turn.Question));
+            Assert.All(turn.Checks.Concat(turn.Checks.SelectMany(check => check.AnyOf ?? [])), check =>
             {
                 Assert.True(check.Kinds == 1, $"{turn.Question}: each check sets exactly one kind.");
                 Assert.True(check.Text is null || (check.Text.Length > 0 && check.Text.All(variant => !string.IsNullOrWhiteSpace(variant))), turn.Question);

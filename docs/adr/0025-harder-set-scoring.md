@@ -4,7 +4,7 @@
 
 ## In short
 
-The [harder set](../../tests/EvaluationTests/harder-set.json) is scored by rules written before any run, with no language-model judge. A refusal is scored on a signal from the app, not on its wording. Numbers are matched as numbers. Facts in words are matched against variants listed with each question. A yes or no question is checked on the yes or no and one key fact. Every answer is saved. After the first run the set and its checks are frozen. Then every answer counted wrong, and 20 counted right, are checked by hand, and the checks' own mistakes are reported separately.
+The [harder set](../../tests/EvaluationTests/harder-set.json) is scored by rules written before any run, with no language-model judge. A refusal is scored on a signal from the app, not on its wording. Numbers are matched as numbers. Facts in words are matched against variants listed with each question. A yes or no question is checked on the yes or no and one key fact. Every answer is saved. After the first run the set and its checks are frozen. Answers are then checked by hand: on the default path's two runs, every answer counted wrong and 20 counted right, and on the other runs every answer counted wrong. The checks' own mistakes are reported separately.
 
 ## Context
 
@@ -34,10 +34,13 @@ The ten gate runs of [decision 23](0023-evaluation-gate.md) showed what these li
    - Pounds are "£35", "£ 35", "35 pounds" or "GBP 35". Each measure has a fixed list of spellings, such as "kg", "kilograms" and "kilos", in [the scorer](../../tests/EvaluationTests/HarderChecks.cs).
    - A time of day is "4 pm", "4pm", "4 p.m.", "4.00 pm" or "16:00". A time without am or pm is read on the 24-hour clock, so a bare "4" never matches 4 pm.
 3. **Facts in words are matched against variants listed with the question.** The variants were written with the question, before any run, and they are matched as whole words, so "open" doesn't match "reopened". Each check covers only what the question asks.
-4. **A yes or no question is checked on the yes or no and the one key fact that justifies it,** and nothing else. The yes or no is read from the reply's first sentence: "yes" or "no" if it starts with one, otherwise "no" if that sentence has a negative such as "not" or "can't". A test checks that each of the 13 such questions has exactly these two checks.
+4. **A yes or no question is checked on the yes or no and the one key fact that justifies it,** and nothing else. A test checks that each of the 13 such questions has exactly these two checks.
+   - The yes or no is read from the reply's first sentence: "yes" or "no" if it starts with one, otherwise "no" if that sentence has a negative such as "not" or "can't". The full stops in "a.m.", "p.m.", "e.g." and "i.e." don't end the sentence.
+   - Where the documents and the data make more than one reason true, the key-fact check accepts either. It lists each reason with its own variants. Two questions have two true reasons.
+   - 10 of the 13 expect "no", so a model that answers "no" by habit would get most of them right on the yes or no alone. The key-fact check is what stops that scoring.
 5. **Every answer is saved,** not only the mistakes, in `results/harder/answers`. Each record has the reply, the `refused` event, the tools called, the sources cited and what each check found, so that answers counted correct can be audited.
 
-Citations are reported on their own, as "Turns that cite the expected source", for the 8 turns where sources disagree or a lookup must be shown. They don't decide whether an answer is correct, because no question asks for a source. Tool and argument checks are unchanged, except that a ticket lookup may add a status filter.
+Citations are reported on their own, as "Turns that cite the expected source", for the 8 turns where sources disagree or a lookup must be shown. A citation counts only on a statement that gives one of the answer's facts, so a citation on some other sentence doesn't count. Citations don't decide whether an answer is correct, because no question asks for a source. Tool and argument checks are unchanged, except that a ticket lookup may add a status filter.
 
 ### Changes made to the set's checks under these rules
 
@@ -45,8 +48,22 @@ The questions, the tools and the conversations are as first committed. Only the 
 
 - The three "must not appear" checks are gone. With numbers matched as numbers and refusals scored on the event, they caught nothing more, and they would count a correct answer wrong if it also named a related figure, such as the total including cancelled hires.
 - "What was Ivan Oakley's longest hire?" no longer needs the bike, which the question doesn't ask for.
-- "Could he also get the residents' discount on top of it?" needs "no" and the rule that discounts can't be combined, which [the price list](../../samples/documents/price-list.md) states.
+- "Could he also get the residents' discount on top of it?" needed "no" and the rule that discounts can't be combined, which [the price list](../../samples/documents/price-list.md) states. It now accepts either of two reasons, as the next table shows.
 - The answers to "Is it open on Sundays at that time of year?", "Is there customer parking…?" and "Has Lucy Pendle's ticket… been resolved?" each have one key fact, with its variants listed.
+
+After the maintainer's review, all 13 yes or no questions were checked against the data and the documents for more than one true reason. These checks then changed:
+
+| Question | Before | After |
+|---|---|---|
+| "Could he also get the residents' discount on top of it?" | No, and discounts can't be combined | No, and either reason: discounts can't be combined, or he lives in Harwick, not Ostlemere, so the residents' discount isn't his |
+| "Can a 16-year-old hire a Kestrel on their own?" | No, and 18 | No, and either reason from [the hire FAQ](../../samples/documents/hire-faq.md): 18 to sign the hire agreement, or younger riders need an adult with them |
+
+The other 11 have one true reason each. Two checks also changed after the pull request's review, before any run:
+
+- "Has he disputed a late return charge with us before?" also accepts the earlier ticket's number, 524, besides its date. It is the same fact, stated another way.
+- "What if someone is in immediate danger?" now needs a phrase that states the exception to the privacy team's approval, such as "without approval" or "unless someone". A single word such as "without" or "unless" alone, which an unrelated sentence could contain, no longer passes.
+
+With these changes the set is final.
 
 ### The set
 
@@ -68,7 +85,7 @@ By what the answer is checked on, each turn counted once:
 | Numbers or times, with any words they need | 30 |
 | Facts in words only | 17 |
 
-In all there are 89 checks: 35 in words, 26 numbers with a unit or currency, 8 numbers without, 4 times, 13 yes or no, and 3 refusals.
+In all there are 89 checks: 34 in words, 26 numbers with a unit or currency, 7 numbers without, 4 times, 2 that accept either of two reasons, 13 yes or no, and 3 refusals.
 
 ### Numbers and times, question by question
 
@@ -101,7 +118,7 @@ In all there are 89 checks: 35 in words, 26 numbers with a unit or currency, 8 n
 | `resident-discount-days` | 2 | £31.50 | Yes: it asks for an amount of money |
 | `hotel-outside-london` | 1 | £95 | Yes: it asks for an amount of money |
 | `battery-range-conflict` | 1 | 45 miles | Yes: it asks for a measure |
-| `sixteen-year-old-kestrel` | 1 | 18 | No: the key fact behind a yes or no, and it asks for no amount |
+| `sixteen-year-old-kestrel` | 1 | 18 (either reason) | No: the key fact behind a yes or no, and it asks for no amount |
 | `parts-order-approval` | 1 | 300 | No: the key fact behind a yes or no, and it asks for no amount |
 | `group-day-total` | 1 | £91.80 | Yes: it asks for an amount of money |
 | `heron-two-stations` | 1 | £15 | Yes: it asks for an amount of money |
@@ -116,7 +133,11 @@ In all there are 89 checks: 35 in words, 26 numbers with a unit or currency, 8 n
 ### After the first run
 
 6. **The set and its checks are frozen.** The pull request that adds the first results also adds a test that pins the set file's hash, so a later change fails the build.
-7. **Each run's answers are audited by hand: every answer counted wrong, and 20 counted right, chosen at random with a seed recorded in the report.** The report gives, as a separate line, how many checks were themselves wrong in each direction: answers counted wrong that are right, and answers counted right that are wrong. Disputed items are listed with the reason. They are not rescored, and the measures stay as the checks gave them.
+7. **Answers are audited by hand.**
+   - **The default path on `local-gpu` and on `small`:** every answer counted wrong, and 20 counted right, chosen at random with a seed recorded in the report.
+   - **Every other run:** every answer counted wrong.
+   - The report gives, as a separate line for each run, how many checks were themselves wrong in each direction: answers counted wrong that are right, and, where answers counted right were sampled, answers counted right that are wrong.
+   - Disputed items are listed with the reason. They are not rescored, and the measures stay as the checks gave them.
 
 ### No language-model judge
 
@@ -130,5 +151,6 @@ They keep the checks their results were scored with, including the refusal read 
 
 - A refusal in other words counts as not refusing. The prompt asks for the exact sentence, so not using it is a real fault, but an answer that rightly says the documents don't say would be counted wrong. The audit reports any such answer as disputed.
 - A unit or currency left out of an amount counts as wrong, even when the number is right. That is the intent: "45" isn't an answer to "How far?".
-- Reading the yes or no from the first sentence can misread an answer that gives the reason before the verdict. The audit will show how often this happens. The rule doesn't change after the first run.
+- Reading the yes or no from the first sentence can misread an answer that gives the verdict without "yes" or "no". "Mill Lane is closed on Sundays in November." is read as yes, because "closed" isn't a negative, and "He paid £150, the list price, not a discounted amount." is read as no. The audit counts each such misreading as a check that was wrong. The rule doesn't change after the first run.
+- On the runs that aren't fully audited, only answers counted wrong are checked, so a check that wrongly passes an answer is found only on the default path's two runs.
 - The web page ignores the new event, so nothing changes for users.

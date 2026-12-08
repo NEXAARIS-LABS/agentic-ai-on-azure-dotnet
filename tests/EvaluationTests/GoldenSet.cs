@@ -161,6 +161,10 @@ internal sealed partial record Answer(
 
     public bool Contains(string text) => Plain(Reply).Contains(text, StringComparison.OrdinalIgnoreCase);
 
+    /// <summary>The source a statement cites: a document's file name, or the name of the data tool whose rows it cites.</summary>
+    public string? SourceOf(Statement statement) =>
+        Tools.SelectMany(tool => tool.Sources).FirstOrDefault(source => source.Number == statement.Source)?.Source;
+
     /// <summary>Every source a statement cites: a document's file name, or the name of the data tool whose rows it cites.</summary>
     public IEnumerable<string> CitedSources =>
         Tools.SelectMany(tool => tool.Sources).Where(source => Cited.Contains(source.Number)).Select(source => source.Source);
@@ -180,7 +184,8 @@ internal sealed partial record Answer(
         }
     }
 
-    [GeneratedRegex(@"^.*?(?:[.!?](?=\s|$)|$)", RegexOptions.Singleline)]
+    // A full stop ends the sentence unless it belongs to "a.m.", "p.m.", "e.g." or "i.e.".
+    [GeneratedRegex(@"^(?:[ap]\.m\.|e\.g\.|i\.e\.|.)*?(?:[.!?](?=\s|$)|$)", RegexOptions.Singleline | RegexOptions.IgnoreCase)]
     private static partial Regex FirstSentence();
 
     [GeneratedRegex(@"^\W*yes\b", RegexOptions.IgnoreCase)]
@@ -257,9 +262,15 @@ internal sealed record ToolResult(ToolQuestion Question, Answer Answer)
         : !(Question.Answers ?? []).All(group => group.Any(Answer.Contains)) || (Question.Forbidden ?? []).Any(Answer.Contains) ? "wrong answer"
         : null;
 
-    /// <summary>Whether a statement cites each source the question expects. Null if it expects none. Harder set only.</summary>
+    /// <summary>
+    /// Whether, for each source the question expects, a statement that gives one of the answer's facts cites it. A citation on
+    /// some other statement doesn't count. Null if the question expects none. Harder set only.
+    /// </summary>
     public bool? CitesExpected => Question.Cites is { } cites
-        ? cites.All(group => group.Any(source => Answer.CitedSources.Contains(source, StringComparer.OrdinalIgnoreCase)))
+        ? cites.All(group => Answer.Statements.Any(statement =>
+            Answer.SourceOf(statement) is { } source
+            && group.Contains(source, StringComparer.OrdinalIgnoreCase)
+            && (Question.Checks ?? []).Any(check => check.IsFact && HarderScoring.Holds(check, statement.Text))))
         : null;
 
     private static bool Matches(ExpectedTool expected, Dictionary<string, JsonElement> actual)
