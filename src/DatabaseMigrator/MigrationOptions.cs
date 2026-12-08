@@ -30,6 +30,12 @@ internal sealed class MigrationOptions : IValidatableObject
 
     public IEnumerable<ValidationResult> Validate(ValidationContext validationContext)
     {
+        if (!Enum.IsDefined(SignIn))
+        {
+            yield return new ValidationResult("Migration:SignIn must be Logins or Entra.", [nameof(SignIn)]);
+            yield break;
+        }
+
         if (SignIn is SqlSignIn.Logins)
         {
             if (string.IsNullOrEmpty(MigratorPassword) || string.IsNullOrEmpty(ReaderPassword))

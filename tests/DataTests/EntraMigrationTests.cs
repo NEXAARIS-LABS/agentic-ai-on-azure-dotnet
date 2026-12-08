@@ -57,13 +57,34 @@ public class EntraMigrationTests(DataApp data)
     }
 
     [Fact]
-    public async Task Keeps_a_user_that_already_has_the_identifier_and_only_makes_sure_of_the_role()
+    public async Task Replaces_a_sql_user_even_if_it_has_the_identifier()
     {
-        // A login with the client id as its SID gives a user with the same SID, which is what a run before left.
-        var name = $"entra-{Guid.NewGuid():n}";
+        // A login with the client id as its SID gives a SQL user with the same SID, which can't sign in with the identity.
+        var name = $"sql-{Guid.NewGuid():n}";
         var clientId = Guid.NewGuid().ToString();
         await using var connection = await data.OpenAsAdministratorAsync(Cancellation);
         await ExecuteAsync(connection, $"CREATE LOGIN [{name}] WITH PASSWORD = '{Guid.NewGuid():n}Aa1!', SID = {Sid(clientId)}; CREATE USER [{name}] FOR LOGIN [{name}];");
+        try
+        {
+            var statements = await Migrator.ReaderUserStatementsAsync(connection, name, clientId, Cancellation);
+
+            Assert.Equal(
+                [$"DROP USER [{name}]", $"CREATE USER [{name}] WITH SID = {Sid(clientId)}, TYPE = E", $"ALTER ROLE reporting_reader ADD MEMBER [{name}]"],
+                statements);
+        }
+        finally
+        {
+            await ExecuteAsync(connection, $"DROP USER [{name}]; DROP LOGIN [{name}];");
+        }
+    }
+
+    [Fact]
+    public async Task Keeps_an_entra_user_that_already_has_the_identifier_and_only_makes_sure_of_the_role()
+    {
+        var name = $"entra-{Guid.NewGuid():n}";
+        var clientId = Guid.NewGuid().ToString();
+        await using var connection = await data.OpenAsAdministratorAsync(Cancellation);
+        await ExecuteAsync(connection, $"CREATE USER [{name}] WITH SID = {Sid(clientId)}, TYPE = E;");
         try
         {
             var statements = await Migrator.ReaderUserStatementsAsync(connection, name, clientId, Cancellation);
@@ -72,8 +93,18 @@ public class EntraMigrationTests(DataApp data)
         }
         finally
         {
-            await ExecuteAsync(connection, $"DROP USER [{name}]; DROP LOGIN [{name}];");
+            await ExecuteAsync(connection, $"DROP USER [{name}];");
         }
+    }
+
+    [Fact]
+    public async Task Accepts_the_client_id_in_braces()
+    {
+        await using var connection = await data.OpenAsAdministratorAsync(Cancellation);
+
+        var statements = await Migrator.ReaderUserStatementsAsync(connection, "id-dab", $"{{{ClientId}}}", Cancellation);
+
+        Assert.Equal($"CREATE USER [id-dab] WITH SID = {Sid(ClientId)}, TYPE = E", statements[0]);
     }
 
     private static async Task ExecuteAsync(SqlConnection connection, string sql)
@@ -92,6 +123,8 @@ public class MigrationOptionsTests
     [InlineData("Entra", "", "", "id-dab", "0f1e2d3c-4b5a-6978-8796-a5b4c3d2e1f0", true)]
     [InlineData("Entra", "", "", "", "0f1e2d3c-4b5a-6978-8796-a5b4c3d2e1f0", false)]
     [InlineData("Entra", "", "", "id-dab", "not-a-guid", false)]
+    [InlineData("Entra", "", "", "id-dab", "{0f1e2d3c-4b5a-6978-8796-a5b4c3d2e1f0}", true)]
+    [InlineData("2", "", "", "id-dab", "0f1e2d3c-4b5a-6978-8796-a5b4c3d2e1f0", false)]
     public void Needs_passwords_for_logins_and_the_identity_for_entra(
         string signIn, string migratorPassword, string readerPassword, string readerName, string readerClientId, bool valid)
     {

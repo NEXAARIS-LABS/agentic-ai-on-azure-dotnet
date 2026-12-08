@@ -51,17 +51,19 @@ internal sealed partial class Migrator(IOptions<MigrationOptions> options, ILogg
     /// The statements that make Data API builder's managed identity a contained user in the reporting_reader role. The
     /// user is created from the identity's client id, as a security identifier, so the server needs no permission to
     /// look the identity up in Microsoft Entra ID. A user of that name with another identifier, left from an identity
-    /// that has since been replaced, is dropped first. SQL Server builds the statements, quoting the name with
-    /// QUOTENAME, because CREATE USER doesn't take parameters.
+    /// that has since been replaced, or that isn't a Microsoft Entra user, is dropped first: a SQL user with the same
+    /// identifier can't sign in with the identity. SQL Server builds the statements, quoting the name with QUOTENAME,
+    /// because CREATE USER doesn't take parameters.
     /// </summary>
     internal static async Task<IReadOnlyList<string>> ReaderUserStatementsAsync(
         SqlConnection connection, string name, string clientId, CancellationToken cancellationToken)
     {
         await using var command = new SqlCommand(
             """
-            DECLARE @sid varbinary(16) = CAST(CAST(@clientId AS uniqueidentifier) AS varbinary(16));
-            DECLARE @existing varbinary(85) = (SELECT sid FROM sys.database_principals WHERE name = @name);
-            DECLARE @replace bit = CASE WHEN @existing IS NULL OR @existing <> @sid THEN 1 ELSE 0 END;
+            DECLARE @sid varbinary(16) = CAST(@clientId AS varbinary(16));
+            DECLARE @existing varbinary(85), @type char(1);
+            SELECT @existing = sid, @type = type FROM sys.database_principals WHERE name = @name;
+            DECLARE @replace bit = CASE WHEN @existing IS NULL OR @existing <> @sid OR @type <> 'E' THEN 1 ELSE 0 END;
             SELECT statement FROM (VALUES
                 (1, CASE WHEN @existing IS NOT NULL AND @replace = 1 THEN N'DROP USER ' + QUOTENAME(@name) END),
                 (2, CASE WHEN @replace = 1 THEN N'CREATE USER ' + QUOTENAME(@name) + N' WITH SID = ' + CONVERT(nvarchar(max), @sid, 1) + N', TYPE = E' END),
@@ -72,7 +74,7 @@ internal sealed partial class Migrator(IOptions<MigrationOptions> options, ILogg
             """,
             connection);
         command.Parameters.Add("@name", System.Data.SqlDbType.NVarChar, 128).Value = name;
-        command.Parameters.Add("@clientId", System.Data.SqlDbType.NVarChar, 36).Value = clientId;
+        command.Parameters.Add("@clientId", System.Data.SqlDbType.UniqueIdentifier).Value = Guid.Parse(clientId);
 
         var statements = new List<string>();
         await using var reader = await command.ExecuteReaderAsync(cancellationToken);
