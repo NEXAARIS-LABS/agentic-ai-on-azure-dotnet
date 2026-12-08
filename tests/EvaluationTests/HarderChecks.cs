@@ -4,7 +4,8 @@ using System.Text.RegularExpressions;
 namespace AgenticAi.EvaluationTests;
 
 /// <summary>
-/// One check on an answer from the harder set. Exactly one kind is set: text, a number, a time, a yes or no, or a refusal.
+/// One check on an answer from the harder set. Exactly one kind is set: text, a number, a time, any one of several facts,
+/// a yes or no, or a refusal.
 /// The checks were written with the questions, before any run, and are frozen after the first run. See decision 25.
 /// </summary>
 /// <param name="Text">Any one of these words or phrases, listed when the question was written. Matched as whole words.</param>
@@ -14,7 +15,16 @@ namespace AgenticAi.EvaluationTests;
 /// question asks for an amount of money, a time or a measure; otherwise the number alone is enough.
 /// </param>
 /// <param name="Time">This time of day, as hh:mm on the 24-hour clock. Written as "4 pm", "4.00 pm" or "16:00" in the reply.</param>
-/// <param name="Polarity">yes or no, as the reply's first sentence gives it.</param>
+/// <param name="Polarity">
+/// The expected reading, yes or no, of a yes or no question, or of the claim that <paramref name="About"/> names. The reply
+/// is read by <paramref name="Yes"/> and <paramref name="No"/>, never by a general rule. See <see cref="HarderScoring.Reading"/>.
+/// </param>
+/// <param name="Yes">The phrases that mean yes for this question, listed when it was written.</param>
+/// <param name="No">The phrases that mean no for this question, listed when it was written.</param>
+/// <param name="About">
+/// The claim that a reading is about, when it isn't the question itself, such as "the Heron fits". Null for a yes or no question.
+/// </param>
+/// <param name="Absent">A word whose absence from the reply reads as no, when no phrase decides, such as "Heron".</param>
 /// <param name="Refused">The app refused, as its "refused" event says. Its wording isn't read.</param>
 /// <param name="AnyOf">
 /// Facts of which any one will do, for a yes or no question with more than one true reason. Each is a text, number or time check.
@@ -26,7 +36,11 @@ internal sealed record HarderCheck(
     string? Time = null,
     string? Polarity = null,
     bool Refused = false,
-    HarderCheck[]? AnyOf = null)
+    HarderCheck[]? AnyOf = null,
+    string[]? Yes = null,
+    string[]? No = null,
+    string? About = null,
+    string? Absent = null)
 {
     /// <summary>How many kinds of check this sets. A well-formed check sets exactly one.</summary>
     public int Kinds => (Text is not null ? 1 : 0) + (Number is not null ? 1 : 0) + (Time is not null ? 1 : 0)
@@ -46,7 +60,7 @@ internal sealed record HarderCheck(
             _ => $"{number.ToString(CultureInfo.InvariantCulture)} {Unit}",
         }
         : Time is not null ? $"the time {Time}"
-        : Polarity is not null ? Polarity
+        : Polarity is not null ? About is null ? Polarity : $"{About}: {Polarity}"
         : "a refusal";
 }
 
@@ -84,8 +98,55 @@ internal static partial class HarderScoring
 
     public static bool Passes(HarderCheck check, Answer answer) =>
         check.Polarity is null && !check.Refused ? Holds(check, answer.Reply)
-        : check.Polarity is { } polarity ? string.Equals(answer.Polarity, polarity, StringComparison.OrdinalIgnoreCase)
+        : check.Polarity is { } polarity ? Reading(check, answer.Reply) == polarity
         : !check.Refused || answer.Refused;
+
+    /// <summary>The reading that counts as neither yes nor no.</summary>
+    public const string Unclear = "unclear";
+
+    /// <summary>
+    /// What the reply says to a yes or no check: "yes", "no", or <see cref="Unclear"/> if it says both or neither.
+    /// <list type="bullet">
+    /// <item>A reply that starts with "Yes" or "No" followed by a punctuation mark, such as "No, it isn't", says that.</item>
+    /// <item>
+    /// Each listed phrase found in the reply, as whole words, says what its list says. Where found phrases overlap, the
+    /// longest wins, and the first if they are as long, so "isn't open on Sundays" is read as no although it holds
+    /// "open on Sundays".
+    /// </item>
+    /// <item>If nothing else decides and the check names a word that the reply doesn't use, its absence says no.</item>
+    /// </list>
+    /// </summary>
+    public static string Reading(HarderCheck check, string reply)
+    {
+        var text = Clean(reply);
+        var said = new HashSet<string>();
+        if (LeadingAnswer().Match(text) is { Success: true } leading)
+        {
+            said.Add(leading.Groups["answer"].Value.ToLowerInvariant());
+        }
+
+        var found = (check.Yes ?? []).Select(phrase => (Phrase: phrase, Says: "yes"))
+            .Concat((check.No ?? []).Select(phrase => (Phrase: phrase, Says: "no")))
+            .SelectMany(listed => WordMatches(text, listed.Phrase).Select(match => (match.Index, match.Length, listed.Says)))
+            .OrderByDescending(match => match.Length)
+            .ThenBy(match => match.Index);
+        var kept = new List<(int Start, int End)>();
+        foreach (var match in found)
+        {
+            if (kept.All(span => match.Index >= span.End || match.Index + match.Length <= span.Start))
+            {
+                said.Add(match.Says);
+                kept.Add((match.Index, match.Index + match.Length));
+            }
+        }
+
+        if (said.Count == 0 && check.Absent is { } word && !ContainsWords(text, word))
+        {
+            said.Add("no");
+        }
+
+        return said.Count == 1 ? said.Single() : Unclear;
+    }
 
     /// <summary>Whether the text states the fact that a text, number, time or any-of check asks for.</summary>
     public static bool Holds(HarderCheck check, string text) =>
@@ -95,7 +156,13 @@ internal static partial class HarderScoring
         : check.Time is { } time && Times(text).Contains(TimeOnly.ParseExact(time, "HH:mm", CultureInfo.InvariantCulture));
 
     private static string Describe(HarderCheck check, Answer answer) =>
-        check.Polarity is { } polarity ? $"answered {answer.Polarity} instead of {polarity}"
+        check.Polarity is { } polarity ? (Reading(check, answer.Reply), check.About) switch
+        {
+            (Unclear, null) => "unclear yes or no",
+            (Unclear, { } about) => $"unclear whether {about}",
+            (var reading, null) => $"answered {reading} instead of {polarity}",
+            (var reading, { } about) => $"read {reading} for whether {about}, not {polarity}",
+        }
         : check.Refused ? "didn't refuse"
         : $"missing {check}";
 
@@ -103,11 +170,13 @@ internal static partial class HarderScoring
     public static string Clean(string reply) => Answer.Plain(reply.Replace("*", "", StringComparison.Ordinal));
 
     /// <summary>The variant as a whole word or phrase, ignoring case, so "open" doesn't match "reopened".</summary>
-    public static bool ContainsWords(string reply, string variant)
+    public static bool ContainsWords(string reply, string variant) => WordMatches(Clean(reply), variant).Count > 0;
+
+    private static MatchCollection WordMatches(string text, string variant)
     {
         var plain = Answer.Plain(variant).Trim();
         var pattern = (char.IsLetterOrDigit(plain[0]) ? @"\b" : "") + Regex.Escape(plain) + (char.IsLetterOrDigit(plain[^1]) ? @"\b" : "");
-        return Regex.IsMatch(Clean(reply), pattern, RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+        return Regex.Matches(text, pattern, RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
     }
 
     /// <summary>
@@ -189,6 +258,10 @@ internal static partial class HarderScoring
 
     [GeneratedRegex(@"(?<!£\s?)(?<![\d.,])(?<h>[01]?\d|2[0-3])[:.](?<m>[0-5]\d)(?!\d|[.,]\d|\s?[ap]\.?m\b)", RegexOptions.IgnoreCase)]
     private static partial Regex TwentyFourHour();
+
+    // "Yes" or "No" as the whole first word, followed by a punctuation mark, so "No discount was applied" isn't read as no.
+    [GeneratedRegex(@"^\W*(?<answer>yes|no)\b(?=\s*(?:[,.!;:–—-]|$))", RegexOptions.IgnoreCase)]
+    private static partial Regex LeadingAnswer();
 
     [GeneratedRegex(@"\b(?:noon|midday|midnight)\b", RegexOptions.IgnoreCase)]
     private static partial Regex NamedTimes();

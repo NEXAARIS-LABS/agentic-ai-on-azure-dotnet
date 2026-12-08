@@ -62,7 +62,8 @@ internal static class EvaluationReport
         bool? RightArguments,
         bool? CitesExpected);
 
-    internal sealed record SavedCheck(string Check, bool Passed);
+    /// <param name="Reading">For a yes or no check, what the reply was read as: yes, no or unclear.</param>
+    internal sealed record SavedCheck(string Check, bool Passed, string? Reading = null);
 
     /// <summary>Saves every answer of a run of the harder set, so that answers counted correct can be audited later.</summary>
     public static void SaveAnswers(string folder, string name, IReadOnlyList<TurnResult> turns)
@@ -80,7 +81,10 @@ internal static class EvaluationReport
                 result.Answer.IsEmptyReply,
                 [.. result.Answer.Tools.Select(tool => tool.ToString())],
                 [.. result.Answer.CitedSources.Distinct()],
-                [.. (result.Question.Checks ?? []).Select(check => new SavedCheck(check.ToString(), HarderScoring.Passes(check, result.Answer)))],
+                [.. (result.Question.Checks ?? []).Select(check => new SavedCheck(
+                    check.ToString(),
+                    HarderScoring.Passes(check, result.Answer),
+                    check.Polarity is null ? null : HarderScoring.Reading(check, result.Answer.Reply)))],
                 result.IsCorrect,
                 result.Problem,
                 result.HasRightTools,
@@ -216,7 +220,8 @@ internal static class EvaluationReport
             - **Refusals are scored on the app's `refused` event,** not on the reply's wording ({harderTurns.Count(turn => turn.Checks?.Any(check => check.Refused) is true)} turns). A refusal to a question that has an answer is wrong.
             - **Numbers are matched as numbers,** so 60 never matches 160 or 60.5 ({harderTurns.Count(turn => turn.Checks?.Any(check => check.Number is not null) is true)} turns). A unit or currency is required only where the question asks for an amount of money, a time or a measure ({harderTurns.Count(turn => turn.Checks?.Any(check => check.Unit is not null || check.Time is not null) is true)} turns).
             - **Facts in words are matched against variants listed with the question,** as whole words.
-            - **A yes or no question is checked on the yes or no and the one key fact that justifies it** ({harderTurns.Count(turn => turn.Checks?.Any(check => check.Polarity is not null) is true)} turns). The reply's first sentence must give the yes or no. Where the documents and the data make more than one reason true, either is accepted ({harderTurns.Count(turn => turn.Checks?.Any(check => check.AnyOf is not null) is true)} turns). {harderTurns.Count(turn => turn.Checks?.Any(check => check.Polarity == "no") is true)} of these questions expect "no", so a model that answers "no" by habit would get most of them right on the yes or no alone. The key-fact check is what stops that scoring.
+            - **A yes or no question is checked on the yes or no and the one key fact that justifies it** ({harderTurns.Count(turn => turn.Checks?.Any(check => check.Polarity is not null && check.About is null) is true)} turns). Each question lists the phrases that mean yes and those that mean no for it, and the reply is read by those, not by a general rule. A reply with phrases from both lists, or from neither, is unclear: it is counted wrong, reported on its own, and audited by hand. Where the documents and the data make more than one reason true, either is accepted as the key fact ({harderTurns.Count(turn => turn.Checks?.Any(check => check.AnyOf is not null) is true)} turns). {harderTurns.Count(turn => turn.Checks?.Any(check => check.Polarity == "no" && check.About is null) is true)} of these questions expect "no", so a model that answers "no" by habit would get most of them right on the yes or no alone. The key-fact check is what stops that scoring.
+            - **The question about a 186 cm rider is also read for whether the reply says the Heron fits,** by its own lists of phrases, so naming the Heron among the bikes that fit is wrong.
             - **Citations are reported on their own** ({harderTurns.Count(turn => turn.Cites is not null)} turns where sources disagree or a lookup must be shown), not as part of whether the answer is correct.
             - **A ticket lookup may add a status filter** without its arguments counting as wrong.
             - **Every answer is saved,** in `results/harder/answers`, so that answers counted correct can be audited.
@@ -365,6 +370,9 @@ internal static class EvaluationReport
             Share([.. results.Where(result => result.Question.Checks?.Any(check => check.Refused) is true)], result => result.IsCorrect);
         measures["Questions with an answer that were refused"] =
             Share([.. results.Where(result => result.Question.Checks?.Any(check => check.Refused) is not true)], result => result.Answer.Refused);
+        measures["Yes or no readings that were unclear"] =
+            Share([.. results.Where(result => result.Question.Checks?.Any(check => check.Polarity is not null) is true)], result =>
+                result.Question.Checks!.Any(check => check.Polarity is not null && HarderScoring.Reading(check, result.Answer.Reply) == HarderScoring.Unclear));
         measures["Turns that cite the expected source"] = Share([.. results.Where(result => result.CitesExpected is not null)], result => result.CitesExpected is true);
         return measures;
     }

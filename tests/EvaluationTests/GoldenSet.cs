@@ -169,34 +169,6 @@ internal sealed partial record Answer(
     public IEnumerable<string> CitedSources =>
         Tools.SelectMany(tool => tool.Sources).Where(source => Cited.Contains(source.Number)).Select(source => source.Source);
 
-    /// <summary>
-    /// What the reply's first sentence says to a yes or no question: "yes" or "no" if it starts with one, otherwise "no" if
-    /// it holds a negative, such as "not" or "can't", and "yes" if it doesn't.
-    /// </summary>
-    public string Polarity
-    {
-        get
-        {
-            var first = FirstSentence().Match(Plain(Reply).TrimStart()).Value;
-            return StartsWithYes().IsMatch(first) ? "yes"
-                : StartsWithNo().IsMatch(first) || Negative().IsMatch(first) ? "no"
-                : "yes";
-        }
-    }
-
-    // A full stop ends the sentence unless it belongs to "a.m.", "p.m.", "e.g." or "i.e.".
-    [GeneratedRegex(@"^(?:[ap]\.m\.|e\.g\.|i\.e\.|.)*?(?:[.!?](?=\s|$)|$)", RegexOptions.Singleline | RegexOptions.IgnoreCase)]
-    private static partial Regex FirstSentence();
-
-    [GeneratedRegex(@"^\W*yes\b", RegexOptions.IgnoreCase)]
-    private static partial Regex StartsWithYes();
-
-    [GeneratedRegex(@"^\W*no\b", RegexOptions.IgnoreCase)]
-    private static partial Regex StartsWithNo();
-
-    [GeneratedRegex(@"\b(?:not|no|never|none|nobody|cannot)\b|n't\b", RegexOptions.IgnoreCase)]
-    private static partial Regex Negative();
-
     // Some models write typographic spaces and apostrophes, which don't make an answer wrong.
     public static string Plain(string text) => Space().Replace(text, " ").Replace('’', '\'');
 

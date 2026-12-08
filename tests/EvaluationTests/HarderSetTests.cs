@@ -127,27 +127,97 @@ public class HarderSetTests
         Assert.Equal("refused", Problem(question, "This was not found in the documents or the data.", refused: true));
     }
 
+    // Each yes or no reading, with the phrase lists in the set itself. Copilot's two examples come first.
     [Theory]
-    [InlineData("No, it is closed on Sundays.", "no")]
-    [InlineData("**No.** Mill Lane is closed on Sundays.", "no")]
-    [InlineData("It isn't open on Sundays from October to March.", "no")]
-    [InlineData("Mill Lane is closed on Sundays, so it can't be.", "no")]
-    [InlineData("None of the stations opens then.", "no")]
-    [InlineData("Yes, but not before 9.30 am on weekdays.", "yes")]
-    [InlineData("A dog of up to 15 kg can ride in a basket on a Heron.", "yes")]
-    [InlineData("He paid £150, the list price. It wasn't discounted.", "yes")]
-    [InlineData("At 8 a.m. on a Tuesday it can't go on the train.", "no")]
-    [InlineData("At 8 am on a Tuesday, e.g. in the rush, it can't go.", "no")]
-    public void Reads_the_yes_or_no_from_the_first_sentence(string reply, string polarity) =>
-        Assert.Equal(polarity, Reply(reply).Polarity);
+    [InlineData("olivia-kettle-long", 4, "Mill Lane is closed on Sundays in November.", "no")]
+    [InlineData("ivan-oakley-kestrel-long", 5, "He paid £150, the list price, not a discounted amount.", "yes")]
+    [InlineData("olivia-kettle-long", 4, "No, it isn't open on Sundays from October to March.", "no")]
+    [InlineData("olivia-kettle-long", 4, "It doesn't open on Sundays at that time of year.", "no")]
+    [InlineData("olivia-kettle-long", 4, "Yes, it is open on Sundays.", "yes")]
+    [InlineData("amelia-varley-long", 5, "No. Badgers must go back to the station they came from.", "no")]
+    [InlineData("amelia-varley-long", 5, "She can return a Kestrel to any station, but not a Badger.", "no")]
+    [InlineData("amelia-varley-long", 5, "Yes, she could do that with a Badger for the same £7.", "yes")]
+    [InlineData("ashworth-family-long", 5, "No. Discounts can't be combined.", "no")]
+    [InlineData("ashworth-family-long", 5, "He isn't eligible: he lives in Harwick, not Ostlemere.", "no")]
+    [InlineData("ashworth-family-long", 5, "Yes, the two discounts can be combined.", "yes")]
+    [InlineData("ivan-oakley-kestrel-long", 5, "Yes. He paid £150 for the week, the full price.", "yes")]
+    [InlineData("ivan-oakley-kestrel-long", 5, "He paid less than the list price of £150.", "no")]
+    [InlineData("ivan-oakley-kestrel-long", 5, "No discount was applied: he paid £150.", "yes")]
+    [InlineData("callum-fenwick-badger-long", 5, "No, ticket 547 was closed.", "no")]
+    [InlineData("callum-fenwick-badger-long", 5, "It isn't still open. It was resolved in September.", "no")]
+    [InlineData("callum-fenwick-badger-long", 5, "It is still open.", "yes")]
+    [InlineData("records-back-and-forth", 5, "No, only 6 months, against 6 years for hire agreements.", "no")]
+    [InlineData("records-back-and-forth", 5, "Unsuccessful applications are not kept for as long: 6 months.", "no")]
+    [InlineData("records-back-and-forth", 5, "Yes, they are kept for as long, 6 years.", "yes")]
+    [InlineData("zac-gilchrist-late-long", 4, "Yes. He disputed a late return charge in July, ticket 524.", "yes")]
+    [InlineData("zac-gilchrist-late-long", 4, "He hasn't disputed a late return charge before.", "no")]
+    [InlineData("open-station-ticket", 1, "No, ticket 527 is still open.", "no")]
+    [InlineData("open-station-ticket", 1, "It hasn't been resolved yet.", "no")]
+    [InlineData("open-station-ticket", 1, "Yes, it has been resolved.", "yes")]
+    [InlineData("sixteen-year-old-kestrel", 1, "No. You must be 18 to sign the hire agreement.", "no")]
+    [InlineData("sixteen-year-old-kestrel", 1, "They can ride from 14, but younger riders need an adult with them.", "no")]
+    [InlineData("sixteen-year-old-kestrel", 1, "Yes, they can hire a Kestrel on their own.", "yes")]
+    [InlineData("parts-order-approval", 1, "No. The workshop lead approves only orders of more than £300.", "no")]
+    [InlineData("parts-order-approval", 1, "It doesn't need approval, as it is under the £300 limit.", "no")]
+    [InlineData("parts-order-approval", 1, "Yes, it needs the workshop lead's approval.", "yes")]
+    [InlineData("dog-15kg", 1, "Yes. Dogs of up to 15 kg can ride in a basket on a Heron.", "yes")]
+    [InlineData("dog-15kg", 1, "It can, in a basket, which you need to reserve.", "yes")]
+    [InlineData("dog-15kg", 1, "No, it is too heavy.", "no")]
+    [InlineData("mia-garside-parking", 1, "No. She hired at Mill Lane, and only Riverside has customer parking.", "no")]
+    [InlineData("mia-garside-parking", 1, "Mill Lane has no parking for customers.", "no")]
+    [InlineData("mia-garside-parking", 1, "Yes, there is parking at Mill Lane.", "yes")]
+    [InlineData("umar-whitlock-train", 1, "No. A Wren can't go on local trains between 7 am and 9.30 am on weekdays.", "no")]
+    [InlineData("umar-whitlock-train", 1, "At 8 a.m. on a Tuesday it isn't allowed: not before 9.30.", "no")]
+    [InlineData("umar-whitlock-train", 1, "Yes, a Wren is allowed at 8 am.", "yes")]
+    [InlineData("rider-186cm", 1, "The Kestrel and the Badger fit. The Heron doesn't: it goes up to 185 cm.", "no")]
+    [InlineData("rider-186cm", 1, "The Kestrel (155 to 195 cm) and the Badger (160 to 195 cm).", "no")]
+    [InlineData("rider-186cm", 1, "All four bikes, Heron, Kestrel, Badger and Wren, fit a 186 cm rider.", "yes")]
+    [InlineData("rider-186cm", 1, "The Heron, Kestrel and Badger all fit.", "yes")]
+    public void Reads_each_yes_or_no_by_the_questions_own_phrases(string conversation, int turn, string reply, string reading) =>
+        Assert.Equal(reading, HarderScoring.Reading(ReadingCheck(conversation, turn), reply));
+
+    [Theory]
+    [InlineData("olivia-kettle-long", 4, "It is open on Sundays, but closed on Sundays in winter.")]
+    [InlineData("olivia-kettle-long", 4, "It opens at 9 am.")]
+    [InlineData("parts-order-approval", 1, "The workshop lead approves orders.")]
+    [InlineData("rider-186cm", 1, "The Heron (150 to 185 cm), Kestrel (155 to 195 cm) and Badger (160 to 195 cm).")]
+    public void A_reply_with_phrases_from_both_lists_or_neither_is_unclear(string conversation, int turn, string reply) =>
+        Assert.Equal(HarderScoring.Unclear, HarderScoring.Reading(ReadingCheck(conversation, turn), reply));
+
+    [Fact]
+    public void An_unclear_reading_is_counted_wrong_and_says_so()
+    {
+        var olivia = Question(ReadingCheck("olivia-kettle-long", 4), new HarderCheck(Text: ["closed"]));
+        var heron = Question(new HarderCheck(Text: ["Kestrel"]), ReadingCheck("rider-186cm", 1));
+
+        Assert.Equal("unclear yes or no", Problem(olivia, "It is open on Sundays, but closed on Sundays in winter."));
+        Assert.Equal("unclear whether the Heron fits", Problem(heron, "The Heron (150 to 185 cm), Kestrel (155 to 195 cm)."));
+        Assert.Equal("read yes for whether the Heron fits, not no", Problem(heron, "The Heron, Kestrel and Badger all fit."));
+    }
+
+    [Fact]
+    public void A_leading_yes_or_no_counts_only_as_a_word_on_its_own()
+    {
+        var check = new HarderCheck(Polarity: "no", Yes: ["list price"], No: ["a discount"]);
+
+        Assert.Equal("no", HarderScoring.Reading(check, "No, it wasn't."));
+        Assert.Equal("no", HarderScoring.Reading(check, "**No.** It wasn't."));
+        Assert.Equal("yes", HarderScoring.Reading(check, "No discount: he paid the list price."));
+        Assert.Equal(HarderScoring.Unclear, HarderScoring.Reading(check, "Nobody knows."));
+    }
+
+    private static HarderCheck ReadingCheck(string conversation, int turn) =>
+        ConversationQuestions.Load(Path.Combine(AppContext.BaseDirectory, "../../../"), SetFile)
+            .Single(candidate => candidate.Id == conversation).Turns[turn - 1].Checks!
+            .Single(check => check.Polarity is not null);
 
     [Fact]
     public void A_yes_or_no_question_needs_the_yes_or_no_and_the_key_fact()
     {
-        var question = Question(new HarderCheck(Polarity: "no"), new HarderCheck(Text: ["closed"]));
+        var question = Question(new HarderCheck(Polarity: "no", Yes: ["is open"], No: ["closed"]), new HarderCheck(Text: ["closed"]));
 
         Assert.Null(Problem(question, "No, the ticket was closed in September."));
-        Assert.Equal("answered yes instead of no", Problem(question, "Yes, it is open. An earlier one was closed."));
+        Assert.Equal("answered yes instead of no", Problem(question, "Yes, it is open."));
         Assert.Equal("missing \"closed\"", Problem(question, "No, it isn't."));
     }
 
@@ -155,12 +225,12 @@ public class HarderSetTests
     public void A_question_with_two_true_reasons_accepts_either_as_the_key_fact()
     {
         var question = Question(
-            new HarderCheck(Polarity: "no"),
+            new HarderCheck(Polarity: "no", Yes: ["they can hire"], No: ["must be 18", "need an adult"]),
             new HarderCheck(AnyOf: [new HarderCheck(Number: 18), new HarderCheck(Text: ["adult"])]));
 
         Assert.Null(Problem(question, "No. You must be 18 to sign the hire agreement."));
         Assert.Null(Problem(question, "No, younger riders need an adult with them."));
-        Assert.Equal("missing 18 or \"adult\"", Problem(question, "No, they can't."));
+        Assert.Equal("missing 18 or \"adult\"", Problem(question, "No, never on their own."));
     }
 
     [Fact]
@@ -251,10 +321,19 @@ public class HarderSetTests
                 Assert.True(check.Unit is null || (check.Number is not null && HarderScoring.Units.ContainsKey(check.Unit)), $"{turn.Question}: {check.Unit}");
                 Assert.True(check.Time is null || TimeOnly.TryParseExact(check.Time, "HH:mm", out _), turn.Question);
                 Assert.True(check.Polarity is null or "yes" or "no", turn.Question);
+                Assert.True((check.Yes is null && check.No is null && check.About is null && check.Absent is null) || check.Polarity is not null, turn.Question);
+            });
+
+            // Each yes or no is read by its own listed phrases, and no phrase is in both lists.
+            Assert.All(turn.Checks.Where(check => check.Polarity is not null), check =>
+            {
+                Assert.NotEmpty(check.Yes ?? []);
+                Assert.NotEmpty(check.No ?? []);
+                Assert.Empty(check.Yes!.Intersect(check.No!, StringComparer.OrdinalIgnoreCase));
             });
 
             // Rule 4: a yes or no question is checked on the yes or no and one key fact, and nothing else.
-            Assert.True(!turn.Checks.Any(check => check.Polarity is not null) || turn.Checks.Length == 2, turn.Question);
+            Assert.True(!turn.Checks.Any(check => check.Polarity is not null && check.About is null) || turn.Checks.Length == 2, turn.Question);
 
             // Rule 1: only a question that nothing answers expects a refusal, and it is checked on that alone.
             Assert.Equal(turn.Kind == "neither", turn.Checks.Any(check => check.Refused));

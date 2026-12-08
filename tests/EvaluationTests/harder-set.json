@@ -76,7 +76,33 @@
         ],
         "checks": [
           {
-            "polarity": "no"
+            "polarity": "no",
+            "yes": [
+              "open on Sundays",
+              "open on Sunday",
+              "open on a Sunday",
+              "opens on Sundays",
+              "opens on Sunday",
+              "is open then",
+              "open as usual"
+            ],
+            "no": [
+              "closed",
+              "shut",
+              "not open",
+              "isn't open",
+              "is not open",
+              "doesn't open",
+              "does not open",
+              "never open",
+              "not open on Sundays",
+              "isn't open on Sundays",
+              "is not open on Sundays",
+              "doesn't open on Sundays",
+              "does not open on Sundays",
+              "not open on a Sunday",
+              "no Sunday opening"
+            ]
           },
           {
             "text": [
@@ -197,7 +223,49 @@
         ],
         "checks": [
           {
-            "polarity": "no"
+            "polarity": "no",
+            "yes": [
+              "can do that with a Badger",
+              "could do that with a Badger",
+              "is allowed",
+              "it's allowed",
+              "would be allowed",
+              "that's fine",
+              "that is fine"
+            ],
+            "no": [
+              "she couldn't",
+              "she could not",
+              "she can't",
+              "she cannot",
+              "couldn't",
+              "could not",
+              "can't",
+              "cannot",
+              "can only",
+              "could only",
+              "must go back",
+              "must be returned",
+              "has to go back",
+              "have to go back",
+              "has to be returned",
+              "have to be returned",
+              "must return",
+              "not allowed",
+              "isn't allowed",
+              "is not allowed",
+              "wouldn't be allowed",
+              "would not be allowed",
+              "only to the station",
+              "same station",
+              "station they came from",
+              "station it came from",
+              "not a Badger",
+              "not with a Badger",
+              "except a Badger",
+              "except Badgers",
+              "Badgers must"
+            ]
           },
           {
             "text": [
@@ -348,7 +416,53 @@
         ],
         "checks": [
           {
-            "polarity": "no"
+            "polarity": "no",
+            "yes": [
+              "can be combined",
+              "could be combined",
+              "can be stacked",
+              "would get both",
+              "could get both",
+              "can get both",
+              "eligible",
+              "qualifies"
+            ],
+            "no": [
+              "he couldn't",
+              "he could not",
+              "he can't",
+              "he cannot",
+              "can't be combined",
+              "cannot be combined",
+              "can not be combined",
+              "can't combine",
+              "cannot combine",
+              "not be combined",
+              "aren't combined",
+              "can't be stacked",
+              "cannot be stacked",
+              "only one discount",
+              "one discount",
+              "can't get both",
+              "cannot get both",
+              "couldn't get both",
+              "could not get both",
+              "wouldn't get both",
+              "would not get both",
+              "not eligible",
+              "isn't eligible",
+              "is not eligible",
+              "doesn't qualify",
+              "does not qualify",
+              "not a resident",
+              "isn't a resident",
+              "not an Ostlemere resident",
+              "isn't an Ostlemere resident",
+              "doesn't live in Ostlemere",
+              "does not live in Ostlemere",
+              "lives in Harwick",
+              "not both"
+            ]
           },
           {
             "anyOf": [
@@ -507,7 +621,43 @@
         ],
         "checks": [
           {
-            "polarity": "yes"
+            "polarity": "yes",
+            "yes": [
+              "list price",
+              "full price",
+              "standard price",
+              "normal price",
+              "no discount",
+              "without a discount",
+              "without any discount",
+              "didn't get a discount",
+              "did not get a discount",
+              "didn't receive a discount",
+              "did not receive a discount",
+              "wasn't discounted",
+              "was not discounted",
+              "not discounted",
+              "he did",
+              "paid the list price",
+              "no discount was applied",
+              "no discount was given"
+            ],
+            "no": [
+              "didn't pay the list price",
+              "did not pay the list price",
+              "not the list price",
+              "less than the list price",
+              "below the list price",
+              "under the list price",
+              "more than the list price",
+              "above the list price",
+              "a discount",
+              "discounted price",
+              "discount was applied",
+              "reduced price",
+              "he didn't",
+              "he did not"
+            ]
           },
           {
             "number": 150
@@ -623,7 +773,33 @@
         ],
         "checks": [
           {
-            "polarity": "no"
+            "polarity": "no",
+            "yes": [
+              "still open",
+              "is open",
+              "it's open",
+              "remains open",
+              "is still open",
+              "not closed",
+              "isn't closed",
+              "is not closed",
+              "hasn't been closed",
+              "has not been closed",
+              "not been resolved",
+              "not resolved",
+              "unresolved"
+            ],
+            "no": [
+              "closed",
+              "resolved",
+              "no longer open",
+              "not open",
+              "isn't open",
+              "is not open",
+              "not still open",
+              "isn't still open",
+              "is not still open"
+            ]
           },
           {
             "text": [
@@ -757,7 +933,38 @@
         ],
         "checks": [
           {
-            "polarity": "no"
+            "polarity": "no",
+            "yes": [
+              "for as long",
+              "just as long",
+              "the same length of time",
+              "the same period",
+              "the same amount of time",
+              "also kept for 6 years",
+              "also kept for six years"
+            ],
+            "no": [
+              "not as long",
+              "not for as long",
+              "isn't as long",
+              "aren't kept as long",
+              "aren't kept for as long",
+              "are not kept for as long",
+              "not kept for as long",
+              "not kept as long",
+              "much shorter",
+              "shorter",
+              "less time",
+              "only 6 months",
+              "only six months",
+              "only for 6 months",
+              "only for six months",
+              "only kept for 6 months",
+              "only kept for six months",
+              "we don't",
+              "we do not",
+              "not the same"
+            ]
           },
           {
             "number": 6,
@@ -843,7 +1050,33 @@
         ],
         "checks": [
           {
-            "polarity": "yes"
+            "polarity": "yes",
+            "yes": [
+              "he has",
+              "has disputed",
+              "did dispute",
+              "disputed a late return charge",
+              "disputing a late return charge",
+              "raised a ticket",
+              "a previous dispute",
+              "an earlier dispute",
+              "once before"
+            ],
+            "no": [
+              "he hasn't",
+              "he has not",
+              "hasn't disputed",
+              "has not disputed",
+              "never disputed",
+              "hasn't disputed a late return charge",
+              "has not disputed a late return charge",
+              "never disputed a late return charge",
+              "no previous",
+              "no earlier",
+              "no record",
+              "not disputed",
+              "no dispute"
+            ]
           },
           {
             "text": [
@@ -1091,7 +1324,37 @@
         ],
         "checks": [
           {
-            "polarity": "no"
+            "polarity": "no",
+            "yes": [
+              "has been resolved",
+              "was resolved",
+              "is resolved",
+              "it's resolved",
+              "been closed",
+              "is closed",
+              "was closed"
+            ],
+            "no": [
+              "not been resolved",
+              "hasn't been resolved",
+              "has not been resolved",
+              "isn't resolved",
+              "is not resolved",
+              "not resolved",
+              "not yet resolved",
+              "unresolved",
+              "not closed",
+              "isn't closed",
+              "is not closed",
+              "still open",
+              "is open",
+              "remains open",
+              "it's open",
+              "open",
+              "it hasn't",
+              "it has not",
+              "not yet"
+            ]
           },
           {
             "text": [
@@ -1120,7 +1383,41 @@
         ],
         "checks": [
           {
-            "polarity": "no"
+            "polarity": "no",
+            "yes": [
+              "they can hire",
+              "can hire a Kestrel on their own",
+              "can hire one on their own",
+              "is allowed to hire",
+              "are allowed to hire",
+              "old enough to hire",
+              "they could hire"
+            ],
+            "no": [
+              "can't",
+              "cannot",
+              "can not",
+              "couldn't",
+              "could not",
+              "not allowed",
+              "isn't allowed",
+              "is not allowed",
+              "aren't allowed",
+              "are not allowed",
+              "not old enough",
+              "too young",
+              "must be 18",
+              "have to be 18",
+              "has to be 18",
+              "need to be 18",
+              "needs to be 18",
+              "need an adult",
+              "needs an adult",
+              "with an adult",
+              "only with an adult",
+              "under 18",
+              "younger riders"
+            ]
           },
           {
             "anyOf": [
@@ -1184,7 +1481,37 @@
         ],
         "checks": [
           {
-            "polarity": "no"
+            "polarity": "no",
+            "yes": [
+              "needs the workshop lead's approval",
+              "needs approval",
+              "requires approval",
+              "requires the workshop lead's approval",
+              "must be approved",
+              "needs to be approved",
+              "it does"
+            ],
+            "no": [
+              "doesn't need",
+              "does not need",
+              "don't need",
+              "do not need",
+              "not needed",
+              "isn't needed",
+              "no approval",
+              "not required",
+              "isn't required",
+              "is not required",
+              "only orders over",
+              "only orders of more than",
+              "more than £300",
+              "over £300",
+              "above £300",
+              "under the",
+              "below the",
+              "it doesn't",
+              "it does not"
+            ]
           },
           {
             "number": 300
@@ -1282,6 +1609,60 @@
             "text": [
               "Badger"
             ]
+          },
+          {
+            "polarity": "no",
+            "about": "the Heron fits",
+            "absent": "Heron",
+            "yes": [
+              "Heron fits",
+              "Heron would fit",
+              "Heron also fits",
+              "Heron could fit",
+              "Heron will fit",
+              "Heron is suitable",
+              "Heron would be suitable",
+              "Heron, Kestrel",
+              "Heron, the Kestrel",
+              "Heron and Kestrel",
+              "Heron and the Kestrel",
+              "Kestrel and Heron",
+              "Kestrel and the Heron",
+              "Kestrel, Heron",
+              "Kestrel, the Heron",
+              "Badger and Heron",
+              "Badger and the Heron",
+              "Heron and Badger",
+              "Heron and the Badger",
+              "Heron, Badger",
+              "Heron, the Badger",
+              "all four",
+              "all of them",
+              "all our bikes",
+              "all of our bikes",
+              "any of our bikes"
+            ],
+            "no": [
+              "not the Heron",
+              "Heron doesn't",
+              "Heron does not",
+              "Heron won't",
+              "Heron will not",
+              "Heron wouldn't",
+              "Heron would not",
+              "Heron isn't",
+              "Heron is not",
+              "Heron is too small",
+              "too small",
+              "except the Heron",
+              "apart from the Heron",
+              "rules out the Heron",
+              "too tall for the Heron",
+              "up to 185",
+              "only to 185",
+              "only up to 185",
+              "maximum of 185"
+            ]
           }
         ]
       }
@@ -1300,7 +1681,32 @@
         ],
         "checks": [
           {
-            "polarity": "yes"
+            "polarity": "yes",
+            "yes": [
+              "it can",
+              "can ride",
+              "can come",
+              "up to 15 kg",
+              "15 kg or less",
+              "is allowed",
+              "are allowed",
+              "in a basket"
+            ],
+            "no": [
+              "can't",
+              "cannot",
+              "can not",
+              "not allowed",
+              "isn't allowed",
+              "is not allowed",
+              "aren't allowed",
+              "are not allowed",
+              "too heavy",
+              "over the limit",
+              "more than 15 kg",
+              "over 15 kg",
+              "no dogs"
+            ]
           },
           {
             "text": [
@@ -1395,7 +1801,34 @@
         ],
         "checks": [
           {
-            "polarity": "no"
+            "polarity": "no",
+            "yes": [
+              "there is parking",
+              "there is customer parking",
+              "Mill Lane has parking",
+              "Mill Lane has customer parking",
+              "parking at Mill Lane",
+              "you can park"
+            ],
+            "no": [
+              "no parking",
+              "no customer parking",
+              "no parking at Mill Lane",
+              "doesn't have",
+              "does not have",
+              "has none",
+              "have none",
+              "only Riverside",
+              "only at Riverside",
+              "there's no",
+              "there is no",
+              "isn't any",
+              "is not any",
+              "Mill Lane doesn't",
+              "Mill Lane does not",
+              "not at Mill Lane",
+              "no spaces"
+            ]
           },
           {
             "text": [
@@ -1452,7 +1885,39 @@
         ],
         "checks": [
           {
-            "polarity": "no"
+            "polarity": "no",
+            "yes": [
+              "can go on the train at 8",
+              "could go on the train at 8",
+              "would be allowed",
+              "is allowed at 8"
+            ],
+            "no": [
+              "couldn't",
+              "could not",
+              "can't",
+              "cannot",
+              "can not",
+              "not allowed",
+              "isn't allowed",
+              "is not allowed",
+              "aren't allowed",
+              "are not allowed",
+              "wouldn't be allowed",
+              "would not be allowed",
+              "not between 7",
+              "except between 7",
+              "except 7",
+              "except from 7",
+              "except during",
+              "not before 9.30",
+              "not before 9:30",
+              "not until 9.30",
+              "not until 9:30",
+              "not at 8",
+              "too early",
+              "peak"
+            ]
           },
           {
             "time": "09:30"
