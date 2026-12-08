@@ -33,6 +33,8 @@ internal static class SignIn
         }
         else
         {
+            // Checked now, while the app starts: the options below are only built when sign-in is first needed.
+            RequireClientCredential(auth);
             builder.Services.AddAuthentication(OpenIdConnectDefaults.AuthenticationScheme)
                 .AddMicrosoftIdentityWebApp(options =>
                 {
@@ -60,16 +62,11 @@ internal static class SignIn
     /// </summary>
     internal static void UseClientCredential(MicrosoftIdentityOptions options, AuthOptions auth)
     {
+        RequireClientCredential(auth);
         if (!string.IsNullOrEmpty(auth.ClientSecret))
         {
             options.ClientSecret = auth.ClientSecret;
             return;
-        }
-
-        if (string.IsNullOrEmpty(auth.ManagedIdentityClientId))
-        {
-            throw new InvalidOperationException(
-                "With Entra ID the web app needs Auth:ClientSecret on a developer's computer, or Auth:ManagedIdentityClientId in Azure.");
         }
 
         options.ClientCredentials =
@@ -80,6 +77,15 @@ internal static class SignIn
                 ManagedIdentityClientId = auth.ManagedIdentityClientId,
             },
         ];
+    }
+
+    private static void RequireClientCredential(AuthOptions auth)
+    {
+        if (string.IsNullOrEmpty(auth.ClientSecret) && string.IsNullOrEmpty(auth.ManagedIdentityClientId))
+        {
+            throw new InvalidOperationException(
+                "With Entra ID the web app needs Auth:ClientSecret on a developer's computer, or Auth:ManagedIdentityClientId in Azure.");
+        }
     }
 
     /// <summary>The delegated scope for the API, which only the API's app registration defines.</summary>

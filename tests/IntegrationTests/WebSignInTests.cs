@@ -55,21 +55,48 @@ public sealed class WebSignInTests
     }
 
     [Fact]
+    public void The_web_app_does_not_start_with_entra_and_neither_credential()
+    {
+        using var factory = WebAppWithEntra(identityClientId: null);
+
+        var failure = Assert.ThrowsAny<Exception>(() => factory.Services);
+
+        Assert.Contains(Chain(failure), inner => inner.Message.Contains("Auth:ManagedIdentityClientId", StringComparison.Ordinal));
+    }
+
+    [Fact]
     public void The_web_app_signs_in_with_its_managed_identity_when_configured_as_in_azure()
     {
-        using var factory = new WebApplicationFactory<WebApp::Program>().WithWebHostBuilder(host => host
-            .UseEnvironment("Production")
-            .UseSetting("Auth:Mode", "Entra")
-            .UseSetting("Auth:TenantId", TenantId)
-            .UseSetting("Auth:ClientId", ClientId)
-            .UseSetting("Auth:ManagedIdentityClientId", IdentityClientId)
-            .UseSetting("Auth:DownstreamClientId", "44444444-4444-4444-4444-444444444444")
-            .UseSetting("services:api:http:0", "http://localhost"));
+        using var factory = WebAppWithEntra(IdentityClientId);
 
         var options = factory.Services.GetRequiredService<IOptionsMonitor<MicrosoftIdentityOptions>>()
             .Get(OpenIdConnectDefaults.AuthenticationScheme);
 
         Assert.Null(options.ClientSecret);
         Assert.Equal(CredentialSource.SignedAssertionFromManagedIdentity, Assert.Single(options.ClientCredentials!).SourceType);
+    }
+
+    // The web app as in Azure: Entra sign-in, with no client secret.
+    private static WebApplicationFactory<WebApp::Program> WebAppWithEntra(string? identityClientId) =>
+        new WebApplicationFactory<WebApp::Program>().WithWebHostBuilder(host =>
+        {
+            host.UseEnvironment("Production")
+                .UseSetting("Auth:Mode", "Entra")
+                .UseSetting("Auth:TenantId", TenantId)
+                .UseSetting("Auth:ClientId", ClientId)
+                .UseSetting("Auth:DownstreamClientId", "44444444-4444-4444-4444-444444444444")
+                .UseSetting("services:api:http:0", "http://localhost");
+            if (identityClientId is not null)
+            {
+                host.UseSetting("Auth:ManagedIdentityClientId", identityClientId);
+            }
+        });
+
+    private static IEnumerable<Exception> Chain(Exception? exception)
+    {
+        for (; exception is not null; exception = exception.InnerException)
+        {
+            yield return exception;
+        }
     }
 }
