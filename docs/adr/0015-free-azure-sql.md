@@ -17,5 +17,5 @@ The demo profile should cost nothing. Azure SQL Database has a [free offer](http
 
 - Each subscription has a limited number of free databases, so a second deployment in the same subscription may need `sql_use_free_offer = false`.
 - The demo server is reachable from the internet, but has no firewall rule, so nothing can connect until one is added.
-- Data API builder's managed identity is created, and [this script](../../infra/sql/managed-identity-user.sql) makes it a reader. The script is run by hand after the migrations. Running the migrations in Azure arrives in stage 6.
+- Since stage 6 the [migrator](../../src/DatabaseMigrator/Migrator.cs) runs the migrations in Azure too, with `Migration:SignIn=Entra`. It signs in as its own managed identity, which the stage 6 Terraform makes the server's Entra administrator. It then makes Data API builder's managed identity a contained user in `reporting_reader`. The user is created from the identity's client id (`CREATE USER ... WITH SID = ..., TYPE = E`), so the server needs no Microsoft Graph permission, such as Directory Readers, to look the identity up. The statements are [tested](../../tests/DataTests/EntraMigrationTests.cs) against SQL Server in a container, which has no Entra ID, so only Azure proves that they run.
 - Nothing has been deployed. CI runs `terraform validate`, tflint and Checkov.

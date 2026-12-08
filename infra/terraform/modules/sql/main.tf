@@ -1,5 +1,5 @@
 # Azure SQL Database for the business data. Only Entra ID can sign in: there is no SQL login or password.
-# Data API builder connects as its managed identity, which infra/sql/managed-identity-user.sql makes a reader.
+# Data API builder connects as its managed identity, which the migrator makes a reader.
 terraform {
   required_version = "~> 1.17"
 

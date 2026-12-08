@@ -18,6 +18,7 @@
     <ProjectReference Include="../../src/AppHost/AppHost.csproj" />
     <!-- An alias, because the AppHost also has a Program class. -->
     <ProjectReference Include="../../src/McpServer/McpServer.csproj" Aliases="McpServerApp" />
+    <ProjectReference Include="../../src/DatabaseMigrator/DatabaseMigrator.csproj" Aliases="MigratorApp" />
   </ItemGroup>
 
 </Project>

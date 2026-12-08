@@ -113,6 +113,14 @@ public class DataApp : IAsyncLifetime
             cancellationToken: cancellationToken);
     }
 
+    /// <summary>Signs in as the server administrator.</summary>
+    public async Task<SqlConnection> OpenAsAdministratorAsync(CancellationToken cancellationToken)
+    {
+        var connection = new SqlConnection(await App.GetConnectionStringAsync("business", cancellationToken));
+        await connection.OpenAsync(cancellationToken);
+        return connection;
+    }
+
     /// <summary>Signs in as the login that Data API builder uses.</summary>
     public async Task<SqlConnection> OpenAsReaderAsync(CancellationToken cancellationToken)
     {
