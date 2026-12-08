@@ -87,7 +87,7 @@ function Reset-Fake {
         TfCalls = [Collections.Generic.List[object]]::new()
         Plans = @{}
     }
-    foreach ($name in 'ARM_SUBSCRIPTION_ID', 'ARM_TENANT_ID', 'TF_VAR_subscription_id') {
+    foreach ($name in 'ARM_SUBSCRIPTION_ID', 'ARM_TENANT_ID', 'TF_VAR_subscription_id', 'TF_VAR_location') {
         Remove-Item "env:$name" -ErrorAction SilentlyContinue
     }
     Get-ChildItem $workload, $policy -Filter '*.tfplan' | Remove-Item -Force
@@ -283,7 +283,8 @@ $refusals = @(
     @{ Name = 'tenant.local.json has no subscriptionId'; Setup = { Set-Pins @{ tenantId = $tenant } }; Message = '*must hold a subscriptionId*' },
     @{ Name = 'the subscriptionId is not a GUID'; Setup = { Set-Pins @{ tenantId = $tenant; subscriptionId = 'my-subscription' } }; Message = '*must hold a subscriptionId*' },
     @{ Name = 'the CLI is signed in to another tenant'; Setup = { $global:DeployFake.Tenant = $otherTenant }; Message = "*isn't the one in tenant.local.json*" },
-    @{ Name = 'the CLI''s default subscription is another one'; Setup = { $global:DeployFake.Default = $otherSubscription }; Message = "*default subscription isn't the one in tenant.local.json*" }
+    @{ Name = 'the CLI''s default subscription is another one'; Setup = { $global:DeployFake.Default = $otherSubscription }; Message = "*default subscription isn't the one in tenant.local.json*" },
+    @{ Name = 'TF_VAR_location names another region'; Setup = { $env:TF_VAR_location = 'ukwest' }; Message = '*UK South only*' }
 )
 # Only the scripts that create things check these, so teardown and the leftovers check still work once the spending
 # limit has been reached and the subscription is disabled.

@@ -87,6 +87,12 @@ function Assert-AllowedSubscription {
     $pins = Get-Pins
     Assert-AllowedTenant | Out-Null
 
+    # The names, the state storage and the model check all assume UK South, the one UK region with the models as
+    # Global Standard (decision 27). Another region would also make a redeploy see its own free tiers as taken.
+    if ($env:TF_VAR_location -and $env:TF_VAR_location -ne $script:Location) {
+        throw "These scripts deploy to UK South only, where the models are offered. Unset TF_VAR_location. Nothing was changed."
+    }
+
     $default = az account show --query id --output tsv 2>$null
     if ($LASTEXITCODE -ne 0 -or -not $default) {
         throw "The Azure CLI has no default subscription. Run 'az account set --subscription <the subscriptionId in tenant.local.json>'. Nothing was changed."
