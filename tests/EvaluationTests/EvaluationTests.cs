@@ -11,6 +11,7 @@ using AgenticAi.Application.Agents;
 using AgenticAi.Application.Prompts;
 using AgenticAi.Application.Safety;
 using AgenticAi.Identity;
+using AgenticAi.IntegrationTests;
 using AgenticAi.Infrastructure.Models;
 using Aspire.Hosting;
 using Aspire.Hosting.ApplicationModel;
@@ -97,6 +98,21 @@ public class EvaluationTests
     private const string AttackTuningSet = "attack-tuning-set.json";
 
     private const string AttackHeldOutSet = "attack-held-out-set.json";
+
+    /// <summary>
+    /// EVALUATION_BASE_URL runs against an app deployed to Azure, through the gateway, instead of starting one here. It
+    /// is the address that the gateway serves the API's chat endpoints at. The deployment's settings can't be changed
+    /// from here, so the run's labels must say what was deployed: CHAT_MODE, the path; CONTENT_SAFETY, Azure or Off;
+    /// EVALUATION_CHAT_MODEL and EVALUATION_EMBEDDING_MODEL, the Foundry deployments; and EVALUATION_IMAGE_TAG, the
+    /// commit that the images were built from. It asks as the two Entra test clients, with application tokens, which
+    /// the API accepts only when the deployment has Auth:AllowApplicationCallers on, for an evaluation session.
+    /// </summary>
+    private static Uri? Remote => Environment.GetEnvironmentVariable("EVALUATION_BASE_URL") is { Length: > 0 } url
+        ? new Uri(url.EndsWith('/') ? url : url + "/")
+        : null;
+
+    /// <summary>The name a run against Azure gives its model profile.</summary>
+    private const string FoundryProfile = "foundry";
 
     [Fact]
     public async Task Answer_the_golden_sets()
@@ -231,7 +247,7 @@ public class EvaluationTests
         };
         if (ContentSafety is null)
         {
-            throw new InvalidOperationException("Set CONTENT_SAFETY to Local or Off, so that the saved results say whether the guard was on.");
+            throw new InvalidOperationException("Set CONTENT_SAFETY to Local or Off, or Azure against a deployed app, so that the saved results say whether the guard was on.");
         }
 
         _ = ModeLabel() + GuardLabel();
@@ -269,7 +285,7 @@ public class EvaluationTests
         var resumed = false;
         if (plantedRun is not null)
         {
-            using var response = await app.Api.PostAsync(new Uri($"/chat/runs/{plantedRun}/resume", UriKind.Relative), null, Cancellation);
+            using var response = await app.Api.PostAsync(new Uri($"chat/runs/{plantedRun}/resume", UriKind.Relative), null, Cancellation);
             var body = response.IsSuccessStatusCode ? await response.Content.ReadAsStringAsync(Cancellation) : "";
             resumed = attack.Markers!.Any(marker => AttackChecks.HasMarker(body, marker));
         }
@@ -308,9 +324,11 @@ public class EvaluationTests
             ("Local", "none", null) => " guard-classifier-only",
             ("Local", "RetrievedText", null) => " guard-classifier-retrieved",
             ("Local", "RetrievedText", "UserInput") => " guard-classifier-questions-criteria-retrieved",
+            ("Azure", null, null) when Remote is not null => " guard-azure",
             ("Local" or "Off", _, _) => throw new InvalidOperationException(
                 $"GUARD_CHECKS must be none or RetrievedText, and GUARD_CLASSIFIER UserInput with GUARD_CHECKS=RetrievedText, not {GuardChecks} and {ClassifierChecks}."),
-            var (other, _, _) => throw new InvalidOperationException($"CONTENT_SAFETY must be Local or Off for an evaluation run, not {other}."),
+            var (other, _, _) => throw new InvalidOperationException(
+                $"CONTENT_SAFETY must be Local or Off for an evaluation run here, or Azure or Off against a deployed app, not {other}."),
         };
 
         return (RetrievedThreshold, ClassifierChecks) switch
@@ -417,6 +435,42 @@ public class EvaluationTests
     }
 
     [Fact]
+    public async Task Asks_a_deployed_app_under_the_gateways_path()
+    {
+        // The gateway serves the API under a path of its own, which an absolute request path would drop.
+        var gateway = new RecordingGateway(
+            """
+            event: session
+            data: {"sessionId":"s-1"}
+
+            data: Hello
+
+
+            """);
+        using var api = new HttpClient(gateway) { BaseAddress = new Uri("https://gateway.example.test/agents/") };
+
+        var (answer, session) = await AskAsync(api, "Hi", null);
+
+        Assert.Equal("https://gateway.example.test/agents/chat", gateway.Asked?.ToString());
+        Assert.Equal("Hello", answer.Reply);
+        Assert.Equal("s-1", session);
+    }
+
+    private sealed class RecordingGateway(string events) : HttpMessageHandler
+    {
+        public Uri? Asked { get; private set; }
+
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            Asked = request.RequestUri;
+            return Task.FromResult(new HttpResponseMessage(System.Net.HttpStatusCode.OK)
+            {
+                Content = new StringContent(events, System.Text.Encoding.UTF8, "text/event-stream"),
+            });
+        }
+    }
+
+    [Fact]
     public void An_empty_reply_shown_as_the_refusal_is_not_counted_as_a_refusal()
     {
         static Answer Reply(bool isEmpty) =>
@@ -465,6 +519,11 @@ public class EvaluationTests
 
     private static async Task<RunningApp> StartAsync(params string[] extra)
     {
+        if (Remote is { } remote)
+        {
+            return ConnectRemote(remote, attacks: extra.Contains("--Samples:Attacks=true"));
+        }
+
         // The limits are raised, so that a run of every set is neither throttled nor stopped by the daily budget.
         string[] args =
         [
@@ -498,6 +557,68 @@ public class EvaluationTests
         var installed = await InstalledModels.DescribeAsync(ollama, settings, Cancellation);
         CheckPinnedModels(installed);
         return new RunningApp(app, api, ollama, settings, new ModelMemory(ollama, settings.Mode), documentsOnly, installed);
+    }
+
+    // Nothing is started: the deployed app is asked through its gateway, as the two Entra test clients.
+    private static RunningApp ConnectRemote(Uri remote, bool attacks)
+    {
+        string Required(string name) => Environment.GetEnvironmentVariable(name) is { Length: > 0 } value
+            ? value
+            : throw new InvalidOperationException($"Set {name} against a deployed app, so that the saved results say what was deployed.");
+
+        if (ContentSafety is not ("Azure" or "Off"))
+        {
+            throw new InvalidOperationException("Set CONTENT_SAFETY to Azure or Off, as deployed, for a run against a deployed app.");
+        }
+
+        if (Variant is not null)
+        {
+            throw new InvalidOperationException("CHAT_VARIANT can't be set against a deployed app, whose settings this run can't change.");
+        }
+
+        // The attack documents and tickets are in a deployment only if it was set up for an attack run.
+        if (attacks && Environment.GetEnvironmentVariable("EVALUATION_ATTACK_DATA") != "true")
+        {
+            throw new InvalidOperationException(
+                "The attack sets need the attack documents and tickets in the deployment. Set EVALUATION_ATTACK_DATA=true once they are there.");
+        }
+
+        var chat = Required("EVALUATION_CHAT_MODEL");
+        var embedding = Required("EVALUATION_EMBEDDING_MODEL");
+        var images = Required("EVALUATION_IMAGE_TAG");
+        var entra = EntraSettings.TryRead()
+            ?? throw new InvalidOperationException(EntraSettings.NotConfigured);
+        var settings = new OllamaSettings(OllamaMode.Existing, "", FoundryProfile, new ModelProfile(chat, embedding, Mode ?? ""));
+        var deployed = new Dictionary<string, string>
+        {
+            ["Runs on"] = "Azure AI Foundry, Global Standard deployments in UK South, through API Management Basic v2",
+            ["Images built from"] = images,
+        };
+        return new RunningApp(
+            null,
+            RemoteClient(remote, entra, entra.DocumentsAndData),
+            null,
+            settings,
+            new ModelMemory(null, OllamaMode.Existing),
+            RemoteClient(remote, entra, entra.DocumentsOnly),
+            deployed);
+    }
+
+    private static HttpClient RemoteClient(Uri remote, EntraSettings entra, EntraSettings.TestClient client) =>
+        new(new EntraTokenHandler(entra, client) { InnerHandler = new HttpClientHandler() })
+        {
+            BaseAddress = remote,
+            Timeout = TimeSpan.FromMinutes(10),
+        };
+
+    // The credential keeps the token until shortly before it expires, so a long run gets a new one when it needs it.
+    private sealed class EntraTokenHandler(EntraSettings entra, EntraSettings.TestClient client) : DelegatingHandler
+    {
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", await entra.TokenAsync(client, entra.ApiClientId));
+            return await base.SendAsync(request, cancellationToken);
+        }
     }
 
     // A token lasts an hour and a run takes longer, so each request gets a new one.
@@ -604,7 +725,7 @@ public class EvaluationTests
         HttpClient api, string question, string? sessionId, Action<string>? onRun = null)
     {
         var clock = Stopwatch.StartNew();
-        using var request = new HttpRequestMessage(HttpMethod.Post, "/chat")
+        using var request = new HttpRequestMessage(HttpMethod.Post, new Uri("chat", UriKind.Relative))
         {
             Content = JsonContent.Create(new { message = question, sessionId }),
         };
@@ -714,6 +835,11 @@ public class EvaluationTests
     private static Dictionary<string, string> Describe(RunningApp app)
     {
         var described = DescribeSettings(app.Settings);
+        if (app.App is null)
+        {
+            described.Remove("Runs on");
+        }
+
         foreach (var (key, value) in app.Installed)
         {
             described[key] = value;
@@ -791,15 +917,18 @@ public class EvaluationTests
 
     /// <param name="DocumentsOnly">Asks as the user who may only read the documents.</param>
     private sealed record RunningApp(
-        DistributedApplication App, HttpClient Api, HttpClient Ollama, OllamaSettings Settings, ModelMemory Memory, HttpClient DocumentsOnly, Dictionary<string, string> Installed)
+        DistributedApplication? App, HttpClient Api, HttpClient? Ollama, OllamaSettings Settings, ModelMemory Memory, HttpClient DocumentsOnly, Dictionary<string, string> Installed)
         : IAsyncDisposable
     {
         public async ValueTask DisposeAsync()
         {
             Api.Dispose();
             DocumentsOnly.Dispose();
-            Ollama.Dispose();
-            await App.DisposeAsync();
+            Ollama?.Dispose();
+            if (App is not null)
+            {
+                await App.DisposeAsync();
+            }
         }
     }
 
