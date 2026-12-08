@@ -119,19 +119,13 @@ foreach ($namespace in $needed.Keys) {
 
 Write-Host ''
 Write-Host 'Free tiers (one of each per subscription)'
-$cosmos = @(Invoke-Az -Arguments @('cosmosdb', 'list') | Where-Object { $_.enableFreeTier -and -not (Test-InWorkload $_) })
-if ($cosmos.Count -gt 0) { Write-Check FAIL 'Cosmos DB free tier' 'another account already has it. Set cosmos_free_tier = false (it then costs money) or delete that account' }
-else { Write-Check PASS 'Cosmos DB free tier is available' }
-
-$search = @(Invoke-Az -Arguments @('resource', 'list', '--resource-type', 'Microsoft.Search/searchServices') |
-        Where-Object { $_.PSObject.Properties['sku'] -and $_.sku -and "$($_.sku.name)" -eq 'free' -and -not (Test-InWorkload $_) })
-if ($search.Count -gt 0) { Write-Check FAIL 'AI Search Free' 'another service already uses it' }
-else { Write-Check PASS 'AI Search Free is available' }
-
-$accounts = @(Invoke-Az -Arguments @('cognitiveservices', 'account', 'list'))
-$documentIntelligence = @($accounts | Where-Object { "$($_.kind)" -eq 'FormRecognizer' -and "$($_.sku.name)" -eq 'F0' -and -not (Test-InWorkload $_) })
-if ($documentIntelligence.Count -gt 0) { Write-Check FAIL 'Document Intelligence F0' 'another account already uses it' }
-else { Write-Check PASS 'Document Intelligence F0 is available' }
+# The same check deploy.ps1 makes before it plans anything.
+$conflicts = @(Get-FreeTierConflicts)
+foreach ($tier in 'Cosmos DB free tier', 'AI Search Free', 'Document Intelligence F0') {
+    $conflict = $conflicts | Where-Object { $_.StartsWith("$($tier):") } | Select-Object -First 1
+    if ($conflict) { Write-Check FAIL $tier $conflict.Substring($tier.Length + 2) }
+    else { Write-Check PASS "$tier is available" }
+}
 
 $databases = @(Invoke-Az -Arguments @('resource', 'list', '--resource-type', 'Microsoft.Sql/servers/databases'))
 $free = 0

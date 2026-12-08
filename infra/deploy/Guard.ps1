@@ -145,7 +145,7 @@ function Get-WorkloadNames([string] $DeployProfile = 'demo') {
     }
 
     $suffix = "$($script:Workload)-$DeployProfile-$($script:Location)-001"
-    $bytes = [Security.Cryptography.SHA256]::HashData([Text.Encoding]::UTF8.GetBytes("$script:PinnedSubscription-$suffix"))
+    $bytes = [Security.Cryptography.SHA256]::HashData([Text.Encoding]::UTF8.GetBytes("$($script:PinnedSubscription.ToLowerInvariant())-$suffix"))
     $unique = [Convert]::ToHexString($bytes).ToLowerInvariant().Substring(0, 4)
     return [pscustomobject]@{
         ResourceGroup        = "rg-$suffix"
@@ -317,6 +317,42 @@ function Write-TeardownCommands {
     Write-Host '  pwsh infra/deploy/teardown.ps1          # makes and shows the destroy plan'
     Write-Host '  pwsh infra/deploy/teardown.ps1 -Apply   # destroys exactly that plan'
     Write-Host '  pwsh infra/deploy/leftovers.ps1         # checks by tag that nothing is left'
+}
+
+# What a deploy prints when it ends, whether it finished or stopped part-way: the time, so the hours API Management has
+# been billed can be counted, the cost warning and the exact commands to tear down.
+function Write-SessionEnd([ValidateSet('finished', 'stopped')] [string] $Outcome) {
+    $now = [DateTimeOffset]::Now
+    Write-Host ''
+    Write-Host ("Deploy {0} at {1:HH:mm} on {1:d MMMM yyyy} (UTC{1:zzz})." -f $Outcome, $now)
+    Write-CostWarning
+    Write-TeardownCommands
+}
+
+# The free tiers this profile uses allow one of each per subscription. Returns a line for each that another resource,
+# outside this deployment's resource group, already has; nothing if all three are free. Each line says how to check.
+function Get-FreeTierConflicts {
+    $ours = (Get-WorkloadNames 'demo').ResourceGroup
+    function Test-Elsewhere($Resource) { "$($Resource.id)" -notmatch "/resourceGroups/$([regex]::Escape($ours))/" }
+
+    $conflicts = [Collections.Generic.List[string]]::new()
+    if (@(Invoke-Az -Arguments @('cosmosdb', 'list') | Where-Object { $_.enableFreeTier -and (Test-Elsewhere $_) }).Count -gt 0) {
+        $conflicts.Add('Cosmos DB free tier: another account in this subscription already has it. Check: az cosmosdb list --query "[?enableFreeTier].{name:name, group:resourceGroup}" --output table')
+    }
+
+    $search = @(Invoke-Az -Arguments @('resource', 'list', '--resource-type', 'Microsoft.Search/searchServices') |
+            Where-Object { $_.PSObject.Properties['sku'] -and $_.sku -and "$($_.sku.name)" -eq 'free' -and (Test-Elsewhere $_) })
+    if ($search.Count -gt 0) {
+        $conflicts.Add('AI Search Free: another service in this subscription already uses it. Check: az resource list --resource-type Microsoft.Search/searchServices --query "[?sku.name==''free''].{name:name, group:resourceGroup}" --output table')
+    }
+
+    $extractors = @(Invoke-Az -Arguments @('cognitiveservices', 'account', 'list') |
+            Where-Object { "$($_.kind)" -eq 'FormRecognizer' -and $_.PSObject.Properties['sku'] -and "$($_.sku.name)" -eq 'F0' -and (Test-Elsewhere $_) })
+    if ($extractors.Count -gt 0) {
+        $conflicts.Add('Document Intelligence F0: another account in this subscription already uses it. Check: az cognitiveservices account list --query "[?kind==''FormRecognizer'' && sku.name==''F0''].{name:name, group:resourceGroup}" --output table')
+    }
+
+    return $conflicts.ToArray()
 }
 
 # A tag's value, or $null, from a resource as the Azure CLI gives it. Strict mode stops at a missing property.
