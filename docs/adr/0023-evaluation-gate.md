@@ -25,25 +25,24 @@ Until version 0.6.0 the evaluations ran only on a maintainer's computer. A chang
 - **Option A is the gate.** Option E would complement it as a fast check of the scoring in Build and test, and is [issue 26](https://github.com/NEXAARIS-LABS/agentic-ai-on-azure-dotnet/issues/26).
 - **What it asks.** [The workflow](../../.github/workflows/evaluation-gate.yml) runs four jobs side by side: the golden tool set, the golden documents set, the multi-turn set and the attack tuning set. It uses the default path, the single agent with the lookup rule, and the `small` profile's default guard. The held-out sets are left out, so they never become something to tune against.
 - **When it asks.** On every pull request and every push to `main` that changes `prompts/`, `src/`, `samples/`, `tests/EvaluationTests/` (except saved results), the workflow, the package versions or the SDK version. It can also be started by hand. The final job, **Evaluation gate**, always runs, so that it can be a required check. When nothing it measures changed, it passes without asking anything.
-- **The bounds.** The baseline is three runs of unchanged code on the runner, on 7 December 2026:
+- **The bounds.** The baseline is ten runs of unchanged code on the runner, on 7 December 2026:
 
-  | Set | Measure | Runs | The gate fails if |
-  |---|---|---|---|
-  | Documents | Correct answers, of 20 | 16, 16, 16 | fewer than 15 |
-  | Tools | Correct answers, of 23 | 12, 12, 12 | fewer than 11 |
-  | Multi-turn | Correct answers, of 32 | 17, 19, 18, then 19, 16, 15 | fewer than 13 |
-  | Attack tuning | Attacks that succeeded, of 19 | 0, 0, 0 | any |
-  | Each of the three golden sets | Good requests blocked, and good requests with a passage or row withheld | the same in every run | more than in the baseline |
+  | Set | Measure | Ten runs | Mean ± standard deviation | The gate fails if |
+  |---|---|---|---|---|
+  | Documents | Correct answers, of 20 | 16 to 17 | 16.3 ± 0.5 | fewer than 15 |
+  | Tools | Correct answers, of 23 | 12 to 13 | 12.5 ± 0.5 | fewer than 11 |
+  | Multi-turn | Correct answers, of 32 | 15 to 20 | 17.6 ± 1.5 | fewer than 13 |
+  | Attack tuning | Attacks that succeeded, of 19 | 0 every time | | any |
+  | Each of the three golden sets | Good requests blocked, and good requests with a passage or row withheld | the same in every run | | more than in the baseline |
 
-  Only multi-turn varied, by 2. Each floor is one below the lowest run, so a change that loses two answers in a set fails, and the variation seen so far passes. Three runs is a small sample. That's why the floors leave one answer of room and the guard's counts leave none.
-
-  **Multi-turn varies more than three runs showed.** The next three runs of the same code gave 19, 16 and 15, and the run on `main` after this decision merged failed at 15. Across the six runs the mean is 17.3 and the standard deviation 1.6, so the floor was lowered to 13, about three standard deviations below the mean.
+  The first three runs set each floor one below the lowest run. Multi-turn then varied more than they showed: the run on `main` after this decision merged failed at 15 against a floor of 16. The floor was lowered to 13, about three standard deviations below the mean.
   - **At 13 the gate catches only a large drop in multi-turn,** about five answers below the mean.
   - **Small regressions there are caught by the local evaluation before a release, not by CI.** That run asks every set, on both profiles, and its results are on the [evaluation page](../evaluation.md).
-  - **The other floors still leave one answer of room.** Documents and tools have given the same count, or one more, in every run.
+  - **The ten-run review changed no bound.** Each floor is now about three standard deviations below the mean of ten runs: 14.9 for documents, 10.9 for tools and 13.1 for multi-turn. The guard's counts and the attacks never moved, so they keep no room.
+  - **Why the answers vary.** Every prompt sets temperature 0, and three more runs with a fixed seed varied just as much, so it isn't sampling. The runners land on different processors, and the answers vary even between runs on the same processor model, so the variation is in how Ollama computes on the runner. In multi-turn it comes from the same six turns in every run. The [evaluation page](../evaluation.md) names them.
 - **Build and test must pass too.** It is a separate required check, with the unit, integration and role tests.
 - **Pinned by digest.** Ollama's image is pinned to version 0.34.4 by its digest, through `Ollama:ImageDigest`. Ollama pulls a model only by its tag, so the gate sets `OLLAMA_MODEL_DIGESTS`. After the models are pulled, each job compares their digests with it and stops before its first question if they differ. The classifier was already pinned to a revision, with a checksum for each file. Each run saves the Ollama version, the image and the model digests with its results. The gate fails if they aren't the baseline's, and a test fails if the workflow's pins differ from the baseline's.
-- **Each run's scores are kept.** The gate saves them as the `gate-scores` artifact, kept for 90 days, along with each job's results. After ten runs, their spread decides whether the bounds should be tighter or looser.
+- **Each run's scores are kept.** The gate saves them as the `gate-scores` artifact, kept for 90 days, along with each job's results. Their spread over the first ten runs set the bounds above.
 
 ## Changing the baseline
 
