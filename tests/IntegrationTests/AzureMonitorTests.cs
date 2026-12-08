@@ -1,6 +1,6 @@
+using AgenticAi.ServiceDefaults;
 using Azure.Identity;
 using Azure.Monitor.OpenTelemetry.AspNetCore;
-using AgenticAi.ServiceDefaults;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
