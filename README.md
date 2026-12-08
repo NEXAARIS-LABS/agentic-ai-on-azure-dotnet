@@ -156,7 +156,7 @@ This follows Microsoft's documentation but has not been tested against a live de
 
 > **Cost warning.** API Management Basic v2 costs about £3.76 a day (£0.157 an hour) for as long as it exists, with or without traffic. Tear down after each session. The rest of the demo profile uses free tiers or is billed only when used.
 
-**What protects a session, and what doesn't.** Cost Management data lags actual use by several hours, sometimes a day. The £20 budget alerts, and the manual check of Cost Management that stops a session past £10 spent, therefore can't protect a single session: by the time they see the spend, the session is over. What does work within a session is listed below. The budget and the first three are built by the stage 6 Terraform, which isn't merged yet: until it is, none of them exists, so don't rely on them.
+**What protects a session, and what doesn't.** Cost Management data lags actual use by several hours, sometimes a day. The £20 budget alerts, and the manual check of Cost Management that stops a session past £10 spent, therefore can't protect a single session: by the time they see the spend, the session is over. What does work within a session is listed below. The Terraform builds the budget and the first three, but none of them has yet been checked on Azure.
 - **The model quotas:** low tokens-a-minute limits on both Foundry deployments.
 - **The gateway's token limit:** set per caller at API Management.
 - **The daily caps:** on Log Analytics and Application Insights ingestion.
