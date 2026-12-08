@@ -29,6 +29,13 @@ public static class ServiceDefaultsExtensions
     /// <summary>The client id of the service's user-assigned managed identity, which signs in to Application Insights.</summary>
     public const string ManagedIdentitySetting = "AZURE_CLIENT_ID";
 
+    /// <summary>The OpenTelemetry switches that turn off the redaction of URL query strings, for ASP.NET Core and HttpClient.</summary>
+    public static readonly string[] QueryRedactionSettings =
+    [
+        "OTEL_DOTNET_EXPERIMENTAL_ASPNETCORE_DISABLE_URL_QUERY_REDACTION",
+        "OTEL_DOTNET_EXPERIMENTAL_HTTPCLIENT_DISABLE_URL_QUERY_REDACTION",
+    ];
+
     // Every activity source and meter in this solution has a name that starts like this.
     private const string OwnTelemetry = "AgenticAi.*";
 
@@ -65,6 +72,13 @@ public static class ServiceDefaultsExtensions
         // identity, because the resource accepts no keys.
         if (!string.IsNullOrWhiteSpace(builder.Configuration[ApplicationInsightsSetting]))
         {
+            // The distro turns off the redaction of URL query strings unless these are set, so set them, to keep
+            // whatever a query holds out of the traces.
+            foreach (var setting in QueryRedactionSettings)
+            {
+                builder.Configuration[setting] ??= "false";
+            }
+
             var identity = builder.Configuration[ManagedIdentitySetting];
             telemetry.UseAzureMonitor(options =>
             {

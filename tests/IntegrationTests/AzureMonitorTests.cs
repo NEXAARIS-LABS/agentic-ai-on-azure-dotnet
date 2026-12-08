@@ -33,6 +33,18 @@ public class AzureMonitorTests
     }
 
     [Fact]
+    public async Task Keeps_query_strings_redacted_when_sending_to_application_insights()
+    {
+        await using var app = Build(new() { [ServiceDefaultsExtensions.ApplicationInsightsSetting] = ConnectionString });
+
+        // The distro reads these when its options are built, and turns redaction off if they are unset.
+        _ = app.Services.GetRequiredService<IOptionsMonitor<AzureMonitorOptions>>().Get(Options.DefaultName);
+        var configuration = app.Services.GetRequiredService<IConfiguration>();
+
+        Assert.All(ServiceDefaultsExtensions.QueryRedactionSettings, setting => Assert.Equal("false", configuration[setting]));
+    }
+
+    [Fact]
     public async Task Sends_nothing_to_application_insights_when_not_configured()
     {
         await using var app = Build([]);
