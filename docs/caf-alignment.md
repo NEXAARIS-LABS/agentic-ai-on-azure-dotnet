@@ -36,7 +36,7 @@ People and services sign in with Entra ID, as [decision 21](adr/0021-sign-in-and
 
 Cosmos DB has key-based access turned off, and account keys can't change its metadata. The API's identity has the built-in Data Contributor role on the `agents` database only, which lets it read and write items but not change the account. The demo profile uses the [free tier](adr/0019-cosmos-db-memory.md), with the account's throughput capped so it can't cost more.
 
-The SQL server accepts Entra ID sign-in only, and an Entra ID group administers it. Data API builder's identity has no Azure role. [This script](../infra/sql/managed-identity-user.sql) makes it a database user that can only read the reporting views. The demo profile uses the [free Azure SQL offer](adr/0015-free-azure-sql.md).
+The SQL server accepts Entra ID sign-in only, and an Entra ID group administers it. Data API builder's identity has no Azure role. The [migrator](../src/DatabaseMigrator/Migrator.cs) makes it a contained database user that can only read the reporting views. The demo profile uses the [free Azure SQL offer](adr/0015-free-azure-sql.md).
 
 ## Policy
 

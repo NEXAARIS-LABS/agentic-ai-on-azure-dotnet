@@ -7,6 +7,13 @@
   <ItemGroup>
     <PackageReference Include="dbup-sqlserver" />
     <PackageReference Include="Microsoft.Data.SqlClient" />
+    <!-- Microsoft Entra sign-in, which SqlClient 7 and later ship apart. -->
+    <PackageReference Include="Microsoft.Data.SqlClient.Extensions.Azure" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="AgenticAi.DataTests" />
+    <InternalsVisibleTo Include="AgenticAi.UnitTests" />
   </ItemGroup>
 
   <ItemGroup>

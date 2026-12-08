@@ -55,6 +55,7 @@
     <PackageVersion Include="dbup-sqlserver" Version="7.2.0" />
     <!-- Newer than the version dbup-sqlserver asks for, which depends on a vulnerable package. -->
     <PackageVersion Include="Microsoft.Data.SqlClient" Version="8.0.0" />
+    <PackageVersion Include="Microsoft.Data.SqlClient.Extensions.Azure" Version="8.0.0" />
     <PackageVersion Include="ModelContextProtocol.Core" Version="2.4.1" />
     <PackageVersion Include="ModelContextProtocol.AspNetCore" Version="2.4.1" />
   </ItemGroup>
