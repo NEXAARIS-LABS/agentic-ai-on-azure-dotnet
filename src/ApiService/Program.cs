@@ -1,7 +1,9 @@
+using System.Globalization;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using System.Threading.RateLimiting;
 using AgenticAi.ApiService;
+using AgenticAi.Application.Memory;
 using AgenticAi.Identity;
 using AgenticAi.Infrastructure.Audit;
 using AgenticAi.Infrastructure.BusinessData;
@@ -45,20 +47,25 @@ builder.Services.AddOptions<UsageLimits>().BindConfiguration(UsageLimits.Section
 builder.Services.AddRateLimiter(options =>
 {
     options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+    // Counted in the store every instance shares: Cosmos DB in Azure, memory locally. See decision 26.
     options.AddPolicy(UsageLimits.Policy, context =>
     {
-        var limit = context.RequestServices.GetRequiredService<IOptions<UsageLimits>>().Value.QuestionsPerMinute;
-        return RateLimitPartition.GetSlidingWindowLimiter(ChatUsers.PartitionOf(context.User), _ => new SlidingWindowRateLimiterOptions
-        {
-            PermitLimit = limit,
-            Window = TimeSpan.FromMinutes(1),
-            SegmentsPerWindow = 6,
-            QueueLimit = 0,
-        });
+        var services = context.RequestServices;
+        var limit = services.GetRequiredService<IOptions<UsageLimits>>().Value.QuestionsPerMinute;
+        return RateLimitPartition.Get(ChatUsers.PartitionOf(context.User), user => new SharedMinuteLimiter(
+            services.GetRequiredService<IRequestCounter>(), user, limit, services.GetRequiredService<TimeProvider>()));
     });
-    options.OnRejected = (context, _) => new ValueTask(TypedResults
-        .Problem("Too many questions in the last minute. Try again shortly.", statusCode: StatusCodes.Status429TooManyRequests)
-        .ExecuteAsync(context.HttpContext));
+    options.OnRejected = (context, _) =>
+    {
+        if (context.Lease.TryGetMetadata(MetadataName.RetryAfter, out var retryAfter))
+        {
+            context.HttpContext.Response.Headers.RetryAfter = ((int)Math.Ceiling(retryAfter.TotalSeconds)).ToString(CultureInfo.InvariantCulture);
+        }
+
+        return new ValueTask(TypedResults
+            .Problem("Too many questions this minute. Try again shortly.", statusCode: StatusCodes.Status429TooManyRequests)
+            .ExecuteAsync(context.HttpContext));
+    };
 });
 
 // Reject anything that isn't a valid request, including a "system" speaker, with a 400 response.

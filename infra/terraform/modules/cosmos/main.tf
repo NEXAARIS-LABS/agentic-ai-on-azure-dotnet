@@ -93,13 +93,16 @@ resource "azurerm_cosmosdb_sql_database" "agents" {
   throughput          = var.throughput
 }
 
-# One partition per conversation, and one per run. Items expire on their own: conversations a day after the latest
-# turn, and checkpoints after an hour, if their run never completes.
+# One partition per conversation, one per run, and one per user for the daily token budget and the questions-a-minute
+# limit. Items expire on their own: conversations a day after the latest turn, checkpoints after an hour if their run
+# never completes, token counts after two days and request counts after two minutes. The same as src/AppHost/Memory.cs.
 # tflint-ignore: azurerm_resources_missing_prevent_destroy # As above: everything in it expires.
 resource "azurerm_cosmosdb_sql_container" "store" {
   for_each = {
     conversations = { partition_key = "/sessionId", ttl = 86400 }
     checkpoints   = { partition_key = "/runId", ttl = 3600 }
+    usage         = { partition_key = "/userId", ttl = 172800 }
+    limits        = { partition_key = "/userId", ttl = 120 }
   }
 
   name                = each.key

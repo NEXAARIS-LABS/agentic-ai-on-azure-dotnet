@@ -58,7 +58,7 @@ The only cloud objects allowed are Entra app registrations in the owner's tenant
 ### Ownership, limits and the audit trail
 
 - **Conversations and runs belong to their user.** Each turn in Cosmos DB carries the user's id and is read only with it. A run has an owner item, and resuming another user's run gives 404, as for a run that doesn't exist. See [decision 19](0019-cosmos-db-memory.md).
-- **Rate limit:** 10 questions, resumes and summaries a minute per user, with ASP.NET Core's sliding window limiter. It is counted on each instance until stage 6 adds limits at the gateway.
+- **Rate limit:** 10 questions, resumes and summaries a minute per user. Until version 1.0.0 it was counted on each instance with ASP.NET Core's sliding window limiter; it is now counted in Cosmos DB across every instance ([decision 26](0026-limits-across-instances.md)).
 - **Daily token budget:** 500,000 tokens per user per UTC day, kept in a Cosmos DB `usage` container partitioned by user, with one item per day added to with a patch. A question that would start once the budget is spent gets 429. One already going is allowed to finish, and is counted however it ends.
 - **Audit:** every tool call writes a structured log record in the `AgenticAi.Audit` category, with the user's id, the tool, the time, the row or passage count, and whether it succeeded, failed or was refused. It holds no arguments, rows or text.
 
@@ -72,5 +72,5 @@ The only cloud objects allowed are Entra app registrations in the owner's tenant
 - The role decision is in code, so no prompt injection can widen it. An injection can still misuse the tools a user is allowed.
 - Two Data API builder configs must be kept in step. A test fails if they drift.
 - The summary endpoint isn't counted towards the token budget, because its model call isn't metered. It is still refused once the budget is spent.
-- The rate limit is per instance, so two instances allow twice as many questions until stage 6.
+- Until version 1.0.0 the rate limit was per instance, so two instances allowed twice as many questions. [Decision 26](0026-limits-across-instances.md) closes that gap.
 - The real-token tests use the two test clients' application tokens, because the brief allows no test users. The browser sign-in itself can only be checked by a person with a password.

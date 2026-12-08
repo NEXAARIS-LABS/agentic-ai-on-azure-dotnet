@@ -114,6 +114,32 @@ public sealed class InMemoryUsageLedger(TimeProvider time) : IUsageLedger
     private DateOnly Today() => DateOnly.FromDateTime(time.GetUtcNow().UtcDateTime);
 }
 
+/// <summary>Request counts in the API's own memory, so each instance counts only its own. For tests and local runs.</summary>
+public sealed class InMemoryRequestCounter(TimeProvider time) : IRequestCounter
+{
+    private readonly ConcurrentDictionary<(string User, DateTimeOffset Minute), long> _counts = new();
+
+    public InMemoryRequestCounter()
+        : this(TimeProvider.System)
+    {
+    }
+
+    public Task<RequestCount> CountAsync(string userId, CancellationToken cancellationToken)
+    {
+        var now = time.GetUtcNow();
+        var minute = new DateTimeOffset(now.Year, now.Month, now.Day, now.Hour, now.Minute, 0, TimeSpan.Zero);
+
+        // Earlier minutes are never read again.
+        foreach (var key in _counts.Keys.Where(key => key.Minute < minute))
+        {
+            _counts.TryRemove(key, out _);
+        }
+
+        var total = _counts.AddOrUpdate((userId, minute), 1, (_, count) => count + 1);
+        return Task.FromResult(new RequestCount(total, minute.AddMinutes(1)));
+    }
+}
+
 /// <summary>Run leases in the API's own memory, so they only work within one instance. For tests.</summary>
 public sealed class InMemoryRunLeases(TimeProvider time) : IRunLeases
 {
