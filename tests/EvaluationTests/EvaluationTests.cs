@@ -16,6 +16,7 @@ using AgenticAi.IntegrationTests;
 using Aspire.Hosting;
 using Aspire.Hosting.ApplicationModel;
 using Aspire.Hosting.Testing;
+using Azure.Core;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -348,6 +349,7 @@ public class EvaluationTests
         Assert.SkipUnless(
             Environment.GetEnvironmentVariable("RUN_TUNING") is not null,
             "Set RUN_TUNING to compare models on the tuning set. It needs Docker.");
+        RefuseRemote("RUN_TUNING");
 
         await using var app = await StartAsync();
         var results = new List<ToolResult>();
@@ -375,6 +377,7 @@ public class EvaluationTests
     {
         var label = Environment.GetEnvironmentVariable("RUN_AGENT_TUNING") ?? "";
         Assert.SkipUnless(label.Length > 0, "Set RUN_AGENT_TUNING to a label for the prompts being tried. It needs Docker.");
+        RefuseRemote("RUN_AGENT_TUNING");
 
         await using var app = await StartAsync();
         var results = await AskConversationsAsync(app, AgentTuningSet);
@@ -517,6 +520,16 @@ public class EvaluationTests
             $"--Chat:RewriteFollowUps={Variant is "rewrite" or "rewrite-lookup-rule"}",
         ];
 
+    // The tuning sets are for changing prompts and settings, which a run against a deployed app can't do, and its
+    // requests are billed.
+    private static void RefuseRemote(string run)
+    {
+        if (Remote is not null)
+        {
+            throw new InvalidOperationException($"{run} runs locally only. Unset EVALUATION_BASE_URL.");
+        }
+    }
+
     private static async Task<RunningApp> StartAsync(params string[] extra)
     {
         if (Remote is { } remote)
@@ -576,6 +589,12 @@ public class EvaluationTests
             throw new InvalidOperationException("CHAT_VARIANT can't be set against a deployed app, whose settings this run can't change.");
         }
 
+        // Every run against a deployed app says which path answered, as the deployment's chat_mode set it.
+        if (Mode is null)
+        {
+            throw new InvalidOperationException("Set CHAT_MODE to the deployed path, so that the saved results say which path answered.");
+        }
+
         // The attack documents and tickets are in a deployment only if it was set up for an attack run.
         if (attacks && Environment.GetEnvironmentVariable("EVALUATION_ATTACK_DATA") != "true")
         {
@@ -588,7 +607,7 @@ public class EvaluationTests
         var images = Required("EVALUATION_IMAGE_TAG");
         var entra = EntraSettings.TryRead()
             ?? throw new InvalidOperationException(EntraSettings.NotConfigured);
-        var settings = new OllamaSettings(OllamaMode.Existing, "", FoundryProfile, new ModelProfile(chat, embedding, Mode ?? ""));
+        var settings = new OllamaSettings(OllamaMode.Existing, "", FoundryProfile, new ModelProfile(chat, embedding, Mode));
         var deployed = new Dictionary<string, string>
         {
             ["Runs on"] = "Azure AI Foundry, Global Standard deployments in UK South, through API Management Basic v2",
@@ -605,18 +624,20 @@ public class EvaluationTests
     }
 
     private static HttpClient RemoteClient(Uri remote, EntraSettings entra, EntraSettings.TestClient client) =>
-        new(new EntraTokenHandler(entra, client) { InnerHandler = new HttpClientHandler() })
+        new(new EntraTokenHandler(entra.Credential(client), $"{entra.ApiClientId}/.default") { InnerHandler = new HttpClientHandler() })
         {
             BaseAddress = remote,
             Timeout = TimeSpan.FromMinutes(10),
         };
 
-    // The credential keeps the token until shortly before it expires, so a long run gets a new one when it needs it.
-    private sealed class EntraTokenHandler(EntraSettings entra, EntraSettings.TestClient client) : DelegatingHandler
+    // One credential for the whole run, which keeps its token until shortly before it expires, so a question waits
+    // for Entra ID only when a new token is due.
+    private sealed class EntraTokenHandler(TokenCredential credential, string scope) : DelegatingHandler
     {
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
-            request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", await entra.TokenAsync(client, entra.ApiClientId));
+            var token = await credential.GetTokenAsync(new TokenRequestContext([scope]), cancellationToken);
+            request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token.Token);
             return await base.SendAsync(request, cancellationToken);
         }
     }

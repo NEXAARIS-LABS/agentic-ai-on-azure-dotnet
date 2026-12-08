@@ -60,10 +60,12 @@ public sealed class EntraSettings
     /// <summary>An application token from a client for a resource app, as Entra ID issues it.</summary>
     public async Task<string> TokenAsync(TestClient client, string resourceClientId)
     {
-        var credential = new ClientSecretCredential(TenantId, client.ClientId, client.Secret);
-        var token = await credential.GetTokenAsync(new TokenRequestContext([$"{resourceClientId}/.default"]), TestContext.Current.CancellationToken);
+        var token = await Credential(client).GetTokenAsync(new TokenRequestContext([$"{resourceClientId}/.default"]), TestContext.Current.CancellationToken);
         return token.Token;
     }
+
+    /// <summary>A credential for the client, which keeps its tokens until shortly before they expire. Keep one to reuse them.</summary>
+    public TokenCredential Credential(TestClient client) => new ClientSecretCredential(TenantId, client.ClientId, client.Secret);
 
     public sealed record TestClient(string ClientId, string Secret);
 }
