@@ -76,6 +76,7 @@ public class CosmosMemoryTests(CosmosApp cosmos)
     [InlineData("conversations", "/sessionId", 86_400)]
     [InlineData("checkpoints", "/runId", 3_600)]
     [InlineData("usage", "/userId", 172_800)]
+    [InlineData("limits", "/userId", 120)]
     public async Task Creates_each_container_with_its_partition_key_and_time_to_live(string name, string partitionKey, int timeToLive)
     {
         var container = await cosmos.Client.GetContainer("agents", name).ReadContainerAsync(cancellationToken: Cancellation);
@@ -97,6 +98,24 @@ public class CosmosMemoryTests(CosmosApp cosmos)
         Assert.Equal(500, await ledger.TokensUsedTodayAsync(user, Cancellation));
         Assert.Equal(7, await ledger.TokensUsedTodayAsync(other, Cancellation));
         Assert.Equal(0, await ledger.TokensUsedTodayAsync(NewId(), Cancellation));
+    }
+
+    [Fact]
+    public async Task Counts_each_users_requests_in_the_minute_including_requests_that_arrive_at_once()
+    {
+        // A fixed time, so the counts can't straddle two minutes. Each run uses new users.
+        var clock = new FixedClock(new DateTimeOffset(2026, 12, 8, 9, 30, 15, TimeSpan.Zero));
+        var counter = new CosmosRequestCounter(cosmos.Client, Options(), clock);
+        var user = NewId();
+        var other = NewId();
+
+        var counts = await Task.WhenAll(Enumerable.Range(1, 5).Select(_ => counter.CountAsync(user, Cancellation)));
+
+        Assert.Equal([1L, 2, 3, 4, 5], counts.Order());
+        Assert.Equal(1, await counter.CountAsync(other, Cancellation));
+        var item = await ReadOneAsync(cosmos.Client.GetContainer("agents", "limits"), user);
+        Assert.Equal(["count", "id", "ttl", "userId"], Fields(item));
+        Assert.Equal(120, item.GetProperty("ttl").GetInt32());
     }
 
     [Fact]
@@ -288,6 +307,11 @@ public class CosmosMemoryTests(CosmosApp cosmos)
         Microsoft.Extensions.Options.Options.Create(new MemoryOptions { MaxTurns = maxTurns, RunLeaseLifetime = leaseLifetime ?? TimeSpan.FromSeconds(60) });
 
     private static string NewId() => Guid.NewGuid().ToString("N");
+
+    private sealed class FixedClock(DateTimeOffset now) : TimeProvider
+    {
+        public override DateTimeOffset GetUtcNow() => now;
+    }
 
     private static List<string> Fields(JsonElement item) =>
         [.. item.EnumerateObject().Select(property => property.Name).Where(name => !name.StartsWith('_')).Order(StringComparer.Ordinal)];

@@ -43,6 +43,16 @@ public interface IUsageLedger
 }
 
 /// <summary>
+/// How many requests each user has made in the current minute, in UTC, for the rate limit. Shared by every instance of
+/// the API, so that adding instances doesn't raise the limit.
+/// </summary>
+public interface IRequestCounter
+{
+    /// <summary>Counts one more request from the user in the current minute and returns the minute's total, including it.</summary>
+    Task<long> CountAsync(string userId, CancellationToken cancellationToken);
+}
+
+/// <summary>
 /// Which runs are executing, on this API instance or any other, so that a run is never executed twice at once.
 /// </summary>
 public interface IRunLeases

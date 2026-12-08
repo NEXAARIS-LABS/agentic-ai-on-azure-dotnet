@@ -7,6 +7,7 @@ using System.Text.Json;
 using AgenticAi.Application.Memory;
 using AgenticAi.Application.Tools;
 using AgenticAi.Identity;
+using AgenticAi.Infrastructure.Memory;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.AI;
@@ -176,7 +177,7 @@ public class AccessTests(ApiFactory factory) : IClassFixture<ApiFactory>
     [Fact]
     public async Task Limits_each_user_to_their_questions_a_minute()
     {
-        using var configured = factory.WithWebHostBuilder(host => host.UseSetting("Limits:QuestionsPerMinute", "1"));
+        using var configured = WithOneQuestionAMinute(new InMemoryRequestCounter(new FixedClock()));
         using var first = ClientFor(DevelopmentUser.DocumentsAndData, configured);
         using var second = ClientFor(DevelopmentUser.DocumentsOnly, configured);
 
@@ -187,7 +188,36 @@ public class AccessTests(ApiFactory factory) : IClassFixture<ApiFactory>
         Assert.Equal(HttpStatusCode.NotFound, allowed.StatusCode);
         Assert.Equal(HttpStatusCode.TooManyRequests, limited.StatusCode);
         Assert.Contains("Too many questions", await limited.Content.ReadAsStringAsync(Cancellation), StringComparison.Ordinal);
+        Assert.InRange(limited.Headers.RetryAfter?.Delta?.TotalSeconds ?? 0, 1, 60);
         Assert.Equal(HttpStatusCode.NotFound, otherUser.StatusCode);
+    }
+
+    [Fact]
+    public async Task Counts_a_users_questions_across_every_instance_of_the_api()
+    {
+        // Two instances sharing one store, as every instance in Azure shares Cosmos DB.
+        var shared = new InMemoryRequestCounter(new FixedClock());
+        using var one = WithOneQuestionAMinute(shared);
+        using var two = WithOneQuestionAMinute(shared);
+        using var onFirst = ClientFor(DevelopmentUser.DocumentsAndData, one);
+        using var onSecond = ClientFor(DevelopmentUser.DocumentsAndData, two);
+
+        using var allowed = await ResumeAsync(onFirst);
+        using var refused = await ResumeAsync(onSecond);
+
+        Assert.Equal(HttpStatusCode.NotFound, allowed.StatusCode);
+        Assert.Equal(HttpStatusCode.TooManyRequests, refused.StatusCode);
+    }
+
+    // The counter has its own fixed clock, so that a test can't straddle two minutes.
+    private WebApplicationFactory<Program> WithOneQuestionAMinute(IRequestCounter counter) =>
+        factory.WithWebHostBuilder(host => host
+            .UseSetting("Limits:QuestionsPerMinute", "1")
+            .ConfigureTestServices(services => services.AddSingleton(counter)));
+
+    private sealed class FixedClock : TimeProvider
+    {
+        public override DateTimeOffset GetUtcNow() => new(2026, 12, 8, 9, 30, 15, TimeSpan.Zero);
     }
 
     [Fact]

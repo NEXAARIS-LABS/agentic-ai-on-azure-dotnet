@@ -31,6 +31,10 @@ public sealed class MemoryOptions
     [Required]
     public string Usage { get; set; } = "usage";
 
+    /// <summary>The requests each user has made each minute, for the rate limit.</summary>
+    [Required]
+    public string Limits { get; set; } = "limits";
+
     /// <summary>How long a conversation is remembered after its latest turn.</summary>
     [Range(typeof(TimeSpan), "00:01:00", "7.00:00:00")]
     public TimeSpan ConversationLifetime { get; set; } = TimeSpan.FromHours(24);

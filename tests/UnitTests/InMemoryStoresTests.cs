@@ -59,6 +59,23 @@ public class InMemoryStoresTests
         Assert.Null(await leases.TryTakeAsync("run", TimeSpan.FromMinutes(5), Cancellation));
     }
 
+    [Fact]
+    public async Task Counts_each_users_requests_in_the_current_minute_and_starts_again_the_next()
+    {
+        var clock = new ManualClock();
+        var counter = new InMemoryRequestCounter(clock);
+
+        Assert.Equal(1, await counter.CountAsync("user-1", Cancellation));
+        Assert.Equal(2, await counter.CountAsync("user-1", Cancellation));
+        Assert.Equal(1, await counter.CountAsync("user-2", Cancellation));
+
+        clock.Advance(TimeSpan.FromSeconds(59));
+        Assert.Equal(3, await counter.CountAsync("user-1", Cancellation));
+
+        clock.Advance(TimeSpan.FromSeconds(1));
+        Assert.Equal(1, await counter.CountAsync("user-1", Cancellation));
+    }
+
     private sealed class ManualClock : TimeProvider
     {
         private DateTimeOffset _now = new(2026, 12, 6, 9, 0, 0, TimeSpan.Zero);

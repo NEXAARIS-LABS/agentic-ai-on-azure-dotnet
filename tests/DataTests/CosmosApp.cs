@@ -18,7 +18,7 @@ public sealed class CosmosStore : ICollectionFixture<CosmosApp>;
 /// <inheritdoc cref="CosmosStore" />
 public sealed class CosmosApp : IAsyncLifetime
 {
-    private static readonly HashSet<string> MemoryResources = ["cosmos", "agents", "conversations", "checkpoints"];
+    private static readonly HashSet<string> MemoryResources = ["cosmos", "agents", "conversations", "checkpoints", "usage", "limits"];
 
     private DistributedApplication? _app;
     private CosmosClient? _client;
@@ -64,7 +64,7 @@ public sealed class CosmosApp : IAsyncLifetime
             });
 
         // The emulator creates the containers just after it reports healthy.
-        foreach (var container in new[] { "conversations", "checkpoints" })
+        foreach (var container in new[] { "conversations", "checkpoints", "usage", "limits" })
         {
             while (true)
             {
