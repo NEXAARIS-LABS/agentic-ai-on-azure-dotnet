@@ -1,10 +1,10 @@
 # 20. Choose the default path by model profile
 
-**Status:** accepted. First decided in version 0.5.0, and changed for `local-gpu` and Foundry in version 0.5.1. December 2026.
+**Status:** accepted. First decided in version 0.5.0, changed for `local-gpu` and Foundry in version 0.5.1, and confirmed on the harder set in version 0.6.0. December 2026.
 
 ## In short
 
-The multi-agent design was built and measured. On this workload, a single agent with a lookup rule matched or beat it, with fewer model calls and in less time, so a single agent with the lookup rule is now the default on every profile. The multi-agent path stays in the code and can still be chosen. Splitting the work between agents is worth it when they need separate permissions, or for long workflows that must be resumed after a failure.
+The multi-agent design was built and measured. On the version 0.5.1 sets, a single agent with a lookup rule matched or beat it, with fewer model calls and in less time. On the harder set in version 0.6.0 it was more accurate, 58 of 63 against 53, with fewer model calls, 3 against 5 at the median, but slower, 5.5 seconds against 4.7 at the median, and it used more tokens, 3,707 against 3,210. So a single agent with the lookup rule is the default on every profile. The multi-agent path stays in the code and can still be chosen. Splitting the work between agents is worth it when they need separate permissions, or for long workflows that must be resumed after a failure.
 
 ## Context
 
@@ -54,6 +54,8 @@ On `local-gpu`, by the rule:
 3. **Cost.** The rewrite adds a model call to every follow-up and added nothing on its own, and the verifier adds a model call to every answer. So the single agent with the lookup rule alone is the default.
 
 Three paths answered all 126 correctly, so these sets can no longer tell the best paths apart. [Issue 16](https://github.com/NEXAARIS-LABS/agentic-ai-on-azure-dotnet/issues/16) proposes a harder set for the next decision.
+
+**On the harder set in version 0.6.0** ([evaluation](../evaluation.md#the-harder-set)), on `local-gpu`, the default answered 58 of 63 correctly, and 61 after the hand audit. The multi-agent path answered 53, and 54 after the audit. At the median, the default made 3 model calls per question against 5, but took 5.5 seconds against 4.7 and used 3,707 tokens against 3,210. The single agent with the lookup rule and the rewrite answered 59, and 61 after the audit, for an extra model call per question at the median. So the default stands.
 
 ## Consequences
 
