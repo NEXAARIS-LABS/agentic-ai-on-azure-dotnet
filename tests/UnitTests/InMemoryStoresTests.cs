@@ -1,3 +1,4 @@
+using AgenticAi.Application.Memory;
 using AgenticAi.Infrastructure.Memory;
 
 namespace AgenticAi.UnitTests;
@@ -65,15 +66,16 @@ public class InMemoryStoresTests
         var clock = new ManualClock();
         var counter = new InMemoryRequestCounter(clock);
 
-        Assert.Equal(1, await counter.CountAsync("user-1", Cancellation));
-        Assert.Equal(2, await counter.CountAsync("user-1", Cancellation));
-        Assert.Equal(1, await counter.CountAsync("user-2", Cancellation));
+        var endOfFirstMinute = new DateTimeOffset(2026, 12, 6, 9, 1, 0, TimeSpan.Zero);
+        Assert.Equal(new RequestCount(1, endOfFirstMinute), await counter.CountAsync("user-1", Cancellation));
+        Assert.Equal(new RequestCount(2, endOfFirstMinute), await counter.CountAsync("user-1", Cancellation));
+        Assert.Equal(new RequestCount(1, endOfFirstMinute), await counter.CountAsync("user-2", Cancellation));
 
         clock.Advance(TimeSpan.FromSeconds(59));
-        Assert.Equal(3, await counter.CountAsync("user-1", Cancellation));
+        Assert.Equal(new RequestCount(3, endOfFirstMinute), await counter.CountAsync("user-1", Cancellation));
 
         clock.Advance(TimeSpan.FromSeconds(1));
-        Assert.Equal(1, await counter.CountAsync("user-1", Cancellation));
+        Assert.Equal(new RequestCount(1, endOfFirstMinute.AddMinutes(1)), await counter.CountAsync("user-1", Cancellation));
     }
 
     private sealed class ManualClock : TimeProvider

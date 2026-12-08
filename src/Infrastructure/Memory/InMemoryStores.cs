@@ -124,7 +124,7 @@ public sealed class InMemoryRequestCounter(TimeProvider time) : IRequestCounter
     {
     }
 
-    public Task<long> CountAsync(string userId, CancellationToken cancellationToken)
+    public Task<RequestCount> CountAsync(string userId, CancellationToken cancellationToken)
     {
         var now = time.GetUtcNow();
         var minute = new DateTimeOffset(now.Year, now.Month, now.Day, now.Hour, now.Minute, 0, TimeSpan.Zero);
@@ -135,7 +135,8 @@ public sealed class InMemoryRequestCounter(TimeProvider time) : IRequestCounter
             _counts.TryRemove(key, out _);
         }
 
-        return Task.FromResult(_counts.AddOrUpdate((userId, minute), 1, (_, count) => count + 1));
+        var total = _counts.AddOrUpdate((userId, minute), 1, (_, count) => count + 1);
+        return Task.FromResult(new RequestCount(total, minute.AddMinutes(1)));
     }
 }
 

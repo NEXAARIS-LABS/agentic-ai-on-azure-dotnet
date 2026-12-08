@@ -111,8 +111,9 @@ public class CosmosMemoryTests(CosmosApp cosmos)
 
         var counts = await Task.WhenAll(Enumerable.Range(1, 5).Select(_ => counter.CountAsync(user, Cancellation)));
 
-        Assert.Equal([1L, 2, 3, 4, 5], counts.Order());
-        Assert.Equal(1, await counter.CountAsync(other, Cancellation));
+        Assert.Equal([1L, 2, 3, 4, 5], counts.Select(count => count.Total).Order());
+        Assert.All(counts, count => Assert.Equal(new DateTimeOffset(2026, 12, 8, 9, 31, 0, TimeSpan.Zero), count.WindowEnds));
+        Assert.Equal(1, (await counter.CountAsync(other, Cancellation)).Total);
         var item = await ReadOneAsync(cosmos.Client.GetContainer("agents", "limits"), user);
         Assert.Equal(["count", "id", "ttl", "userId"], Fields(item));
         Assert.Equal(120, item.GetProperty("ttl").GetInt32());

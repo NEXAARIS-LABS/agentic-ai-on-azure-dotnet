@@ -209,6 +209,28 @@ public class AccessTests(ApiFactory factory) : IClassFixture<ApiFactory>
         Assert.Equal(HttpStatusCode.TooManyRequests, refused.StatusCode);
     }
 
+    [Theory]
+    [InlineData(10, 9, 10)]
+    [InlineData(-5, 1, 1)]
+    public async Task Says_to_retry_when_the_counted_minute_ends_and_never_sooner_than_a_second(int endsInSeconds, int least, int most)
+    {
+        // A store that answers as if the minute it counted ends this long from now, or ended this long ago because it
+        // was slow to answer.
+        using var configured = WithOneQuestionAMinute(new OverTheLimit(TimeSpan.FromSeconds(endsInSeconds)));
+        using var client = ClientFor(DevelopmentUser.DocumentsAndData, configured);
+
+        using var refused = await ResumeAsync(client);
+
+        Assert.Equal(HttpStatusCode.TooManyRequests, refused.StatusCode);
+        Assert.InRange(refused.Headers.RetryAfter?.Delta?.TotalSeconds ?? 0, least, most);
+    }
+
+    private sealed class OverTheLimit(TimeSpan endsIn) : IRequestCounter
+    {
+        public Task<RequestCount> CountAsync(string userId, CancellationToken cancellationToken) =>
+            Task.FromResult(new RequestCount(2, TimeProvider.System.GetUtcNow() + endsIn));
+    }
+
     // The counter has its own fixed clock, so that a test can't straddle two minutes.
     private WebApplicationFactory<Program> WithOneQuestionAMinute(IRequestCounter counter) =>
         factory.WithWebHostBuilder(host => host

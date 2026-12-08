@@ -23,14 +23,21 @@ internal sealed class SharedMinuteLimiter(IRequestCounter counter, string userId
     protected override async ValueTask<RateLimitLease> AcquireAsyncCore(int permitCount, CancellationToken cancellationToken)
     {
         Interlocked.Exchange(ref _lastUsed, time.GetTimestamp());
-        if (await counter.CountAsync(userId, cancellationToken) <= limit)
+        var counted = await counter.CountAsync(userId, cancellationToken);
+        if (counted.Total <= limit)
         {
             return Lease.Granted;
         }
 
-        var now = time.GetUtcNow();
-        return new Lease(false, TimeSpan.FromSeconds(60 - now.Second));
+        return new Lease(false, RetryAfter(counted.WindowEnds, time.GetUtcNow()));
     }
+
+    /// <summary>
+    /// Whole seconds until the counted minute ends, and at least one: if it has already ended, because the store was
+    /// slow to answer, the next question will be counted in a new minute.
+    /// </summary>
+    internal static TimeSpan RetryAfter(DateTimeOffset windowEnds, DateTimeOffset now) =>
+        TimeSpan.FromSeconds(Math.Max(1, Math.Ceiling((windowEnds - now).TotalSeconds)));
 
     private sealed class Lease(bool acquired, TimeSpan? retryAfter) : RateLimitLease
     {
