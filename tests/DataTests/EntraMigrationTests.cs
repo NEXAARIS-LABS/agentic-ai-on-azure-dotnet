@@ -8,8 +8,8 @@ namespace AgenticAi.DataTests;
 
 /// <summary>
 /// The migrator's Microsoft Entra path, as in Azure, where the server accepts only Entra sign-in. SQL Server in a
-/// container has no Entra ID, so these tests check the statements it builds, without running them, and Azure proves
-/// that they run.
+/// container has no Entra ID and refuses to create an Entra user, so these tests check the statements it builds, without
+/// running them. Azure proves that they run, and that an Entra user already there is kept.
 /// </summary>
 [Collection<DataChain>]
 public class EntraMigrationTests(DataApp data)
@@ -75,25 +75,6 @@ public class EntraMigrationTests(DataApp data)
         finally
         {
             await ExecuteAsync(connection, $"DROP USER [{name}]; DROP LOGIN [{name}];");
-        }
-    }
-
-    [Fact]
-    public async Task Keeps_an_entra_user_that_already_has_the_identifier_and_only_makes_sure_of_the_role()
-    {
-        var name = $"entra-{Guid.NewGuid():n}";
-        var clientId = Guid.NewGuid().ToString();
-        await using var connection = await data.OpenAsAdministratorAsync(Cancellation);
-        await ExecuteAsync(connection, $"CREATE USER [{name}] WITH SID = {Sid(clientId)}, TYPE = E;");
-        try
-        {
-            var statements = await Migrator.ReaderUserStatementsAsync(connection, name, clientId, Cancellation);
-
-            Assert.Equal([$"ALTER ROLE reporting_reader ADD MEMBER [{name}]"], statements);
-        }
-        finally
-        {
-            await ExecuteAsync(connection, $"DROP USER [{name}];");
         }
     }
 
