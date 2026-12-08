@@ -1,4 +1,5 @@
 using System.ComponentModel.DataAnnotations;
+using Microsoft.Extensions.AI;
 
 namespace AgenticAi.Application;
 
@@ -13,6 +14,12 @@ public sealed class ModelOptions
 
     /// <summary>Set to false for models that reject temperature and top_p, such as some reasoning models.</summary>
     public bool AcceptsSampling { get; set; } = true;
+
+    /// <summary>
+    /// How much a reasoning model in Microsoft Foundry reasons before it answers, such as Low. Unset leaves the model's
+    /// own default. Ollama models are always asked not to reason (decision 12).
+    /// </summary>
+    public ReasoningEffort? ReasoningEffort { get; set; }
 
     /// <summary>Roughly how much of a conversation to send. Older messages are left out.</summary>
     [Range(1, 1_000_000)]

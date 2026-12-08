@@ -104,6 +104,18 @@ public class ChatModeTests
         Assert.DoesNotContain("ContentSafety__ReportChecks", off.Keys);
     }
 
+    [Fact]
+    public async Task Gives_the_api_the_azure_guards_endpoint_also_when_the_evaluation_asks_for_its_checks()
+    {
+        const string Endpoint = "https://content-safety.example.test/";
+        var plain = await EnvironmentAsync("--ContentSafety:Provider=Azure", $"--ContentSafety:Endpoint={Endpoint}");
+        var reporting = await EnvironmentAsync("--ContentSafety:Provider=Azure", $"--ContentSafety:Endpoint={Endpoint}", "--ContentSafety:ReportChecks=true");
+
+        Assert.Equal(Endpoint, plain["ContentSafety__Endpoint"]);
+        Assert.Equal(Endpoint, reporting["ContentSafety__Endpoint"]);
+        Assert.Equal("true", reporting["ContentSafety__ReportChecks"]);
+    }
+
     [Theory]
     [InlineData("local-gpu", "2")]
     [InlineData("small", null)]

@@ -158,7 +158,8 @@ if (builder.Configuration["ContentSafety:ReportChecks"] is { } reportChecks)
 {
     api.WithEnvironment("ContentSafety__ReportChecks", reportChecks);
 }
-else if (contentSafety == "Azure")
+
+if (contentSafety == "Azure")
 {
     api.WithEnvironment("ContentSafety__Endpoint", builder.Configuration["ContentSafety:Endpoint"]);
 }

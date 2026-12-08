@@ -99,12 +99,12 @@ public static class ModelRegistration
     private static IChatClient CreateClient(IServiceProvider services)
     {
         var provider = services.GetRequiredService<IOptions<ModelProviderOptions>>().Value;
-        var model = services.GetRequiredService<IOptions<ModelOptions>>().Value.Name;
+        var model = services.GetRequiredService<IOptions<ModelOptions>>().Value;
 
         return provider.Provider switch
         {
             ModelProvider.Foundry => CreateFoundryClient(provider, model),
-            _ => CreateOllamaClient(provider, model),
+            _ => CreateOllamaClient(provider, model.Name),
         };
     }
 
@@ -124,7 +124,7 @@ public static class ModelRegistration
                 .AddOllamaOption(OllamaOption.Think, false))
             .Build();
 
-    private static IChatClient CreateFoundryClient(ModelProviderOptions provider, string deployment)
+    private static IChatClient CreateFoundryClient(ModelProviderOptions provider, ModelOptions model)
     {
         var options = new OpenAIClientOptions
         {
@@ -135,8 +135,19 @@ public static class ModelRegistration
 
         // Microsoft's documented way to sign in with Entra ID. The constructor is still marked experimental.
 #pragma warning disable OPENAI001
-        return new OpenAI.Chat.ChatClient(deployment, SignIn(), options).AsIChatClient();
+        var client = new OpenAI.Chat.ChatClient(model.Name, SignIn(), options).AsIChatClient();
 #pragma warning restore OPENAI001
+        return new ChatClientBuilder(client).ConfigureOptions(options => WithReasoning(options, model.ReasoningEffort)).Build();
+    }
+
+    /// <summary>Asks for the configured reasoning effort, unless the request already chose one.</summary>
+    internal static void WithReasoning(ChatOptions options, ReasoningEffort? effort)
+    {
+        if (effort is not null && options.Reasoning?.Effort is null)
+        {
+            // A new object, so that options the caller holds are left as they were.
+            options.Reasoning = new ReasoningOptions { Effort = effort, Output = options.Reasoning?.Output };
+        }
     }
 
     private static IEmbeddingGenerator<string, Embedding<float>> CreateFoundryEmbeddingGenerator(
