@@ -1,26 +1,20 @@
 <policies>
-  <!-- In front of Foundry. Only the API's and the indexer's managed identities, with a token for Foundry. Each caller
-       has a token limit a minute and a daily quota, a hard stop for a session's model cost. The gateway then calls
-       Foundry with its own managed identity, which replaces the caller's token, so the caller is read from the token
-       first and kept for the limit and the metric. -->
+  <!-- In front of Foundry, for every operation. Only the API's and the indexer's managed identities, with a token for
+       Foundry. The caller is read from the token and kept for the operations' limits and metric, because the gateway
+       then calls Foundry with its own managed identity, which replaces the caller's token. -->
   <inbound>
     <base />
     <validate-azure-ad-token tenant-id="${tenant_id}" output-token-variable-name="token" failed-validation-httpcode="401" failed-validation-error-message="Only the app's services may call the models.">
-      <audiences>
-        <audience>https://ai.azure.com</audience>
-      </audiences>
       <client-application-ids>
 %{ for caller in callers ~}
         <application-id>${caller}</application-id>
 %{ endfor ~}
       </client-application-ids>
+      <audiences>
+        <audience>https://ai.azure.com</audience>
+      </audiences>
     </validate-azure-ad-token>
     <set-variable name="caller" value="@{ var claims = ((Jwt)context.Variables[&quot;token&quot;]).Claims; return claims.GetValueOrDefault(&quot;appid&quot;, claims.GetValueOrDefault(&quot;azp&quot;, &quot;unknown&quot;)); }" />
-    <llm-token-limit counter-key="@((string)context.Variables[&quot;caller&quot;])" tokens-per-minute="${tokens_per_minute}" token-quota="${tokens_per_day}" token-quota-period="Daily" estimate-prompt-tokens="false" remaining-quota-tokens-header-name="x-remaining-tokens-today" />
-    <llm-emit-token-metric namespace="agenticai">
-      <dimension name="API ID" />
-      <dimension name="Caller" value="@((string)context.Variables[&quot;caller&quot;])" />
-    </llm-emit-token-metric>
     <authentication-managed-identity resource="https://cognitiveservices.azure.com" client-id="${gateway_client_id}" />
   </inbound>
   <backend>

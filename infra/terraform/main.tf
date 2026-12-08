@@ -80,7 +80,7 @@ module "sql" {
 
   administrator = {
     name      = local.identity["migrator"].name
-    client_id = local.identity["migrator"].client_id
+    object_id = local.identity["migrator"].principal_id
   }
   log_analytics_workspace_id = module.monitoring.workspace_id
 }
@@ -137,7 +137,7 @@ module "monitoring" {
   daily_cap_gb              = var.log_daily_cap_gb
 
   # Everything that sends telemetry signs in with Entra ID, because Application Insights accepts no keys.
-  publishers = { for app in ["web", "api", "mcp", "indexer", "gateway"] : app => local.identity[app].principal_id }
+  publishers = { for app in ["web", "api", "mcp", "indexer", "migrator", "gateway"] : app => local.identity[app].principal_id }
 }
 
 # The models, in UK South, as Global Standard deployments: Microsoft may process a prompt in any of its regions.
@@ -188,10 +188,11 @@ module "gateway" {
   api_audiences        = [var.entra_client_ids.api, "api://${var.entra_client_ids.api}"]
   questions_per_minute = local.questions_per_minute
 
-  foundry_host      = module.foundry.host
-  model_callers     = [local.identity["api"].client_id, local.identity["indexer"].client_id]
-  tokens_per_minute = var.gateway_tokens_per_minute
-  tokens_per_day    = var.gateway_tokens_per_day
+  foundry_host               = module.foundry.host
+  model_callers              = [local.identity["api"].client_id, local.identity["indexer"].client_id]
+  tokens_per_minute          = var.gateway_tokens_per_minute
+  tokens_per_day             = var.gateway_tokens_per_day
+  embedding_calls_per_minute = var.gateway_embedding_calls_per_minute
 
   application_insights = {
     id                = module.monitoring.application_insights_id

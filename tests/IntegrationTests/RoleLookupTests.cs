@@ -1,5 +1,7 @@
 extern alias WebApp;
 
+using System.Net;
+using System.Net.Http.Json;
 using System.Security.Claims;
 using Microsoft.AspNetCore.Components.Authorization;
 using WebApp::AgenticAi.Web;
@@ -30,6 +32,30 @@ public sealed class RoleLookupTests
         using var cancel = new CancellationTokenSource(TimeSpan.FromMilliseconds(100));
 
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => api.GetRoleAsync(TimeSpan.FromMinutes(1), cancel.Token));
+    }
+
+    [Theory]
+    [InlineData("https://gateway.example.test/agents", "https://gateway.example.test/agents/account")]
+    [InlineData("https://gateway.example.test/agents/", "https://gateway.example.test/agents/account")]
+    [InlineData(null, "https+http://api/account")]
+    public async Task Asks_the_api_under_the_address_path(string? configured, string expected)
+    {
+        var recorder = new RecordsTheAddress();
+        var api = new ChatApi(new HttpClient(recorder) { BaseAddress = ChatApi.BaseAddress(configured) }, new SignedIn(), new SomeToken());
+
+        Assert.Equal("someone", await api.GetRoleAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken));
+        Assert.Equal(expected, recorder.Asked?.ToString());
+    }
+
+    private sealed class RecordsTheAddress : HttpMessageHandler
+    {
+        public Uri? Asked { get; private set; }
+
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            Asked = request.RequestUri;
+            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = JsonContent.Create(new { role = "someone" }) });
+        }
     }
 
     private sealed class NeverAnswers : HttpMessageHandler

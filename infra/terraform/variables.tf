@@ -207,6 +207,12 @@ variable "gateway_tokens_per_minute" {
   default     = 100000
 }
 
+variable "gateway_embedding_calls_per_minute" {
+  description = "The most embedding calls the API or the indexer may make in a minute, at the gateway. The embedding deployment's quota bounds the tokens."
+  type        = number
+  default     = 120
+}
+
 variable "gateway_tokens_per_day" {
   description = "The most model tokens the API or the indexer may use in a day, at the gateway: a hard stop for a session's model cost."
   type        = number

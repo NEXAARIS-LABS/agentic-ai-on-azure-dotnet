@@ -15,7 +15,7 @@ var auth = builder.AddSignIn();
 builder.Services.Configure<RouteHandlerOptions>(options => options.ThrowOnBadRequest = false);
 builder.Services.AddHttpClient<ChatApi>(client =>
 {
-    client.BaseAddress = new Uri("https+http://api");
+    client.BaseAddress = ChatApi.BaseAddress(builder.Configuration["ChatApi:BaseAddress"]);
 
     // The API decides how long to wait for the model.
     client.Timeout = Timeout.InfiniteTimeSpan;

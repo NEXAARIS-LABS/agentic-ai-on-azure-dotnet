@@ -43,10 +43,10 @@ variable "tags" {
 }
 
 variable "administrator" {
-  description = "The managed identity that administers the server, the migrator's: its name and client id. A service principal's sid in SQL is its client id."
+  description = "The managed identity that administers the server, the migrator's: its name and object (principal) id, which is what the server's administrator sid holds."
   type = object({
     name      = string
-    client_id = string
+    object_id = string
   })
 }
 
@@ -85,7 +85,7 @@ resource "azurerm_mssql_server" "main" {
 
   azuread_administrator {
     login_username              = var.administrator.name
-    object_id                   = var.administrator.client_id
+    object_id                   = var.administrator.object_id
     azuread_authentication_only = true
   }
 }

@@ -39,9 +39,20 @@ internal sealed record ChatMessage(
     VerifierVerdict? Verdict,
     IReadOnlyList<AgentUsage> Usage);
 
-/// <summary>Calls the API as the signed-in user, with a token for them on every request.</summary>
+/// <summary>
+/// Calls the API as the signed-in user, with a token for them on every request. The paths are relative, so that they
+/// keep the path of an address such as the gateway's chat API.
+/// </summary>
 internal sealed class ChatApi(HttpClient http, AuthenticationStateProvider authentication, IApiTokens tokens)
 {
+    /// <summary>
+    /// The API's address: ChatApi:BaseAddress if set, which in Azure is the gateway's chat API, or the API found by
+    /// service discovery. It always ends with a slash, or a relative path would replace the address's last segment.
+    /// </summary>
+    public static Uri BaseAddress(string? configured) => configured is { Length: > 0 } address
+        ? new Uri(address.EndsWith('/') ? address : address + "/")
+        : new Uri("https+http://api/");
+
     /// <summary>
     /// Streams the reply as events. "session" comes first, then on the multi-agent path "run" and "step". "tool" and
     /// "notice" come as they happen, then the text, "verdict", "usage", "refused" if the answer is the standard refusal,
@@ -49,7 +60,7 @@ internal sealed class ChatApi(HttpClient http, AuthenticationStateProvider authe
     /// </summary>
     /// <param name="sessionId">The conversation to continue. Null starts a new one.</param>
     public IAsyncEnumerable<SseItem<string>> StreamReplyAsync(string? sessionId, string message, CancellationToken cancellationToken) =>
-        StreamAsync(new HttpRequestMessage(HttpMethod.Post, "/chat") { Content = JsonContent.Create(new { message, sessionId }) }, cancellationToken);
+        StreamAsync(new HttpRequestMessage(HttpMethod.Post, "chat") { Content = JsonContent.Create(new { message, sessionId }) }, cancellationToken);
 
     /// <summary>
     /// Continues a multi-agent run that stopped. The events are as for a new reply, without "session". A run that has
@@ -59,7 +70,7 @@ internal sealed class ChatApi(HttpClient http, AuthenticationStateProvider authe
     {
         for (var attempt = 1; ; attempt++)
         {
-            using var request = new HttpRequestMessage(HttpMethod.Post, $"/chat/runs/{Uri.EscapeDataString(runId)}/resume");
+            using var request = new HttpRequestMessage(HttpMethod.Post, $"chat/runs/{Uri.EscapeDataString(runId)}/resume");
             using var response = await SendAsync(request, cancellationToken);
             if (response.StatusCode is HttpStatusCode.Conflict && attempt < 10)
             {
@@ -92,7 +103,7 @@ internal sealed class ChatApi(HttpClient http, AuthenticationStateProvider authe
         limit.CancelAfter(timeout);
         try
         {
-            using var request = new HttpRequestMessage(HttpMethod.Get, "/account");
+            using var request = new HttpRequestMessage(HttpMethod.Get, "account");
             using var response = await SendAsync(request, limit.Token);
             await EnsureSuccessAsync(response, limit.Token);
             return (await response.Content.ReadFromJsonAsync<AccountResponse>(limit.Token))?.Role;

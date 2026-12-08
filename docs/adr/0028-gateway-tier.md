@@ -24,15 +24,17 @@ Prices are from Microsoft's Retail Prices API, in pounds, for UK South, checked 
 ## Decision
 
 - **Basic v2, one unit**, with a user-assigned managed identity.
-- **The chat API**, at `/agents`, in front of the API. It checks the caller's Entra token for the API, limits each user or test client by its `oid` claim, and passes replies on as they stream (`buffer-response="false"`). The API checks the roles and keeps its own limits.
-- **The models API**, at `/models`, in front of Foundry. It accepts only the API's and the indexer's managed identities, with a token for Foundry (`https://ai.azure.com`). Each caller has a token limit a minute and a daily token quota (`llm-token-limit`, 6 million by default), a hard stop on a session's model cost. The gateway then calls Foundry with its own identity, which is the only one with a role on Foundry. Each caller's tokens are recorded as a metric (`llm-emit-token-metric`).
+- **The chat API**, at `/agents`, in front of the API, for the web app and the evaluation. It checks the caller's Entra token for the API, limits each user or test client by its `oid` claim, and passes replies on as they stream (`buffer-response="false"`). The API checks the roles and keeps its own limits.
+- **The models API**, at `/models`, in front of Foundry, with only the two operations the apps use. It accepts only the API's and the indexer's managed identities, with a token for Foundry (`https://ai.azure.com`). The gateway then calls Foundry with its own identity, which is the only one with a role on Foundry.
+  - **Chat completions:** each caller has a token limit a minute and a daily token quota (`llm-token-limit`, 6 million by default), a hard stop on a session's model cost. Each caller's tokens are recorded as a metric (`llm-emit-token-metric`).
+  - **Embeddings:** the LLM policies support chat completions and responses, not embeddings, so each caller has a limit of 120 calls a minute instead. The embedding deployment's quota of 50,000 tokens a minute bounds their cost, at $0.02 per million tokens.
 - **Logging without content.** The gateway logs to Application Insights with its managed identity, with no headers and no bodies, so no tokens, prompts or replies are logged.
 - **A warning wherever it is created.** The README's deploy section opens with the cost, and the deploy script prints it, with the teardown command, when it finishes or stops part-way.
 
 ## Consequences
 
 - A session costs about £0.94 for six hours of gateway. Left running, it would use the whole £114 monthly credit in a month.
-- Every model call goes through the gateway, so its token quota caps the model cost whatever the apps do.
+- Every model call goes through the gateway, so its daily token quota caps the chat model's cost whatever the apps do. Embeddings are capped by their deployment's quota instead.
 - On a streamed reply, the gateway estimates the tokens rather than reading them from the reply, so the limits are approximate.
 - The token metric's dimensions need custom metrics with dimensions turned on in Application Insights. That is checked on Azure, not in the Terraform.
 - API Management is purged when it is destroyed, so its name is free again at once.

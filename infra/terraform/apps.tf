@@ -1,7 +1,7 @@
 # The apps and jobs, from the images that .github/workflows/images.yml publishes. Every app scales to zero. The web
 # app and the API have external ingress: the web app for people, the API so that API Management Basic v2, which has
-# no way into an environment without a virtual network, can reach it. The API still needs a user's token, and keeps
-# its own limits. The MCP server and Data API builder are reachable only inside the environment. The secure profile
+# no way into an environment without a virtual network, can reach it. The web app calls the API through the gateway's
+# chat API, as any other caller does. The API still needs a user's token, and keeps its own limits. The MCP server and Data API builder are reachable only inside the environment. The secure profile
 # closes the API's public ingress.
 locals {
   app_names = { for app in ["web", "api", "mcp", "dab"] : app => "${module.naming.container_app}-${app}" }
@@ -9,7 +9,6 @@ locals {
   images    = { for name in ["web", "api", "mcp", "dab", "indexer", "migrator"] : name => "${var.image_registry}/${name}:${var.image_tag}" }
 
   # Addresses inside the environment. The module replaces {domain} with the environment's domain.
-  api_address = "https://${local.app_names["api"]}.{domain}"
   mcp_host    = "${local.app_names["mcp"]}.internal.{domain}"
   dab_address = "https://${local.app_names["dab"]}.internal.{domain}"
 
@@ -67,7 +66,7 @@ locals {
       env = merge(local.dotnet["web"], local.health, local.entra["web"], {
         # Container Apps ends TLS in front of the app, so the sign-in addresses must come from the forwarded headers.
         ASPNETCORE_FORWARDEDHEADERS_ENABLED = "true"
-        services__api__https__0             = local.api_address
+        ChatApi__BaseAddress                = "${local.gateway_url}/agents/"
       })
     }
 

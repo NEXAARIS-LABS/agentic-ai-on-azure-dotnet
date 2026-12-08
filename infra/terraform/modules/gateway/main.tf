@@ -1,8 +1,10 @@
 # API Management Basic v2 in front of the API and the models (decision 28). It is billed by the hour for as long as it
 # exists, about £3.76 a day, whatever the traffic. Two APIs:
 # - chat, in front of the API: a token for the API from Entra ID, a limit per user, and replies streamed as they come;
-# - models, in front of Foundry: only the API's and the indexer's managed identities, a token limit per minute and a
-#   daily token quota, a metric of the tokens used, and the gateway's own managed identity to call Foundry.
+# - models, in front of Foundry: only the API's and the indexer's managed identities, and the gateway's own managed
+#   identity to call Foundry. Chat completions have a token limit per minute, a daily token quota and a metric of the
+#   tokens used. The LLM policies don't support embeddings, so they have a limit on calls a minute instead, and the
+#   embedding deployment's own quota bounds their tokens. Only those two operations exist.
 # Request and response bodies are never logged, so prompts and replies stay out of Application Insights.
 terraform {
   required_version = "~> 1.17"
@@ -85,6 +87,11 @@ variable "model_callers" {
 
 variable "tokens_per_minute" {
   description = "The most model tokens a caller may use in a minute."
+  type        = number
+}
+
+variable "embedding_calls_per_minute" {
+  description = "The most embedding calls a caller may make in a minute."
   type        = number
 }
 
@@ -195,17 +202,36 @@ locals {
         tenant_id         = var.tenant_id
         callers           = var.model_callers
         gateway_client_id = var.identity.client_id
-        tokens_per_minute = var.tokens_per_minute
-        tokens_per_day    = var.tokens_per_day
       })
     }
   }
 
-  operations = merge([
-    for api in keys(local.apis) : {
-      for method in local.methods : "${api}-${lower(method)}" => { api = api, method = method }
-    }
-  ]...)
+  # The chat API passes on every path and method: the API decides what exists. The models API has only the two
+  # operations the apps use, each with its own limits.
+  operations = merge(
+    { for method in local.methods : "chat-${lower(method)}" => { api = "chat", method = method, url = "/*", display = "${method} anything", policy = null } },
+    {
+      models-chat-completions = {
+        api     = "models"
+        method  = "POST"
+        url     = "/chat/completions"
+        display = "Chat completions"
+        policy = templatefile("${path.module}/policies/models-chat.xml", {
+          tokens_per_minute = var.tokens_per_minute
+          tokens_per_day    = var.tokens_per_day
+        })
+      }
+      models-embeddings = {
+        api     = "models"
+        method  = "POST"
+        url     = "/embeddings"
+        display = "Embeddings"
+        policy = templatefile("${path.module}/policies/models-embeddings.xml", {
+          calls_per_minute = var.embedding_calls_per_minute
+        })
+      }
+    },
+  )
 }
 
 # Looped over by name, because the policies hold the tenant id, which is sensitive.
@@ -223,17 +249,28 @@ resource "azurerm_api_management_api" "api" {
   subscription_required = false
 }
 
-# Every path and method is passed on: the API and Foundry decide what exists.
-resource "azurerm_api_management_api_operation" "all" {
+resource "azurerm_api_management_api_operation" "operation" {
   for_each = local.operations
 
   operation_id        = each.key
   api_name            = azurerm_api_management_api.api[each.value.api].name
   api_management_name = azurerm_api_management.main.name
   resource_group_name = var.resource_group_name
-  display_name        = "${each.value.method} anything"
+  display_name        = each.value.display
   method              = each.value.method
-  url_template        = "/*"
+  url_template        = each.value.url
+}
+
+resource "azurerm_api_management_api_operation_policy" "operation" {
+  for_each = { for name, operation in local.operations : name => operation if operation.policy != null }
+
+  api_name            = azurerm_api_management_api_operation.operation[each.key].api_name
+  operation_id        = azurerm_api_management_api_operation.operation[each.key].operation_id
+  api_management_name = azurerm_api_management.main.name
+  resource_group_name = var.resource_group_name
+  xml_content         = each.value.policy
+
+  depends_on = [azurerm_api_management_api_policy.api]
 }
 
 resource "azurerm_api_management_api_policy" "api" {
