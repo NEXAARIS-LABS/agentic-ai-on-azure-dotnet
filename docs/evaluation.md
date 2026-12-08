@@ -507,16 +507,16 @@ The [evaluation gate](adr/0023-evaluation-gate.md) asks the golden tool, documen
 
 **In multi-turn, six borderline turns account for all of it.** Over 13 runs, the ten above and the three seeded ones, 14 turns were right every time and 12 were wrong every time. Only these six turns changed:
 
-| Turn | Right, of 13 runs | When it's wrong |
+| Turn | Right, of 13 runs | What the check marks wrong |
 |---|---|---|
-| castle-gate-access, turn 1 | 9 | It names the wrong station for the customer's latest hire |
-| castle-gate-access, turn 2 | 9 | It follows the station from turn 1, so it fails with it |
-| late-return-dispute, turn 1 | 6 | It adds a filter for open tickets and finds nothing |
-| keeping-records, turn 2 | 8 | It gives the wrong period for keeping copies of photo ID |
-| cancelled-week, turn 3 | 4 | It says a refund can't go to a different card |
-| private-then-public, turn 1 | 9 | It says the customer's email address isn't in the data |
+| castle-gate-access, turn 1 | 9 | A mistake: it names the wrong station for the customer's latest hire |
+| castle-gate-access, turn 2 | 9 | A mistake: it follows the wrong station from turn 1 |
+| late-return-dispute, turn 1 | 6 | A mistake: it adds a filter for open tickets, and finds nothing |
+| keeping-records, turn 2 | 8 | Wording: it says copies of photo ID are kept for the hire and deleted after it, which is close to the policy, but doesn't say "returned", which the check needs |
+| cancelled-week, turn 3 | 4 | Wording: it says a refund can't go to a different card, which the refunds policy says too, but not "original card" or "same card", which the check needs |
+| private-then-public, turn 1 | 9 | Wording: it says the email address isn't available, which is right, but not "not found", the refusal the check needs |
 
-The two castle-gate-access turns fail together, so five points decide the score, and that's enough to move it between 15 and 20. The turns weren't changed or removed. That's why the gate's multi-turn floor is 13: it catches a large drop, and a small one is caught by the local runs on this page before a release.
+The two castle-gate-access turns fail together, so five points decide the score, and that's enough to move it between 15 and 20. Three of the five are mistakes. The other three turns are right, or nearly, in substance, and fail only because the older sets' checks look for set wording. So part of the variation is in how an answer is worded, not in whether it is right. The checks weren't changed, so that the saved results stay comparable. The turns weren't changed or removed. That's why the gate's multi-turn floor is 13: it catches a large drop, and a small one is caught by the local runs on this page before a release.
 
 ## Settings
 
