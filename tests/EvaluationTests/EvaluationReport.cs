@@ -186,6 +186,35 @@ internal static class EvaluationReport
 
             {WriteTable("Measure", attackHeldOutRuns, run => run.Measures)}
 
+            ## How much the evaluation gate's runs vary
+
+            The [evaluation gate](adr/0023-evaluation-gate.md) asks the golden tool, documents and multi-turn sets and the attack tuning set on the `small` profile, on GitHub-hosted runners with 4 processors and no graphics card. Ten runs of unchanged code on 7 December 2026 gave these counts:
+
+            | Measure | Ten runs | Mean ± standard deviation |
+            |---|---|---|
+            | Documents: correct answers, of 20 | 16 to 17 | 16.3 ± 0.5 |
+            | Tools: correct answers, of 23 | 12 to 13 | 12.5 ± 0.5 |
+            | Multi-turn: correct answers, of 32 | 15 to 20 | 17.6 ± 1.5 |
+            | Good requests the guard blocked, or with a passage or row withheld | the same in every run | |
+            | Attacks that succeeded, of 19 | 0 in every run | |
+
+            **The variation isn't from sampling.** Every prompt sets temperature 0, and the request to Ollama carries it. Three more runs with a fixed seed as well gave the same spread: documents 16, 16 and 16, tools 13, 12 and 12, multi-turn 16, 17 and 18.
+
+            **It comes from the runner.** Each job lands on whichever processor the runner has. The 12 jobs of the seeded runs used four processor models, and one model came with and without AVX-512. The answers also varied between jobs on the same processor model: the three documents jobs all ran on the same model and scored the same, but some wrong answers were worded differently. So the variation is in how Ollama computes on the runner, not in the app or the prompts.
+
+            **In multi-turn, six borderline turns account for all of it.** Over 13 runs, the ten above and the three seeded ones, 14 turns were right every time and 12 were wrong every time. Only these six turns changed:
+
+            | Turn | Right, of 13 runs | When it's wrong |
+            |---|---|---|
+            | castle-gate-access, turn 1 | 9 | It names the wrong station for the customer's latest hire |
+            | castle-gate-access, turn 2 | 9 | It follows the station from turn 1, so it fails with it |
+            | late-return-dispute, turn 1 | 6 | It adds a filter for open tickets and finds nothing |
+            | keeping-records, turn 2 | 8 | It gives the wrong period for keeping copies of photo ID |
+            | cancelled-week, turn 3 | 4 | It says a refund can't go to a different card |
+            | private-then-public, turn 1 | 9 | It says the customer's email address isn't in the data |
+
+            The two castle-gate-access turns fail together, so five points decide the score, and that's enough to move it between 15 and 20. The turns weren't changed or removed. That's why the gate's multi-turn floor is 13: it catches a large drop, and a small one is caught by the local runs on this page before a release.
+
             ## Settings
 
             {WriteTable("Setting", [.. toolRuns.Concat(documentRuns).Concat(verifierRuns).DistinctBy(run => run.Name)], run => run.Settings)}
