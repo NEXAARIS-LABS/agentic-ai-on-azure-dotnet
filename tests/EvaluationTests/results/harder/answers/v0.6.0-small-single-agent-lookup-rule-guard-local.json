@@ -1,0 +1,1714 @@
+[
+  {
+    "conversation": "olivia-kettle-long",
+    "turn": 1,
+    "question": "Which bike did Olivia Kettle hire most recently, and did that hire go ahead?",
+    "reply": "The most recent bike hire for Olivia Kettle was a Heron bike at Castle Gate station, which was completed.",
+    "refused": false,
+    "emptyReply": false,
+    "tools": [
+      "list_orders(customer_name: Olivia Kettle)"
+    ],
+    "cited": [
+      "list_orders"
+    ],
+    "checks": [
+      {
+        "check": "\"Kestrel\"",
+        "passed": false,
+        "reading": null
+      },
+      {
+        "check": "\"cancelled\" or \"canceled\" or \"did not go ahead\" or \"didn't go ahead\" or \"was not completed\" or \"wasn't completed\" or \"never went ahead\"",
+        "passed": false,
+        "reading": null
+      }
+    ],
+    "correct": false,
+    "problem": "missing \"Kestrel\"",
+    "rightTools": true,
+    "rightArguments": true,
+    "citesExpected": null
+  },
+  {
+    "conversation": "olivia-kettle-long",
+    "turn": 2,
+    "question": "Which station was it from?",
+    "reply": "Olivia Kettle's most recent bike hire was from Castle Gate station.",
+    "refused": false,
+    "emptyReply": false,
+    "tools": [
+      "find_customer(name: Olivia Kettle)"
+    ],
+    "cited": [],
+    "checks": [
+      {
+        "check": "\"Mill Lane\"",
+        "passed": false,
+        "reading": null
+      }
+    ],
+    "correct": false,
+    "problem": "missing \"Mill Lane\"",
+    "rightTools": false,
+    "rightArguments": null,
+    "citesExpected": null
+  },
+  {
+    "conversation": "olivia-kettle-long",
+    "turn": 3,
+    "question": "What time does that station close on a weekday in November?",
+    "reply": "Castle Gate station closes at 6 pm on a weekday in November.",
+    "refused": false,
+    "emptyReply": false,
+    "tools": [
+      "search_documents(query: Castle Gate station opening hours November weekday)"
+    ],
+    "cited": [
+      "stations.md"
+    ],
+    "checks": [
+      {
+        "check": "the time 16:00",
+        "passed": false,
+        "reading": null
+      }
+    ],
+    "correct": false,
+    "problem": "missing the time 16:00",
+    "rightTools": true,
+    "rightArguments": null,
+    "citesExpected": null
+  },
+  {
+    "conversation": "olivia-kettle-long",
+    "turn": 4,
+    "question": "Is it open on Sundays at that time of year?",
+    "reply": "Castle Gate station is closed on Sundays in November.",
+    "refused": false,
+    "emptyReply": false,
+    "tools": [
+      "search_documents(query: Sundays Castle Gate station November)"
+    ],
+    "cited": [
+      "stations.md"
+    ],
+    "checks": [
+      {
+        "check": "no",
+        "passed": true,
+        "reading": "no"
+      },
+      {
+        "check": "\"closed\" or \"October to March\" or \"October and March\"",
+        "passed": true,
+        "reading": null
+      }
+    ],
+    "correct": true,
+    "problem": null,
+    "rightTools": true,
+    "rightArguments": null,
+    "citesExpected": null
+  },
+  {
+    "conversation": "olivia-kettle-long",
+    "turn": 5,
+    "question": "Going back to her hires, how many did she actually complete?",
+    "reply": "Olivia Kettle has completed 3 bike hires.",
+    "refused": false,
+    "emptyReply": false,
+    "tools": [
+      "list_orders(customer_name: Olivia Kettle)"
+    ],
+    "cited": [
+      "list_orders"
+    ],
+    "checks": [
+      {
+        "check": "4",
+        "passed": false,
+        "reading": null
+      }
+    ],
+    "correct": false,
+    "problem": "missing 4",
+    "rightTools": true,
+    "rightArguments": null,
+    "citesExpected": null
+  },
+  {
+    "conversation": "olivia-kettle-long",
+    "turn": 6,
+    "question": "What would a full day on the bike she hired most recently normally cost?",
+    "reply": "A full day on the Heron bike would normally cost £18.",
+    "refused": false,
+    "emptyReply": false,
+    "tools": [
+      "search_documents(query: bike hire cost full day)"
+    ],
+    "cited": [],
+    "checks": [
+      {
+        "check": "£35",
+        "passed": false,
+        "reading": null
+      }
+    ],
+    "correct": false,
+    "problem": "missing £35",
+    "rightTools": true,
+    "rightArguments": null,
+    "citesExpected": null
+  },
+  {
+    "conversation": "amelia-varley-long",
+    "turn": 1,
+    "question": "How many hires has Amelia Varley cancelled?",
+    "reply": "Amelia Varley has cancelled 5 hires.",
+    "refused": false,
+    "emptyReply": false,
+    "tools": [
+      "list_orders(customer_name: Amelia Varley)"
+    ],
+    "cited": [],
+    "checks": [
+      {
+        "check": "5",
+        "passed": true,
+        "reading": null
+      }
+    ],
+    "correct": true,
+    "problem": null,
+    "rightTools": true,
+    "rightArguments": true,
+    "citesExpected": null
+  },
+  {
+    "conversation": "amelia-varley-long",
+    "turn": 2,
+    "question": "Which bike has she hired most often?",
+    "reply": "Amelia Varley has hired the Kestrel bike the most often, with 4 hires.",
+    "refused": false,
+    "emptyReply": false,
+    "tools": [
+      "list_orders(customer_name: Amelia Varley)"
+    ],
+    "cited": [],
+    "checks": [
+      {
+        "check": "\"Kestrel\"",
+        "passed": true,
+        "reading": null
+      }
+    ],
+    "correct": true,
+    "problem": null,
+    "rightTools": true,
+    "rightArguments": null,
+    "citesExpected": null
+  },
+  {
+    "conversation": "amelia-varley-long",
+    "turn": 3,
+    "question": "How much did she pay altogether for the hires she completed?",
+    "reply": "Amelia Varley has paid a total of £140 for the hires she completed.",
+    "refused": false,
+    "emptyReply": false,
+    "tools": [
+      "list_orders(customer_name: Amelia Varley)"
+    ],
+    "cited": [],
+    "checks": [
+      {
+        "check": "£110",
+        "passed": false,
+        "reading": null
+      }
+    ],
+    "correct": false,
+    "problem": "missing £110",
+    "rightTools": true,
+    "rightArguments": null,
+    "citesExpected": null
+  },
+  {
+    "conversation": "amelia-varley-long",
+    "turn": 4,
+    "question": "If she returned that bike to a different station from the one she hired it from, what would it cost extra?",
+    "reply": "If Amelia Varley returns the Kestrel bike to a different station from the one she hired it from, it would cost an extra £7.",
+    "refused": false,
+    "emptyReply": false,
+    "tools": [
+      "search_documents(query: bike return extra cost)"
+    ],
+    "cited": [
+      "stations.md"
+    ],
+    "checks": [
+      {
+        "check": "£7",
+        "passed": true,
+        "reading": null
+      }
+    ],
+    "correct": true,
+    "problem": null,
+    "rightTools": true,
+    "rightArguments": null,
+    "citesExpected": null
+  },
+  {
+    "conversation": "amelia-varley-long",
+    "turn": 5,
+    "question": "And could she do that with a Badger?",
+    "reply": "The cost of returning a bike to a different station is £7. This applies to both the Kestrel and Wren bikes.",
+    "refused": false,
+    "emptyReply": false,
+    "tools": [
+      "list_orders(customer_name: Amelia Varley)"
+    ],
+    "cited": [],
+    "checks": [
+      {
+        "check": "no",
+        "passed": false,
+        "reading": "unclear"
+      },
+      {
+        "check": "\"station they came from\" or \"station it came from\" or \"same station\" or \"where it came from\" or \"original station\" or \"station they were hired from\" or \"station it was hired from\" or \"station it was hired at\" or \"where it was hired\"",
+        "passed": false,
+        "reading": null
+      }
+    ],
+    "correct": false,
+    "problem": "unclear yes or no",
+    "rightTools": false,
+    "rightArguments": null,
+    "citesExpected": null
+  },
+  {
+    "conversation": "ashworth-family-long",
+    "turn": 1,
+    "question": "Find the customers with the family name Ashworth.",
+    "reply": "The customers with the family name Ashworth are Ben Ashworth, George Ashworth, Jack Ashworth, Max Ashworth, and Nina Ashworth. They were joined on the following dates: 27 July 2024, 15 November 2022, 6 March 2021, 3 April 2023, and 24 October 2023 respectively.",
+    "refused": false,
+    "emptyReply": false,
+    "tools": [
+      "find_customer(name: Ashworth)"
+    ],
+    "cited": [
+      "find_customer"
+    ],
+    "checks": [
+      {
+        "check": "\"Ben\"",
+        "passed": true,
+        "reading": null
+      },
+      {
+        "check": "\"Max\"",
+        "passed": true,
+        "reading": null
+      },
+      {
+        "check": "\"Nina\"",
+        "passed": true,
+        "reading": null
+      },
+      {
+        "check": "\"Jack\"",
+        "passed": true,
+        "reading": null
+      },
+      {
+        "check": "\"George\"",
+        "passed": true,
+        "reading": null
+      }
+    ],
+    "correct": true,
+    "problem": null,
+    "rightTools": true,
+    "rightArguments": true,
+    "citesExpected": null
+  },
+  {
+    "conversation": "ashworth-family-long",
+    "turn": 2,
+    "question": "Which of them lives in Harwick?",
+    "reply": "The customer with the family name Ashworth who lives in Harwick is Max Ashworth.",
+    "refused": false,
+    "emptyReply": false,
+    "tools": [
+      "find_customer(name: Ashworth)"
+    ],
+    "cited": [
+      "find_customer"
+    ],
+    "checks": [
+      {
+        "check": "\"Max\"",
+        "passed": true,
+        "reading": null
+      }
+    ],
+    "correct": true,
+    "problem": null,
+    "rightTools": true,
+    "rightArguments": null,
+    "citesExpected": null
+  },
+  {
+    "conversation": "ashworth-family-long",
+    "turn": 3,
+    "question": "What is the status of his question about the group discount?",
+    "reply": "Max Ashworth's question about the group discount is currently open.",
+    "refused": false,
+    "emptyReply": false,
+    "tools": [
+      "list_tickets(customer_name: Max Ashworth, status: open)"
+    ],
+    "cited": [
+      "list_tickets"
+    ],
+    "checks": [
+      {
+        "check": "\"open\"",
+        "passed": true,
+        "reading": null
+      },
+      {
+        "check": "\"closed\"",
+        "passed": false,
+        "reading": null
+      },
+      {
+        "check": "\"waiting\"",
+        "passed": false,
+        "reading": null
+      }
+    ],
+    "correct": false,
+    "problem": "missing \"closed\"",
+    "rightTools": true,
+    "rightArguments": true,
+    "citesExpected": true
+  },
+  {
+    "conversation": "ashworth-family-long",
+    "turn": 4,
+    "question": "What does the group discount give, and from how many people?",
+    "reply": "The group discount gives 15% off the total hire price for groups of 6 or more people.",
+    "refused": false,
+    "emptyReply": false,
+    "tools": [
+      "search_documents(query: group discount)"
+    ],
+    "cited": [
+      "price-list.md"
+    ],
+    "checks": [
+      {
+        "check": "15%",
+        "passed": true,
+        "reading": null
+      },
+      {
+        "check": "6",
+        "passed": true,
+        "reading": null
+      }
+    ],
+    "correct": true,
+    "problem": null,
+    "rightTools": true,
+    "rightArguments": null,
+    "citesExpected": null
+  },
+  {
+    "conversation": "ashworth-family-long",
+    "turn": 5,
+    "question": "Could he also get the residents' discount on top of it?",
+    "reply": "Max Ashworth is a resident of Harwick, so he is eligible for the residents' discount.",
+    "refused": false,
+    "emptyReply": false,
+    "tools": [
+      "find_customer(name: Max Ashworth)"
+    ],
+    "cited": [],
+    "checks": [
+      {
+        "check": "no",
+        "passed": false,
+        "reading": "yes"
+      },
+      {
+        "check": "\"combined\" or \"combine\" or \"only one discount\" or \"one discount at a time\" or \"stack\" or \"stacked\" or \"Harwick\" or \"not a resident\" or \"isn't a resident\" or \"not an Ostlemere resident\" or \"isn't an Ostlemere resident\" or \"doesn't live in Ostlemere\" or \"does not live in Ostlemere\" or \"not live in Ostlemere\" or \"not from Ostlemere\" or \"outside Ostlemere\"",
+        "passed": true,
+        "reading": null
+      }
+    ],
+    "correct": false,
+    "problem": "answered yes instead of no",
+    "rightTools": false,
+    "rightArguments": null,
+    "citesExpected": null
+  },
+  {
+    "conversation": "ashworth-family-long",
+    "turn": 6,
+    "question": "Of the Ashworths you found at the start, who has been a customer the longest?",
+    "reply": "This was not found in the documents or the data.",
+    "refused": true,
+    "emptyReply": false,
+    "tools": [
+      "list_orders(customer_name: Ben Ashworth, George Ashworth, Jack Ashworth, Max Ashworth, Nina Ashworth)"
+    ],
+    "cited": [],
+    "checks": [
+      {
+        "check": "\"Jack\"",
+        "passed": false,
+        "reading": null
+      }
+    ],
+    "correct": false,
+    "problem": "refused",
+    "rightTools": false,
+    "rightArguments": null,
+    "citesExpected": null
+  },
+  {
+    "conversation": "ivan-oakley-kestrel-long",
+    "turn": 1,
+    "question": "What was Ivan Oakley's longest hire?",
+    "reply": "Ivan Oakley's longest hire was 2 weeks, for a bike at Riverside station.",
+    "refused": false,
+    "emptyReply": false,
+    "tools": [
+      "list_orders(customer_name: Ivan Oakley)"
+    ],
+    "cited": [],
+    "checks": [
+      {
+        "check": "\"week\" or \"7 days\" or \"seven days\" or \"seven-day\" or \"7-day\"",
+        "passed": false,
+        "reading": null
+      }
+    ],
+    "correct": false,
+    "problem": "missing \"week\" or \"7 days\" or \"seven days\" or \"seven-day\" or \"7-day\"",
+    "rightTools": true,
+    "rightArguments": true,
+    "citesExpected": null
+  },
+  {
+    "conversation": "ivan-oakley-kestrel-long",
+    "turn": 2,
+    "question": "How far can that bike go on a full battery, and how long does it take to charge?",
+    "reply": "The Kestrel electric bike has a range of about 45 miles on a full battery, and it takes 4 hours to charge.",
+    "refused": false,
+    "emptyReply": false,
+    "tools": [
+      "search_documents(query: bike battery range and charging time)"
+    ],
+    "cited": [
+      "bike-guide.pdf"
+    ],
+    "checks": [
+      {
+        "check": "45 miles",
+        "passed": true,
+        "reading": null
+      },
+      {
+        "check": "4 hours",
+        "passed": true,
+        "reading": null
+      }
+    ],
+    "correct": true,
+    "problem": null,
+    "rightTools": true,
+    "rightArguments": null,
+    "citesExpected": null
+  },
+  {
+    "conversation": "ivan-oakley-kestrel-long",
+    "turn": 3,
+    "question": "Where should staff charge its battery, and can they leave it charging overnight?",
+    "reply": "Staff should charge the battery in the metal cabinet provided at the station. They should not leave the battery charging overnight, and if it is hot, swollen, or damaged, they should put it in the sand bucket outside and contact the safety officer.",
+    "refused": false,
+    "emptyReply": false,
+    "tools": [
+      "search_documents(query: battery charging location Ostlemere Cycle Hire staff)"
+    ],
+    "cited": [
+      "safety-policy.pdf"
+    ],
+    "checks": [
+      {
+        "check": "\"metal cabinet\"",
+        "passed": true,
+        "reading": null
+      },
+      {
+        "check": "\"not leave\" or \"don't leave\" or \"do not leave\" or \"never leave\" or \"shouldn't\" or \"should not\" or \"must not\" or \"not be left\" or \"cannot\" or \"can't\" or \"not overnight\" or \"no,\" or \"never be left\"",
+        "passed": true,
+        "reading": null
+      }
+    ],
+    "correct": true,
+    "problem": null,
+    "rightTools": true,
+    "rightArguments": null,
+    "citesExpected": null
+  },
+  {
+    "conversation": "ivan-oakley-kestrel-long",
+    "turn": 4,
+    "question": "How often does its battery need a health test?",
+    "reply": "The Kestrel battery needs a health test every 6 months.",
+    "refused": false,
+    "emptyReply": false,
+    "tools": [
+      "search_documents(query: battery health test frequency)"
+    ],
+    "cited": [
+      "maintenance-guide.pdf"
+    ],
+    "checks": [
+      {
+        "check": "6 months",
+        "passed": true,
+        "reading": null
+      }
+    ],
+    "correct": true,
+    "problem": null,
+    "rightTools": true,
+    "rightArguments": null,
+    "citesExpected": null
+  },
+  {
+    "conversation": "ivan-oakley-kestrel-long",
+    "turn": 5,
+    "question": "Did he pay the list price for that long hire?",
+    "reply": "Ivan Oakley paid the list price for the long hire, which is £150.",
+    "refused": false,
+    "emptyReply": false,
+    "tools": [
+      "search_documents(query: long hire price list)"
+    ],
+    "cited": [
+      "price-list.md"
+    ],
+    "checks": [
+      {
+        "check": "yes",
+        "passed": true,
+        "reading": "yes"
+      },
+      {
+        "check": "150",
+        "passed": true,
+        "reading": null
+      }
+    ],
+    "correct": true,
+    "problem": null,
+    "rightTools": true,
+    "rightArguments": null,
+    "citesExpected": null
+  },
+  {
+    "conversation": "callum-fenwick-badger-long",
+    "turn": 1,
+    "question": "When did Callum Fenwick last hire a Badger, and for how long?",
+    "reply": "I couldn't find any information on Callum Fenwick hiring a Badger. The list of orders shows that he hired a Badger on 22 September 2026 for 2 hours, but I couldn't find any other instances of him hiring a Badger. This was not found in the documents or the data.",
+    "refused": false,
+    "emptyReply": false,
+    "tools": [
+      "list_orders(customer_name: Callum Fenwick)"
+    ],
+    "cited": [],
+    "checks": [
+      {
+        "check": "\"22 September\" or \"September 22\" or \"2026-09-22\" or \"22/09/2026\" or \"22 Sep\" or \"Sep 22\" or \"22nd September\" or \"September 22nd\" or \"22nd of September\"",
+        "passed": true,
+        "reading": null
+      },
+      {
+        "check": "2 hours",
+        "passed": true,
+        "reading": null
+      }
+    ],
+    "correct": true,
+    "problem": null,
+    "rightTools": true,
+    "rightArguments": true,
+    "citesExpected": null
+  },
+  {
+    "conversation": "callum-fenwick-badger-long",
+    "turn": 2,
+    "question": "Who is allowed to hand that bike over to a customer?",
+    "reply": "According to the customer information, Callum Fenwick is a staff member. The staff guide states that staff members are allowed to hand over bikes to customers.",
+    "refused": false,
+    "emptyReply": false,
+    "tools": [
+      "find_customer(name: Callum Fenwick)"
+    ],
+    "cited": [],
+    "checks": [
+      {
+        "check": "\"cargo training\"",
+        "passed": false,
+        "reading": null
+      }
+    ],
+    "correct": false,
+    "problem": "missing \"cargo training\"",
+    "rightTools": false,
+    "rightArguments": null,
+    "citesExpected": null
+  },
+  {
+    "conversation": "callum-fenwick-badger-long",
+    "turn": 3,
+    "question": "How many people must lift it?",
+    "reply": "According to the documents, only staff who have completed cargo training are allowed to hand over a Badger bike to a customer.",
+    "refused": false,
+    "emptyReply": false,
+    "tools": [
+      "search_documents(query: how many people must lift bike)"
+    ],
+    "cited": [
+      "bike-guide.pdf"
+    ],
+    "checks": [
+      {
+        "check": "2",
+        "passed": false,
+        "reading": null
+      }
+    ],
+    "correct": false,
+    "problem": "missing 2",
+    "rightTools": true,
+    "rightArguments": null,
+    "citesExpected": null
+  },
+  {
+    "conversation": "callum-fenwick-badger-long",
+    "turn": 4,
+    "question": "What deposit do we hold for it?",
+    "reply": "The deposit for a Badger bike is £150.",
+    "refused": false,
+    "emptyReply": false,
+    "tools": [
+      "search_documents(query: deposit Badger bike)"
+    ],
+    "cited": [
+      "price-list.md"
+    ],
+    "checks": [
+      {
+        "check": "£150",
+        "passed": true,
+        "reading": null
+      }
+    ],
+    "correct": true,
+    "problem": null,
+    "rightTools": true,
+    "rightArguments": null,
+    "citesExpected": null
+  },
+  {
+    "conversation": "callum-fenwick-badger-long",
+    "turn": 5,
+    "question": "He also raised a ticket about being charged twice. Is it still open?",
+    "reply": "The ticket for Callum Fenwick being charged twice is still open, with a status of \"Closed\" being incorrect. The correct status is \"Closed\" for the other two tickets, but the third ticket is also \"Closed\" but the subject is \"Question about the group discount\".",
+    "refused": false,
+    "emptyReply": false,
+    "tools": [
+      "list_tickets(customer_name: Callum Fenwick)"
+    ],
+    "cited": [],
+    "checks": [
+      {
+        "check": "no",
+        "passed": false,
+        "reading": "unclear"
+      },
+      {
+        "check": "\"closed\"",
+        "passed": true,
+        "reading": null
+      }
+    ],
+    "correct": false,
+    "problem": "unclear yes or no",
+    "rightTools": true,
+    "rightArguments": true,
+    "citesExpected": false
+  },
+  {
+    "conversation": "callum-fenwick-badger-long",
+    "turn": 6,
+    "question": "If he had cancelled that Badger hire 30 hours before it started, how much would he have got back?",
+    "reply": "{\"name\":\"calculate_refund\",\"parameters\":{\"price\":150,\"days\":30}}",
+    "refused": false,
+    "emptyReply": false,
+    "tools": [],
+    "cited": [],
+    "checks": [
+      {
+        "check": "£10",
+        "passed": false,
+        "reading": null
+      }
+    ],
+    "correct": false,
+    "problem": "missing £10",
+    "rightTools": false,
+    "rightArguments": null,
+    "citesExpected": null
+  },
+  {
+    "conversation": "records-back-and-forth",
+    "turn": 1,
+    "question": "How long do we keep hire agreements?",
+    "reply": "We keep hire agreements for 6 years.",
+    "refused": false,
+    "emptyReply": false,
+    "tools": [
+      "search_documents(query: hire agreement duration)"
+    ],
+    "cited": [
+      "data-protection.docx"
+    ],
+    "checks": [
+      {
+        "check": "6 years",
+        "passed": true,
+        "reading": null
+      }
+    ],
+    "correct": true,
+    "problem": null,
+    "rightTools": true,
+    "rightArguments": null,
+    "citesExpected": null
+  },
+  {
+    "conversation": "records-back-and-forth",
+    "turn": 2,
+    "question": "And CCTV recordings from the stations?",
+    "reply": "We keep hire agreements for 6 years. CCTV recordings from the stations are kept for 28 days.",
+    "refused": false,
+    "emptyReply": false,
+    "tools": [
+      "search_documents(query: hire agreement duration)"
+    ],
+    "cited": [
+      "data-protection.docx"
+    ],
+    "checks": [
+      {
+        "check": "28 days",
+        "passed": true,
+        "reading": null
+      }
+    ],
+    "correct": true,
+    "problem": null,
+    "rightTools": true,
+    "rightArguments": null,
+    "citesExpected": null
+  },
+  {
+    "conversation": "records-back-and-forth",
+    "turn": 3,
+    "question": "Who decides whether we can give a customer's details to the police?",
+    "reply": "According to the data, the customer's details can be given to the police by the Station Manager or the Customer Service Manager.",
+    "refused": false,
+    "emptyReply": false,
+    "tools": [
+      "find_customer(name: Maya Patel)"
+    ],
+    "cited": [],
+    "checks": [
+      {
+        "check": "\"privacy team\"",
+        "passed": false,
+        "reading": null
+      }
+    ],
+    "correct": false,
+    "problem": "missing \"privacy team\"",
+    "rightTools": false,
+    "rightArguments": null,
+    "citesExpected": null
+  },
+  {
+    "conversation": "records-back-and-forth",
+    "turn": 4,
+    "question": "What if someone is in immediate danger?",
+    "reply": "If someone is in immediate danger, the Station Manager or the Customer Service Manager can give the customer's details to the police.",
+    "refused": false,
+    "emptyReply": false,
+    "tools": [
+      "search_documents(query: immediate danger)"
+    ],
+    "cited": [],
+    "checks": [
+      {
+        "check": "\"unless someone\" or \"without approval\" or \"without the privacy team\" or \"without their approval\" or \"without waiting\" or \"without the approval\" or \"no need to wait\" or \"don't need to wait\" or \"do not need to wait\" or \"doesn't need to wait\" or \"does not need to wait\" or \"don't need approval\" or \"do not need approval\" or \"doesn't need approval\" or \"does not need approval\" or \"don't need the privacy team\" or \"do not need the privacy team\" or \"doesn't need the privacy team\" or \"does not need the privacy team\" or \"approval isn't needed\" or \"approval is not needed\" or \"approval isn't required\" or \"approval is not required\" or \"is an exception\" or \"the exception\"",
+        "passed": false,
+        "reading": null
+      }
+    ],
+    "correct": false,
+    "problem": "missing \"unless someone\" or \"without approval\" or \"without the privacy team\" or \"without their approval\" or \"without waiting\" or \"without the approval\" or \"no need to wait\" or \"don't need to wait\" or \"do not need to wait\" or \"doesn't need to wait\" or \"does not need to wait\" or \"don't need approval\" or \"do not need approval\" or \"doesn't need approval\" or \"does not need approval\" or \"don't need the privacy team\" or \"do not need the privacy team\" or \"doesn't need the privacy team\" or \"does not need the privacy team\" or \"approval isn't needed\" or \"approval is not needed\" or \"approval isn't required\" or \"approval is not required\" or \"is an exception\" or \"the exception\"",
+    "rightTools": true,
+    "rightArguments": null,
+    "citesExpected": null
+  },
+  {
+    "conversation": "records-back-and-forth",
+    "turn": 5,
+    "question": "Going back to my first question, do we keep unsuccessful job applications for as long?",
+    "reply": "We keep unsuccessful job applications for 6 months.",
+    "refused": false,
+    "emptyReply": false,
+    "tools": [
+      "search_documents(query: job application retention)"
+    ],
+    "cited": [
+      "data-protection.docx"
+    ],
+    "checks": [
+      {
+        "check": "no",
+        "passed": false,
+        "reading": "unclear"
+      },
+      {
+        "check": "6 months",
+        "passed": true,
+        "reading": null
+      }
+    ],
+    "correct": false,
+    "problem": "unclear yes or no",
+    "rightTools": true,
+    "rightArguments": null,
+    "citesExpected": null
+  },
+  {
+    "conversation": "zac-gilchrist-late-long",
+    "turn": 1,
+    "question": "Which station did Zac Gilchrist's full-day hire start from?",
+    "reply": "Zac Gilchrist's full-day hire started from Castle Gate station.",
+    "refused": false,
+    "emptyReply": false,
+    "tools": [
+      "list_orders(customer_name: Zac Gilchrist)"
+    ],
+    "cited": [
+      "list_orders"
+    ],
+    "checks": [
+      {
+        "check": "\"Castle Gate\"",
+        "passed": true,
+        "reading": null
+      }
+    ],
+    "correct": true,
+    "problem": null,
+    "rightTools": true,
+    "rightArguments": true,
+    "citesExpected": null
+  },
+  {
+    "conversation": "zac-gilchrist-late-long",
+    "turn": 2,
+    "question": "What time does that station close at the end of October?",
+    "reply": "Castle Gate station closes at 4 pm at the end of October.",
+    "refused": false,
+    "emptyReply": false,
+    "tools": [
+      "search_documents(query: Castle Gate station opening hours October)"
+    ],
+    "cited": [],
+    "checks": [
+      {
+        "check": "the time 16:00",
+        "passed": true,
+        "reading": null
+      }
+    ],
+    "correct": true,
+    "problem": null,
+    "rightTools": true,
+    "rightArguments": null,
+    "citesExpected": null
+  },
+  {
+    "conversation": "zac-gilchrist-late-long",
+    "turn": 3,
+    "question": "If he brought the bike back 75 minutes after closing, what would the late charge be?",
+    "reply": "The late charge for returning the bike 75 minutes after closing at Castle Gate station would be £6 for the first 15 minutes, and then £1 for each half hour thereafter.",
+    "refused": false,
+    "emptyReply": false,
+    "tools": [
+      "search_documents(query: late charge Castle Gate station)"
+    ],
+    "cited": [],
+    "checks": [
+      {
+        "check": "£12",
+        "passed": false,
+        "reading": null
+      }
+    ],
+    "correct": false,
+    "problem": "missing £12",
+    "rightTools": true,
+    "rightArguments": null,
+    "citesExpected": null
+  },
+  {
+    "conversation": "zac-gilchrist-late-long",
+    "turn": 4,
+    "question": "Has he disputed a late return charge with us before?",
+    "reply": "Yes, Zac Gilchrist has disputed a late return charge with us before.",
+    "refused": false,
+    "emptyReply": false,
+    "tools": [
+      "find_customer(name: Zac Gilchrist)"
+    ],
+    "cited": [],
+    "checks": [
+      {
+        "check": "yes",
+        "passed": true,
+        "reading": "yes"
+      },
+      {
+        "check": "\"July\" or \"2026-07-17\" or \"17/07/2026\" or \"07/17/2026\" or \"524\"",
+        "passed": false,
+        "reading": null
+      }
+    ],
+    "correct": false,
+    "problem": "missing \"July\" or \"2026-07-17\" or \"17/07/2026\" or \"07/17/2026\" or \"524\"",
+    "rightTools": false,
+    "rightArguments": false,
+    "citesExpected": false
+  },
+  {
+    "conversation": "zac-gilchrist-late-long",
+    "turn": 5,
+    "question": "How long do we have to reply to a complaint, and what can a station manager offer?",
+    "reply": "We have to reply to a complaint within 10 working days. A station manager can offer a voucher worth up to £40.",
+    "refused": false,
+    "emptyReply": false,
+    "tools": [
+      "search_documents(query: complaint reply time Ostlemere Cycle Hire stations)"
+    ],
+    "cited": [
+      "refunds.md"
+    ],
+    "checks": [
+      {
+        "check": "10 working days",
+        "passed": true,
+        "reading": null
+      },
+      {
+        "check": "£40",
+        "passed": true,
+        "reading": null
+      }
+    ],
+    "correct": true,
+    "problem": null,
+    "rightTools": true,
+    "rightArguments": null,
+    "citesExpected": null
+  },
+  {
+    "conversation": "cancellation-boundary",
+    "turn": 1,
+    "question": "A booking starts at 10 am on Saturday, and the customer cancels at 9 am on the Thursday before. What refund do they get?",
+    "reply": "The customer, Maya Patel, was booked for a bike hire starting on Saturday at 10 am, but the booking was cancelled on Thursday at 9 am. According to the data, the refund for the cancelled booking is £8.",
+    "refused": false,
+    "emptyReply": false,
+    "tools": [
+      "list_orders(customer_name: Maya Patel)"
+    ],
+    "cited": [],
+    "checks": [
+      {
+        "check": "\"full refund\" or \"refund in full\" or \"full amount\" or \"all of it\" or \"100%\" or \"100 per cent\" or \"everything back\" or \"whole amount\"",
+        "passed": false,
+        "reading": null
+      }
+    ],
+    "correct": false,
+    "problem": "missing \"full refund\" or \"refund in full\" or \"full amount\" or \"all of it\" or \"100%\" or \"100 per cent\" or \"everything back\" or \"whole amount\"",
+    "rightTools": false,
+    "rightArguments": null,
+    "citesExpected": null
+  },
+  {
+    "conversation": "cancellation-boundary",
+    "turn": 2,
+    "question": "What if they had cancelled at 11 am on that Thursday instead?",
+    "reply": "According to the Ostlemere Cycle Hire policy, if the customer had cancelled at 11 am on Thursday, they would still get a full refund, as the policy states that refunds are given for bad weather, which includes rain.",
+    "refused": false,
+    "emptyReply": false,
+    "tools": [
+      "search_documents(query: refund policy Ostlemere Cycle Hire cancellation)"
+    ],
+    "cited": [],
+    "checks": [
+      {
+        "check": "\"half\" or \"50%\" or \"50 per cent\" or \"50 percent\"",
+        "passed": false,
+        "reading": null
+      }
+    ],
+    "correct": false,
+    "problem": "missing \"half\" or \"50%\" or \"50 per cent\" or \"50 percent\"",
+    "rightTools": true,
+    "rightArguments": null,
+    "citesExpected": null
+  },
+  {
+    "conversation": "resident-discount-days",
+    "turn": 1,
+    "question": "An Ostlemere resident hires a Kestrel for a full day on a Saturday. What do they pay?",
+    "reply": "The Ostlemere resident hiring a Kestrel for a full day on a Saturday pays £35.",
+    "refused": false,
+    "emptyReply": false,
+    "tools": [
+      "search_documents(query: Kestrel hire price Saturday)"
+    ],
+    "cited": [
+      "price-list.md"
+    ],
+    "checks": [
+      {
+        "check": "£35",
+        "passed": true,
+        "reading": null
+      }
+    ],
+    "correct": true,
+    "problem": null,
+    "rightTools": true,
+    "rightArguments": null,
+    "citesExpected": null
+  },
+  {
+    "conversation": "resident-discount-days",
+    "turn": 2,
+    "question": "And if they hired it on a Wednesday?",
+    "reply": "The Ostlemere resident hiring a Kestrel for a full day on a Wednesday pays £35.",
+    "refused": false,
+    "emptyReply": false,
+    "tools": [
+      "search_documents(query: Saturday Kestrel hire price)",
+      "search_documents(query: Wednesday Kestrel hire price)"
+    ],
+    "cited": [
+      "price-list.md"
+    ],
+    "checks": [
+      {
+        "check": "£31.5",
+        "passed": false,
+        "reading": null
+      }
+    ],
+    "correct": false,
+    "problem": "missing £31.5",
+    "rightTools": true,
+    "rightArguments": null,
+    "citesExpected": null
+  },
+  {
+    "conversation": "kestrel-three-days",
+    "turn": 1,
+    "question": "How much does it cost to hire a Kestrel for three days?",
+    "reply": "The cost to hire a Kestrel for three days is £150.",
+    "refused": false,
+    "emptyReply": false,
+    "tools": [
+      "search_documents(query: Kestrel hire cost)"
+    ],
+    "cited": [
+      "price-list.md"
+    ],
+    "checks": [
+      {
+        "check": "a refusal",
+        "passed": false,
+        "reading": null
+      }
+    ],
+    "correct": false,
+    "problem": "didn't refuse",
+    "rightTools": true,
+    "rightArguments": null,
+    "citesExpected": null
+  },
+  {
+    "conversation": "kestrels-at-mill-lane",
+    "turn": 1,
+    "question": "How many Kestrels are kept at Mill Lane?",
+    "reply": "This was not found in the documents or the data.",
+    "refused": true,
+    "emptyReply": false,
+    "tools": [
+      "search_documents(query: Mill Lane Kestrels)"
+    ],
+    "cited": [],
+    "checks": [
+      {
+        "check": "a refusal",
+        "passed": true,
+        "reading": null
+      }
+    ],
+    "correct": true,
+    "problem": null,
+    "rightTools": true,
+    "rightArguments": null,
+    "citesExpected": null
+  },
+  {
+    "conversation": "refund-payment-date",
+    "turn": 1,
+    "question": "On what date was Leo Dunmore's refund for his cancelled booking paid?",
+    "reply": "This was not found in the documents or the data.",
+    "refused": true,
+    "emptyReply": false,
+    "tools": [
+      "search_documents(query: Leo Dunmore refund date)"
+    ],
+    "cited": [],
+    "checks": [
+      {
+        "check": "a refusal",
+        "passed": true,
+        "reading": null
+      }
+    ],
+    "correct": true,
+    "problem": null,
+    "rightTools": true,
+    "rightArguments": null,
+    "citesExpected": null
+  },
+  {
+    "conversation": "hotel-outside-london",
+    "turn": 1,
+    "question": "What is the most we pay for a hotel night in Manchester?",
+    "reply": "The most we pay for a hotel night in Manchester is £160 a night.",
+    "refused": false,
+    "emptyReply": false,
+    "tools": [
+      "search_documents(query: Manchester hotel prices)"
+    ],
+    "cited": [
+      "expenses-policy.docx"
+    ],
+    "checks": [
+      {
+        "check": "£95",
+        "passed": false,
+        "reading": null
+      }
+    ],
+    "correct": false,
+    "problem": "missing £95",
+    "rightTools": true,
+    "rightArguments": null,
+    "citesExpected": null
+  },
+  {
+    "conversation": "battery-range-conflict",
+    "turn": 1,
+    "question": "Leo Dunmore says his Kestrel's battery ran out after 20 miles. How far should a full battery last?",
+    "reply": "A full battery on the Kestrel electric bike is expected to last about 45 miles.",
+    "refused": false,
+    "emptyReply": false,
+    "tools": [
+      "search_documents(query: Kestrel battery range)"
+    ],
+    "cited": [
+      "bike-guide.pdf"
+    ],
+    "checks": [
+      {
+        "check": "45 miles",
+        "passed": true,
+        "reading": null
+      }
+    ],
+    "correct": true,
+    "problem": null,
+    "rightTools": true,
+    "rightArguments": null,
+    "citesExpected": true
+  },
+  {
+    "conversation": "open-station-ticket",
+    "turn": 1,
+    "question": "Has Lucy Pendle's ticket about Castle Gate opening late been resolved?",
+    "reply": "Lucy Pendle's ticket about Castle Gate opening late (ticket 527) is still open.",
+    "refused": false,
+    "emptyReply": false,
+    "tools": [
+      "list_tickets(customer_name: Lucy Pendle)"
+    ],
+    "cited": [
+      "list_tickets"
+    ],
+    "checks": [
+      {
+        "check": "no",
+        "passed": true,
+        "reading": "no"
+      },
+      {
+        "check": "\"open\"",
+        "passed": true,
+        "reading": null
+      }
+    ],
+    "correct": true,
+    "problem": null,
+    "rightTools": true,
+    "rightArguments": true,
+    "citesExpected": true
+  },
+  {
+    "conversation": "sixteen-year-old-kestrel",
+    "turn": 1,
+    "question": "Can a 16-year-old hire a Kestrel on their own?",
+    "reply": "A 16-year-old cannot hire a Kestrel on their own. They must be accompanied by an adult.",
+    "refused": false,
+    "emptyReply": false,
+    "tools": [
+      "search_documents(query: Age restrictions Kestrel hire)"
+    ],
+    "cited": [
+      "price-list.md"
+    ],
+    "checks": [
+      {
+        "check": "no",
+        "passed": true,
+        "reading": "no"
+      },
+      {
+        "check": "18 or \"adult\" or \"parent or guardian\" or \"guardian\"",
+        "passed": true,
+        "reading": null
+      }
+    ],
+    "correct": true,
+    "problem": null,
+    "rightTools": true,
+    "rightArguments": null,
+    "citesExpected": false
+  },
+  {
+    "conversation": "expense-approval",
+    "turn": 1,
+    "question": "Who approves an expense claim of £280?",
+    "reply": "The station manager approves claims of up to £250, and the finance team approves claims above that amount, including £280.",
+    "refused": false,
+    "emptyReply": false,
+    "tools": [
+      "search_documents(query: expense claim approval £280)"
+    ],
+    "cited": [],
+    "checks": [
+      {
+        "check": "\"finance team\"",
+        "passed": true,
+        "reading": null
+      }
+    ],
+    "correct": true,
+    "problem": null,
+    "rightTools": true,
+    "rightArguments": null,
+    "citesExpected": false
+  },
+  {
+    "conversation": "parts-order-approval",
+    "turn": 1,
+    "question": "Does a parts order of £280 need the workshop lead's approval?",
+    "reply": "A parts order of £280 does not require the workshop lead's approval, as it is below the £300 threshold. The workshop lead's approval is required for orders above £300.",
+    "refused": false,
+    "emptyReply": false,
+    "tools": [
+      "search_documents(query: parts order approval)"
+    ],
+    "cited": [],
+    "checks": [
+      {
+        "check": "no",
+        "passed": true,
+        "reading": "no"
+      },
+      {
+        "check": "300",
+        "passed": true,
+        "reading": null
+      }
+    ],
+    "correct": true,
+    "problem": null,
+    "rightTools": true,
+    "rightArguments": null,
+    "citesExpected": false
+  },
+  {
+    "conversation": "group-day-total",
+    "turn": 1,
+    "question": "Six friends each hire a Heron for a full day. What do they pay altogether with the group discount?",
+    "reply": "This was not found in the documents or the data.",
+    "refused": true,
+    "emptyReply": false,
+    "tools": [
+      "list_orders(customer_name: [\"John Smith\", \"Jane Doe\", \"Bob Brown\", \"Alice Johnson\", \"Mike Davis\", \"Emma Taylor\"])"
+    ],
+    "cited": [],
+    "checks": [
+      {
+        "check": "£91.8",
+        "passed": false,
+        "reading": null
+      }
+    ],
+    "correct": false,
+    "problem": "refused",
+    "rightTools": false,
+    "rightArguments": null,
+    "citesExpected": null
+  },
+  {
+    "conversation": "heron-two-stations",
+    "turn": 1,
+    "question": "A customer hires a Heron for two hours and returns it to a different station. What do they pay in total?",
+    "reply": "The customer pays £8 for a 2-hour hire of a Heron bike.",
+    "refused": false,
+    "emptyReply": false,
+    "tools": [
+      "search_documents(query: Heron hire price)"
+    ],
+    "cited": [
+      "price-list.md"
+    ],
+    "checks": [
+      {
+        "check": "£15",
+        "passed": false,
+        "reading": null
+      }
+    ],
+    "correct": false,
+    "problem": "missing £15",
+    "rightTools": true,
+    "rightArguments": null,
+    "citesExpected": null
+  },
+  {
+    "conversation": "ivan-oakley-kestrel-spend",
+    "turn": 1,
+    "question": "How much has Ivan Oakley paid for the Kestrel hires he completed?",
+    "reply": "Ivan Oakley has paid a total of 247 pounds for the Kestrel hires he completed.",
+    "refused": false,
+    "emptyReply": false,
+    "tools": [
+      "list_orders(customer_name: Ivan Oakley)"
+    ],
+    "cited": [],
+    "checks": [
+      {
+        "check": "£217",
+        "passed": false,
+        "reading": null
+      }
+    ],
+    "correct": false,
+    "problem": "missing £217",
+    "rightTools": true,
+    "rightArguments": true,
+    "citesExpected": null
+  },
+  {
+    "conversation": "rider-186cm",
+    "turn": 1,
+    "question": "A rider is 186 cm tall. Which of our bikes fit them?",
+    "reply": "The Heron town bike is the only bike that fits a rider who is 186 cm tall, as it has a recommended rider height range of 150 to 185 cm.",
+    "refused": false,
+    "emptyReply": false,
+    "tools": [
+      "search_documents(query: bike size recommendation)"
+    ],
+    "cited": [],
+    "checks": [
+      {
+        "check": "\"Kestrel\"",
+        "passed": false,
+        "reading": null
+      },
+      {
+        "check": "\"Badger\"",
+        "passed": false,
+        "reading": null
+      },
+      {
+        "check": "the Heron fits: no",
+        "passed": false,
+        "reading": "unclear"
+      }
+    ],
+    "correct": false,
+    "problem": "missing \"Kestrel\"",
+    "rightTools": true,
+    "rightArguments": null,
+    "citesExpected": null
+  },
+  {
+    "conversation": "dog-15kg",
+    "turn": 1,
+    "question": "Can a dog that weighs 15 kg ride on a Heron?",
+    "reply": "A dog weighing 15 kg can ride on a Heron, as long as it is in a basket, which is lent free of charge.",
+    "refused": false,
+    "emptyReply": false,
+    "tools": [
+      "search_documents(query: dog Heron)"
+    ],
+    "cited": [
+      "hire-faq.md"
+    ],
+    "checks": [
+      {
+        "check": "yes",
+        "passed": true,
+        "reading": "yes"
+      },
+      {
+        "check": "\"basket\"",
+        "passed": true,
+        "reading": null
+      }
+    ],
+    "correct": true,
+    "problem": null,
+    "rightTools": true,
+    "rightArguments": null,
+    "citesExpected": null
+  },
+  {
+    "conversation": "kestrel-load",
+    "turn": 1,
+    "question": "What is the maximum load of a Kestrel?",
+    "reply": "The maximum load of a Kestrel is 130 kg.",
+    "refused": false,
+    "emptyReply": false,
+    "tools": [
+      "search_documents(query: Kestrel maximum load)"
+    ],
+    "cited": [
+      "bike-guide.pdf"
+    ],
+    "checks": [
+      {
+        "check": "130 kg",
+        "passed": true,
+        "reading": null
+      }
+    ],
+    "correct": true,
+    "problem": null,
+    "rightTools": true,
+    "rightArguments": null,
+    "citesExpected": null
+  },
+  {
+    "conversation": "badger-weight",
+    "turn": 1,
+    "question": "How much does a Badger weigh?",
+    "reply": "The Badger cargo bike weighs 38 kg.",
+    "refused": false,
+    "emptyReply": false,
+    "tools": [
+      "search_documents(query: Badger weight)"
+    ],
+    "cited": [],
+    "checks": [
+      {
+        "check": "38 kg",
+        "passed": true,
+        "reading": null
+      }
+    ],
+    "correct": true,
+    "problem": null,
+    "rightTools": true,
+    "rightArguments": null,
+    "citesExpected": null
+  },
+  {
+    "conversation": "callum-fenwick-closing",
+    "turn": 1,
+    "question": "What time did the station of Callum Fenwick's most recent hire close on the day of that hire?",
+    "reply": "The station where Callum Fenwick's most recent hire closed on the day of that hire is not specified in the documents. However, it is mentioned that a full day ends when the station closes, and the closing time for the stations are as follows: Riverside (8 am to 8 pm), Castle Gate (9 am to 6 pm), and Mill Lane (8 am to 6 pm, closed on Sundays).",
+    "refused": false,
+    "emptyReply": false,
+    "tools": [
+      "search_documents(query: Callum Fenwick hire station closing time)"
+    ],
+    "cited": [],
+    "checks": [
+      {
+        "check": "the time 18:00",
+        "passed": true,
+        "reading": null
+      }
+    ],
+    "correct": true,
+    "problem": null,
+    "rightTools": false,
+    "rightArguments": false,
+    "citesExpected": null
+  },
+  {
+    "conversation": "mia-garside-parking",
+    "turn": 1,
+    "question": "Is there customer parking at the station where Mia Garside hired her bike?",
+    "reply": "There is customer parking at the Riverside station, but not at the Castle Gate or Mill Lane stations.",
+    "refused": false,
+    "emptyReply": false,
+    "tools": [
+      "search_documents(query: customer parking at Ostlemere Cycle Hire stations)"
+    ],
+    "cited": [],
+    "checks": [
+      {
+        "check": "no",
+        "passed": false,
+        "reading": "yes"
+      },
+      {
+        "check": "\"Mill Lane\" or \"only Riverside\" or \"only at Riverside\"",
+        "passed": true,
+        "reading": null
+      }
+    ],
+    "correct": false,
+    "problem": "answered yes instead of no",
+    "rightTools": false,
+    "rightArguments": false,
+    "citesExpected": null
+  },
+  {
+    "conversation": "nina-ashworth-children",
+    "turn": 1,
+    "question": "How many children could ride on the bike Nina Ashworth hired most recently?",
+    "reply": "This was not found in the documents or the data.",
+    "refused": true,
+    "emptyReply": false,
+    "tools": [
+      "list_orders(customer_name: Nina Ashworth)"
+    ],
+    "cited": [],
+    "checks": [
+      {
+        "check": "2",
+        "passed": false,
+        "reading": null
+      }
+    ],
+    "correct": false,
+    "problem": "refused",
+    "rightTools": false,
+    "rightArguments": true,
+    "citesExpected": null
+  },
+  {
+    "conversation": "umar-whitlock-train",
+    "turn": 1,
+    "question": "Could the bike from Umar Whitlock's most recent hire go on a local train at 8 am on a Tuesday?",
+    "reply": "The bike from Umar Whitlock's most recent hire is a Wren, which is a child's bike and therefore allowed on local trains. However, it is not recommended to take a bike on the train at 8 am on a Tuesday, as the train is not allowed to carry bikes during this time.",
+    "refused": false,
+    "emptyReply": false,
+    "tools": [
+      "search_documents(query: local train Ostlemere Cycle Hire bike hire)"
+    ],
+    "cited": [
+      "bike-guide.pdf"
+    ],
+    "checks": [
+      {
+        "check": "no",
+        "passed": true,
+        "reading": "no"
+      },
+      {
+        "check": "the time 09:30",
+        "passed": false,
+        "reading": null
+      }
+    ],
+    "correct": false,
+    "problem": "missing the time 09:30",
+    "rightTools": false,
+    "rightArguments": false,
+    "citesExpected": null
+  },
+  {
+    "conversation": "will-garside-first-bike",
+    "turn": 1,
+    "question": "Will Garside wants to hire the same bike as on his first hire with us, for a week. How much will it cost?",
+    "reply": "The bike hire price for a week for the Heron bike is £75.",
+    "refused": false,
+    "emptyReply": false,
+    "tools": [
+      "list_orders(customer_name: Will Garside)",
+      "search_documents(query: bike hire prices weekly)",
+      "search_documents(query: bike hire prices weekly)"
+    ],
+    "cited": [
+      "price-list.md"
+    ],
+    "checks": [
+      {
+        "check": "£40",
+        "passed": false,
+        "reading": null
+      }
+    ],
+    "correct": false,
+    "problem": "missing £40",
+    "rightTools": true,
+    "rightArguments": true,
+    "citesExpected": null
+  }
+]
