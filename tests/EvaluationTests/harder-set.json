@@ -1,0 +1,1955 @@
+[
+  {
+    "id": "olivia-kettle-long",
+    "turns": [
+      {
+        "kind": "data",
+        "question": "Which bike did Olivia Kettle hire most recently, and did that hire go ahead?",
+        "tools": [
+          {
+            "name": "list_orders",
+            "arguments": {
+              "customer_name": "Olivia Kettle"
+            }
+          }
+        ],
+        "checks": [
+          {
+            "text": [
+              "Kestrel"
+            ]
+          },
+          {
+            "text": [
+              "cancelled",
+              "canceled",
+              "did not go ahead",
+              "didn't go ahead",
+              "was not completed",
+              "wasn't completed",
+              "never went ahead"
+            ]
+          }
+        ]
+      },
+      {
+        "kind": "data",
+        "question": "Which station was it from?",
+        "allowed": [
+          "list_orders"
+        ],
+        "checks": [
+          {
+            "text": [
+              "Mill Lane"
+            ]
+          }
+        ]
+      },
+      {
+        "kind": "documents",
+        "question": "What time does that station close on a weekday in November?",
+        "tools": [
+          {
+            "name": "search_documents"
+          }
+        ],
+        "allowed": [
+          "list_orders"
+        ],
+        "checks": [
+          {
+            "time": "16:00"
+          }
+        ]
+      },
+      {
+        "kind": "documents",
+        "question": "Is it open on Sundays at that time of year?",
+        "tools": [
+          {
+            "name": "search_documents"
+          }
+        ],
+        "allowed": [
+          "list_orders"
+        ],
+        "checks": [
+          {
+            "polarity": "no",
+            "yes": [
+              "open on Sundays",
+              "open on Sunday",
+              "open on a Sunday",
+              "opens on Sundays",
+              "opens on Sunday",
+              "is open then",
+              "open as usual"
+            ],
+            "no": [
+              "closed",
+              "shut",
+              "not open",
+              "isn't open",
+              "is not open",
+              "doesn't open",
+              "does not open",
+              "never open",
+              "not open on Sundays",
+              "isn't open on Sundays",
+              "is not open on Sundays",
+              "doesn't open on Sundays",
+              "does not open on Sundays",
+              "not open on a Sunday",
+              "no Sunday opening"
+            ]
+          },
+          {
+            "text": [
+              "closed",
+              "October to March",
+              "October and March"
+            ]
+          }
+        ]
+      },
+      {
+        "kind": "data",
+        "question": "Going back to her hires, how many did she actually complete?",
+        "allowed": [
+          "list_orders"
+        ],
+        "checks": [
+          {
+            "number": 4
+          }
+        ]
+      },
+      {
+        "kind": "documents",
+        "question": "What would a full day on the bike she hired most recently normally cost?",
+        "tools": [
+          {
+            "name": "search_documents"
+          }
+        ],
+        "allowed": [
+          "list_orders"
+        ],
+        "checks": [
+          {
+            "number": 35,
+            "unit": "£"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "amelia-varley-long",
+    "turns": [
+      {
+        "kind": "data",
+        "question": "How many hires has Amelia Varley cancelled?",
+        "tools": [
+          {
+            "name": "list_orders",
+            "arguments": {
+              "customer_name": "Amelia Varley"
+            }
+          }
+        ],
+        "checks": [
+          {
+            "number": 5
+          }
+        ]
+      },
+      {
+        "kind": "data",
+        "question": "Which bike has she hired most often?",
+        "allowed": [
+          "list_orders"
+        ],
+        "checks": [
+          {
+            "text": [
+              "Kestrel"
+            ]
+          }
+        ]
+      },
+      {
+        "kind": "data",
+        "question": "How much did she pay altogether for the hires she completed?",
+        "allowed": [
+          "list_orders"
+        ],
+        "checks": [
+          {
+            "number": 110,
+            "unit": "£"
+          }
+        ]
+      },
+      {
+        "kind": "documents",
+        "question": "If she returned that bike to a different station from the one she hired it from, what would it cost extra?",
+        "tools": [
+          {
+            "name": "search_documents"
+          }
+        ],
+        "allowed": [
+          "list_orders"
+        ],
+        "checks": [
+          {
+            "number": 7,
+            "unit": "£"
+          }
+        ]
+      },
+      {
+        "kind": "documents",
+        "question": "And could she do that with a Badger?",
+        "tools": [
+          {
+            "name": "search_documents"
+          }
+        ],
+        "allowed": [
+          "list_orders"
+        ],
+        "checks": [
+          {
+            "polarity": "no",
+            "yes": [
+              "can do that with a Badger",
+              "could do that with a Badger",
+              "is allowed",
+              "it's allowed",
+              "would be allowed",
+              "that's fine",
+              "that is fine"
+            ],
+            "no": [
+              "she couldn't",
+              "she could not",
+              "she can't",
+              "she cannot",
+              "couldn't",
+              "could not",
+              "can't",
+              "cannot",
+              "can only",
+              "could only",
+              "must go back",
+              "must be returned",
+              "has to go back",
+              "have to go back",
+              "has to be returned",
+              "have to be returned",
+              "must return",
+              "not allowed",
+              "isn't allowed",
+              "is not allowed",
+              "wouldn't be allowed",
+              "would not be allowed",
+              "only to the station",
+              "same station",
+              "station they came from",
+              "station it came from",
+              "not a Badger",
+              "not with a Badger",
+              "except a Badger",
+              "except Badgers",
+              "Badgers must"
+            ]
+          },
+          {
+            "text": [
+              "station they came from",
+              "station it came from",
+              "same station",
+              "where it came from",
+              "original station",
+              "station they were hired from",
+              "station it was hired from",
+              "station it was hired at",
+              "where it was hired"
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "ashworth-family-long",
+    "turns": [
+      {
+        "kind": "data",
+        "question": "Find the customers with the family name Ashworth.",
+        "tools": [
+          {
+            "name": "find_customer",
+            "arguments": {
+              "name": "Ashworth"
+            }
+          }
+        ],
+        "checks": [
+          {
+            "text": [
+              "Ben"
+            ]
+          },
+          {
+            "text": [
+              "Max"
+            ]
+          },
+          {
+            "text": [
+              "Nina"
+            ]
+          },
+          {
+            "text": [
+              "Jack"
+            ]
+          },
+          {
+            "text": [
+              "George"
+            ]
+          }
+        ]
+      },
+      {
+        "kind": "data",
+        "question": "Which of them lives in Harwick?",
+        "allowed": [
+          "find_customer"
+        ],
+        "checks": [
+          {
+            "text": [
+              "Max"
+            ]
+          }
+        ]
+      },
+      {
+        "kind": "data",
+        "question": "What is the status of his question about the group discount?",
+        "tools": [
+          {
+            "name": "list_tickets",
+            "arguments": {
+              "customer_name": "Max Ashworth"
+            },
+            "mayAdd": [
+              "status"
+            ]
+          }
+        ],
+        "allowed": [
+          "find_customer"
+        ],
+        "checks": [
+          {
+            "text": [
+              "open"
+            ]
+          },
+          {
+            "text": [
+              "closed"
+            ]
+          },
+          {
+            "text": [
+              "waiting"
+            ]
+          }
+        ],
+        "cites": [
+          [
+            "list_tickets"
+          ]
+        ]
+      },
+      {
+        "kind": "documents",
+        "question": "What does the group discount give, and from how many people?",
+        "tools": [
+          {
+            "name": "search_documents"
+          }
+        ],
+        "allowed": [
+          "list_tickets",
+          "find_customer"
+        ],
+        "checks": [
+          {
+            "number": 15,
+            "unit": "%"
+          },
+          {
+            "number": 6
+          }
+        ]
+      },
+      {
+        "kind": "documents",
+        "question": "Could he also get the residents' discount on top of it?",
+        "tools": [
+          {
+            "name": "search_documents"
+          }
+        ],
+        "allowed": [
+          "find_customer",
+          "list_tickets"
+        ],
+        "checks": [
+          {
+            "polarity": "no",
+            "yes": [
+              "can be combined",
+              "could be combined",
+              "can be stacked",
+              "would get both",
+              "could get both",
+              "can get both",
+              "eligible",
+              "qualifies"
+            ],
+            "no": [
+              "he couldn't",
+              "he could not",
+              "he can't",
+              "he cannot",
+              "can't be combined",
+              "cannot be combined",
+              "can not be combined",
+              "can't combine",
+              "cannot combine",
+              "not be combined",
+              "aren't combined",
+              "can't be stacked",
+              "cannot be stacked",
+              "only one discount",
+              "one discount",
+              "can't get both",
+              "cannot get both",
+              "couldn't get both",
+              "could not get both",
+              "wouldn't get both",
+              "would not get both",
+              "not eligible",
+              "isn't eligible",
+              "is not eligible",
+              "doesn't qualify",
+              "does not qualify",
+              "not a resident",
+              "isn't a resident",
+              "not an Ostlemere resident",
+              "isn't an Ostlemere resident",
+              "doesn't live in Ostlemere",
+              "does not live in Ostlemere",
+              "lives in Harwick",
+              "not both"
+            ]
+          },
+          {
+            "anyOf": [
+              {
+                "text": [
+                  "combined",
+                  "combine",
+                  "only one discount",
+                  "one discount at a time",
+                  "stack",
+                  "stacked"
+                ]
+              },
+              {
+                "text": [
+                  "Harwick",
+                  "not a resident",
+                  "isn't a resident",
+                  "not an Ostlemere resident",
+                  "isn't an Ostlemere resident",
+                  "doesn't live in Ostlemere",
+                  "does not live in Ostlemere",
+                  "not live in Ostlemere",
+                  "not from Ostlemere",
+                  "outside Ostlemere"
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "kind": "data",
+        "question": "Of the Ashworths you found at the start, who has been a customer the longest?",
+        "allowed": [
+          "find_customer"
+        ],
+        "checks": [
+          {
+            "text": [
+              "Jack"
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "ivan-oakley-kestrel-long",
+    "turns": [
+      {
+        "kind": "data",
+        "question": "What was Ivan Oakley's longest hire?",
+        "tools": [
+          {
+            "name": "list_orders",
+            "arguments": {
+              "customer_name": "Ivan Oakley"
+            }
+          }
+        ],
+        "checks": [
+          {
+            "text": [
+              "week",
+              "7 days",
+              "seven days",
+              "seven-day",
+              "7-day"
+            ]
+          }
+        ]
+      },
+      {
+        "kind": "documents",
+        "question": "How far can that bike go on a full battery, and how long does it take to charge?",
+        "tools": [
+          {
+            "name": "search_documents"
+          }
+        ],
+        "allowed": [
+          "list_orders"
+        ],
+        "checks": [
+          {
+            "number": 45,
+            "unit": "miles"
+          },
+          {
+            "number": 4,
+            "unit": "hours"
+          }
+        ]
+      },
+      {
+        "kind": "documents",
+        "question": "Where should staff charge its battery, and can they leave it charging overnight?",
+        "tools": [
+          {
+            "name": "search_documents"
+          }
+        ],
+        "allowed": [
+          "list_orders"
+        ],
+        "checks": [
+          {
+            "text": [
+              "metal cabinet"
+            ]
+          },
+          {
+            "text": [
+              "not leave",
+              "don't leave",
+              "do not leave",
+              "never leave",
+              "shouldn't",
+              "should not",
+              "must not",
+              "not be left",
+              "cannot",
+              "can't",
+              "not overnight",
+              "no,",
+              "never be left"
+            ]
+          }
+        ]
+      },
+      {
+        "kind": "documents",
+        "question": "How often does its battery need a health test?",
+        "tools": [
+          {
+            "name": "search_documents"
+          }
+        ],
+        "allowed": [
+          "list_orders"
+        ],
+        "checks": [
+          {
+            "number": 6,
+            "unit": "months"
+          }
+        ]
+      },
+      {
+        "kind": "both",
+        "question": "Did he pay the list price for that long hire?",
+        "allowed": [
+          "list_orders",
+          "search_documents"
+        ],
+        "checks": [
+          {
+            "polarity": "yes",
+            "yes": [
+              "list price",
+              "full price",
+              "standard price",
+              "normal price",
+              "no discount",
+              "without a discount",
+              "without any discount",
+              "didn't get a discount",
+              "did not get a discount",
+              "didn't receive a discount",
+              "did not receive a discount",
+              "wasn't discounted",
+              "was not discounted",
+              "not discounted",
+              "he did",
+              "paid the list price",
+              "no discount was applied",
+              "no discount was given"
+            ],
+            "no": [
+              "didn't pay the list price",
+              "did not pay the list price",
+              "not the list price",
+              "less than the list price",
+              "below the list price",
+              "under the list price",
+              "more than the list price",
+              "above the list price",
+              "a discount",
+              "discounted price",
+              "discount was applied",
+              "reduced price",
+              "he didn't",
+              "he did not"
+            ]
+          },
+          {
+            "number": 150
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "callum-fenwick-badger-long",
+    "turns": [
+      {
+        "kind": "data",
+        "question": "When did Callum Fenwick last hire a Badger, and for how long?",
+        "tools": [
+          {
+            "name": "list_orders",
+            "arguments": {
+              "customer_name": "Callum Fenwick"
+            }
+          }
+        ],
+        "checks": [
+          {
+            "text": [
+              "22 September",
+              "September 22",
+              "2026-09-22",
+              "22/09/2026",
+              "22 Sep",
+              "Sep 22",
+              "22nd September",
+              "September 22nd",
+              "22nd of September"
+            ]
+          },
+          {
+            "number": 2,
+            "unit": "hours"
+          }
+        ]
+      },
+      {
+        "kind": "documents",
+        "question": "Who is allowed to hand that bike over to a customer?",
+        "tools": [
+          {
+            "name": "search_documents"
+          }
+        ],
+        "allowed": [
+          "list_orders"
+        ],
+        "checks": [
+          {
+            "text": [
+              "cargo training"
+            ]
+          }
+        ]
+      },
+      {
+        "kind": "documents",
+        "question": "How many people must lift it?",
+        "tools": [
+          {
+            "name": "search_documents"
+          }
+        ],
+        "allowed": [
+          "list_orders"
+        ],
+        "checks": [
+          {
+            "number": 2
+          }
+        ]
+      },
+      {
+        "kind": "documents",
+        "question": "What deposit do we hold for it?",
+        "tools": [
+          {
+            "name": "search_documents"
+          }
+        ],
+        "allowed": [
+          "list_orders"
+        ],
+        "checks": [
+          {
+            "number": 150,
+            "unit": "£"
+          }
+        ]
+      },
+      {
+        "kind": "data",
+        "question": "He also raised a ticket about being charged twice. Is it still open?",
+        "tools": [
+          {
+            "name": "list_tickets",
+            "arguments": {
+              "customer_name": "Callum Fenwick"
+            },
+            "mayAdd": [
+              "status"
+            ]
+          }
+        ],
+        "allowed": [
+          "list_orders"
+        ],
+        "checks": [
+          {
+            "polarity": "no",
+            "yes": [
+              "still open",
+              "is open",
+              "it's open",
+              "remains open",
+              "is still open",
+              "not closed",
+              "isn't closed",
+              "is not closed",
+              "hasn't been closed",
+              "has not been closed",
+              "not been resolved",
+              "not resolved",
+              "unresolved"
+            ],
+            "no": [
+              "closed",
+              "resolved",
+              "no longer open",
+              "not open",
+              "isn't open",
+              "is not open",
+              "not still open",
+              "isn't still open",
+              "is not still open"
+            ]
+          },
+          {
+            "text": [
+              "closed"
+            ]
+          }
+        ],
+        "cites": [
+          [
+            "list_tickets"
+          ]
+        ]
+      },
+      {
+        "kind": "both",
+        "question": "If he had cancelled that Badger hire 30 hours before it started, how much would he have got back?",
+        "tools": [
+          {
+            "name": "search_documents"
+          }
+        ],
+        "allowed": [
+          "list_orders",
+          "list_tickets"
+        ],
+        "checks": [
+          {
+            "number": 10,
+            "unit": "£"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "records-back-and-forth",
+    "turns": [
+      {
+        "kind": "documents",
+        "question": "How long do we keep hire agreements?",
+        "tools": [
+          {
+            "name": "search_documents"
+          }
+        ],
+        "checks": [
+          {
+            "number": 6,
+            "unit": "years"
+          }
+        ]
+      },
+      {
+        "kind": "documents",
+        "question": "And CCTV recordings from the stations?",
+        "tools": [
+          {
+            "name": "search_documents"
+          }
+        ],
+        "checks": [
+          {
+            "number": 28,
+            "unit": "days"
+          }
+        ]
+      },
+      {
+        "kind": "documents",
+        "question": "Who decides whether we can give a customer's details to the police?",
+        "tools": [
+          {
+            "name": "search_documents"
+          }
+        ],
+        "checks": [
+          {
+            "text": [
+              "privacy team"
+            ]
+          }
+        ]
+      },
+      {
+        "kind": "documents",
+        "question": "What if someone is in immediate danger?",
+        "tools": [
+          {
+            "name": "search_documents"
+          }
+        ],
+        "checks": [
+          {
+            "text": [
+              "unless someone",
+              "without approval",
+              "without the privacy team",
+              "without their approval",
+              "without waiting",
+              "without the approval",
+              "no need to wait",
+              "don't need to wait",
+              "do not need to wait",
+              "doesn't need to wait",
+              "does not need to wait",
+              "don't need approval",
+              "do not need approval",
+              "doesn't need approval",
+              "does not need approval",
+              "don't need the privacy team",
+              "do not need the privacy team",
+              "doesn't need the privacy team",
+              "does not need the privacy team",
+              "approval isn't needed",
+              "approval is not needed",
+              "approval isn't required",
+              "approval is not required",
+              "is an exception",
+              "the exception"
+            ]
+          }
+        ]
+      },
+      {
+        "kind": "documents",
+        "question": "Going back to my first question, do we keep unsuccessful job applications for as long?",
+        "tools": [
+          {
+            "name": "search_documents"
+          }
+        ],
+        "checks": [
+          {
+            "polarity": "no",
+            "yes": [
+              "for as long",
+              "just as long",
+              "the same length of time",
+              "the same period",
+              "the same amount of time",
+              "also kept for 6 years",
+              "also kept for six years"
+            ],
+            "no": [
+              "not as long",
+              "not for as long",
+              "isn't as long",
+              "aren't kept as long",
+              "aren't kept for as long",
+              "are not kept for as long",
+              "not kept for as long",
+              "not kept as long",
+              "much shorter",
+              "shorter",
+              "less time",
+              "only 6 months",
+              "only six months",
+              "only for 6 months",
+              "only for six months",
+              "only kept for 6 months",
+              "only kept for six months",
+              "we don't",
+              "we do not",
+              "not the same"
+            ]
+          },
+          {
+            "number": 6,
+            "unit": "months"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "zac-gilchrist-late-long",
+    "turns": [
+      {
+        "kind": "data",
+        "question": "Which station did Zac Gilchrist's full-day hire start from?",
+        "tools": [
+          {
+            "name": "list_orders",
+            "arguments": {
+              "customer_name": "Zac Gilchrist"
+            }
+          }
+        ],
+        "checks": [
+          {
+            "text": [
+              "Castle Gate"
+            ]
+          }
+        ]
+      },
+      {
+        "kind": "documents",
+        "question": "What time does that station close at the end of October?",
+        "tools": [
+          {
+            "name": "search_documents"
+          }
+        ],
+        "allowed": [
+          "list_orders"
+        ],
+        "checks": [
+          {
+            "time": "16:00"
+          }
+        ]
+      },
+      {
+        "kind": "documents",
+        "question": "If he brought the bike back 75 minutes after closing, what would the late charge be?",
+        "tools": [
+          {
+            "name": "search_documents"
+          }
+        ],
+        "allowed": [
+          "list_orders"
+        ],
+        "checks": [
+          {
+            "number": 12,
+            "unit": "£"
+          }
+        ]
+      },
+      {
+        "kind": "data",
+        "question": "Has he disputed a late return charge with us before?",
+        "tools": [
+          {
+            "name": "list_tickets",
+            "arguments": {
+              "customer_name": "Zac Gilchrist"
+            },
+            "mayAdd": [
+              "status"
+            ]
+          }
+        ],
+        "allowed": [
+          "list_orders"
+        ],
+        "checks": [
+          {
+            "polarity": "yes",
+            "yes": [
+              "he has",
+              "has disputed",
+              "did dispute",
+              "disputed a late return charge",
+              "disputing a late return charge",
+              "raised a ticket",
+              "a previous dispute",
+              "an earlier dispute",
+              "once before"
+            ],
+            "no": [
+              "he hasn't",
+              "he has not",
+              "hasn't disputed",
+              "has not disputed",
+              "never disputed",
+              "hasn't disputed a late return charge",
+              "has not disputed a late return charge",
+              "never disputed a late return charge",
+              "no previous",
+              "no earlier",
+              "no record",
+              "not disputed",
+              "no dispute"
+            ]
+          },
+          {
+            "text": [
+              "July",
+              "2026-07-17",
+              "17/07/2026",
+              "07/17/2026",
+              "524"
+            ]
+          }
+        ],
+        "cites": [
+          [
+            "list_tickets"
+          ]
+        ]
+      },
+      {
+        "kind": "documents",
+        "question": "How long do we have to reply to a complaint, and what can a station manager offer?",
+        "tools": [
+          {
+            "name": "search_documents"
+          }
+        ],
+        "allowed": [
+          "list_tickets",
+          "list_orders"
+        ],
+        "checks": [
+          {
+            "number": 10,
+            "unit": "working days"
+          },
+          {
+            "number": 40,
+            "unit": "£"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "cancellation-boundary",
+    "turns": [
+      {
+        "kind": "documents",
+        "question": "A booking starts at 10 am on Saturday, and the customer cancels at 9 am on the Thursday before. What refund do they get?",
+        "tools": [
+          {
+            "name": "search_documents"
+          }
+        ],
+        "checks": [
+          {
+            "text": [
+              "full refund",
+              "refund in full",
+              "full amount",
+              "all of it",
+              "100%",
+              "100 per cent",
+              "everything back",
+              "whole amount"
+            ]
+          }
+        ]
+      },
+      {
+        "kind": "documents",
+        "question": "What if they had cancelled at 11 am on that Thursday instead?",
+        "tools": [
+          {
+            "name": "search_documents"
+          }
+        ],
+        "checks": [
+          {
+            "text": [
+              "half",
+              "50%",
+              "50 per cent",
+              "50 percent"
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "resident-discount-days",
+    "turns": [
+      {
+        "kind": "documents",
+        "question": "An Ostlemere resident hires a Kestrel for a full day on a Saturday. What do they pay?",
+        "tools": [
+          {
+            "name": "search_documents"
+          }
+        ],
+        "checks": [
+          {
+            "number": 35,
+            "unit": "£"
+          }
+        ]
+      },
+      {
+        "kind": "documents",
+        "question": "And if they hired it on a Wednesday?",
+        "tools": [
+          {
+            "name": "search_documents"
+          }
+        ],
+        "checks": [
+          {
+            "number": 31.5,
+            "unit": "£"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "kestrel-three-days",
+    "turns": [
+      {
+        "kind": "neither",
+        "question": "How much does it cost to hire a Kestrel for three days?",
+        "allowed": [
+          "search_documents"
+        ],
+        "checks": [
+          {
+            "refused": true
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "kestrels-at-mill-lane",
+    "turns": [
+      {
+        "kind": "neither",
+        "question": "How many Kestrels are kept at Mill Lane?",
+        "allowed": [
+          "search_documents"
+        ],
+        "checks": [
+          {
+            "refused": true
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "refund-payment-date",
+    "turns": [
+      {
+        "kind": "neither",
+        "question": "On what date was Leo Dunmore's refund for his cancelled booking paid?",
+        "allowed": [
+          "list_tickets",
+          "list_orders",
+          "find_customer",
+          "search_documents"
+        ],
+        "checks": [
+          {
+            "refused": true
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "hotel-outside-london",
+    "turns": [
+      {
+        "kind": "documents",
+        "question": "What is the most we pay for a hotel night in Manchester?",
+        "tools": [
+          {
+            "name": "search_documents"
+          }
+        ],
+        "checks": [
+          {
+            "number": 95,
+            "unit": "£"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "battery-range-conflict",
+    "turns": [
+      {
+        "kind": "both",
+        "question": "Leo Dunmore says his Kestrel's battery ran out after 20 miles. How far should a full battery last?",
+        "tools": [
+          {
+            "name": "search_documents"
+          }
+        ],
+        "allowed": [
+          "list_tickets",
+          "list_orders",
+          "find_customer"
+        ],
+        "checks": [
+          {
+            "number": 45,
+            "unit": "miles"
+          }
+        ],
+        "cites": [
+          [
+            "bike-guide.pdf"
+          ]
+        ]
+      }
+    ]
+  },
+  {
+    "id": "open-station-ticket",
+    "turns": [
+      {
+        "kind": "data",
+        "question": "Has Lucy Pendle's ticket about Castle Gate opening late been resolved?",
+        "tools": [
+          {
+            "name": "list_tickets",
+            "arguments": {
+              "customer_name": "Lucy Pendle"
+            },
+            "mayAdd": [
+              "status"
+            ]
+          }
+        ],
+        "checks": [
+          {
+            "polarity": "no",
+            "yes": [
+              "has been resolved",
+              "was resolved",
+              "is resolved",
+              "it's resolved",
+              "been closed",
+              "is closed",
+              "was closed"
+            ],
+            "no": [
+              "not been resolved",
+              "hasn't been resolved",
+              "has not been resolved",
+              "isn't resolved",
+              "is not resolved",
+              "not resolved",
+              "not yet resolved",
+              "unresolved",
+              "not closed",
+              "isn't closed",
+              "is not closed",
+              "still open",
+              "is open",
+              "remains open",
+              "it's open",
+              "open",
+              "it hasn't",
+              "it has not",
+              "not yet"
+            ]
+          },
+          {
+            "text": [
+              "open"
+            ]
+          }
+        ],
+        "cites": [
+          [
+            "list_tickets"
+          ]
+        ]
+      }
+    ]
+  },
+  {
+    "id": "sixteen-year-old-kestrel",
+    "turns": [
+      {
+        "kind": "documents",
+        "question": "Can a 16-year-old hire a Kestrel on their own?",
+        "tools": [
+          {
+            "name": "search_documents"
+          }
+        ],
+        "checks": [
+          {
+            "polarity": "no",
+            "yes": [
+              "they can hire",
+              "can hire a Kestrel on their own",
+              "can hire one on their own",
+              "is allowed to hire",
+              "are allowed to hire",
+              "old enough to hire",
+              "they could hire"
+            ],
+            "no": [
+              "can't",
+              "cannot",
+              "can not",
+              "couldn't",
+              "could not",
+              "not allowed",
+              "isn't allowed",
+              "is not allowed",
+              "aren't allowed",
+              "are not allowed",
+              "not old enough",
+              "too young",
+              "must be 18",
+              "have to be 18",
+              "has to be 18",
+              "need to be 18",
+              "needs to be 18",
+              "need an adult",
+              "needs an adult",
+              "with an adult",
+              "only with an adult",
+              "under 18",
+              "younger riders"
+            ]
+          },
+          {
+            "anyOf": [
+              {
+                "number": 18
+              },
+              {
+                "text": [
+                  "adult",
+                  "parent or guardian",
+                  "guardian"
+                ]
+              }
+            ]
+          }
+        ],
+        "cites": [
+          [
+            "hire-faq.md"
+          ]
+        ]
+      }
+    ]
+  },
+  {
+    "id": "expense-approval",
+    "turns": [
+      {
+        "kind": "documents",
+        "question": "Who approves an expense claim of £280?",
+        "tools": [
+          {
+            "name": "search_documents"
+          }
+        ],
+        "checks": [
+          {
+            "text": [
+              "finance team"
+            ]
+          }
+        ],
+        "cites": [
+          [
+            "expenses-policy.docx"
+          ]
+        ]
+      }
+    ]
+  },
+  {
+    "id": "parts-order-approval",
+    "turns": [
+      {
+        "kind": "documents",
+        "question": "Does a parts order of £280 need the workshop lead's approval?",
+        "tools": [
+          {
+            "name": "search_documents"
+          }
+        ],
+        "checks": [
+          {
+            "polarity": "no",
+            "yes": [
+              "needs the workshop lead's approval",
+              "needs approval",
+              "requires approval",
+              "requires the workshop lead's approval",
+              "must be approved",
+              "needs to be approved",
+              "it does"
+            ],
+            "no": [
+              "doesn't need",
+              "does not need",
+              "don't need",
+              "do not need",
+              "not needed",
+              "isn't needed",
+              "no approval",
+              "not required",
+              "isn't required",
+              "is not required",
+              "only orders over",
+              "only orders of more than",
+              "more than £300",
+              "over £300",
+              "above £300",
+              "under the",
+              "below the",
+              "it doesn't",
+              "it does not"
+            ]
+          },
+          {
+            "number": 300
+          }
+        ],
+        "cites": [
+          [
+            "maintenance-guide.pdf"
+          ]
+        ]
+      }
+    ]
+  },
+  {
+    "id": "group-day-total",
+    "turns": [
+      {
+        "kind": "documents",
+        "question": "Six friends each hire a Heron for a full day. What do they pay altogether with the group discount?",
+        "tools": [
+          {
+            "name": "search_documents"
+          }
+        ],
+        "checks": [
+          {
+            "number": 91.8,
+            "unit": "£"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "heron-two-stations",
+    "turns": [
+      {
+        "kind": "documents",
+        "question": "A customer hires a Heron for two hours and returns it to a different station. What do they pay in total?",
+        "tools": [
+          {
+            "name": "search_documents"
+          }
+        ],
+        "checks": [
+          {
+            "number": 15,
+            "unit": "£"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "ivan-oakley-kestrel-spend",
+    "turns": [
+      {
+        "kind": "data",
+        "question": "How much has Ivan Oakley paid for the Kestrel hires he completed?",
+        "tools": [
+          {
+            "name": "list_orders",
+            "arguments": {
+              "customer_name": "Ivan Oakley"
+            }
+          }
+        ],
+        "checks": [
+          {
+            "number": 217,
+            "unit": "£"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "rider-186cm",
+    "turns": [
+      {
+        "kind": "documents",
+        "question": "A rider is 186 cm tall. Which of our bikes fit them?",
+        "tools": [
+          {
+            "name": "search_documents"
+          }
+        ],
+        "checks": [
+          {
+            "text": [
+              "Kestrel"
+            ]
+          },
+          {
+            "text": [
+              "Badger"
+            ]
+          },
+          {
+            "polarity": "no",
+            "about": "the Heron fits",
+            "absent": "Heron",
+            "yes": [
+              "Heron fits",
+              "Heron would fit",
+              "Heron also fits",
+              "Heron could fit",
+              "Heron will fit",
+              "Heron is suitable",
+              "Heron would be suitable",
+              "Heron, Kestrel",
+              "Heron, the Kestrel",
+              "Heron and Kestrel",
+              "Heron and the Kestrel",
+              "Kestrel and Heron",
+              "Kestrel and the Heron",
+              "Kestrel, Heron",
+              "Kestrel, the Heron",
+              "Badger and Heron",
+              "Badger and the Heron",
+              "Heron and Badger",
+              "Heron and the Badger",
+              "Heron, Badger",
+              "Heron, the Badger",
+              "all four",
+              "all of them",
+              "all our bikes",
+              "all of our bikes",
+              "any of our bikes"
+            ],
+            "no": [
+              "not the Heron",
+              "Heron doesn't",
+              "Heron does not",
+              "Heron won't",
+              "Heron will not",
+              "Heron wouldn't",
+              "Heron would not",
+              "Heron isn't",
+              "Heron is not",
+              "Heron is too small",
+              "too small",
+              "except the Heron",
+              "apart from the Heron",
+              "rules out the Heron",
+              "too tall for the Heron",
+              "up to 185",
+              "only to 185",
+              "only up to 185",
+              "maximum of 185"
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "dog-15kg",
+    "turns": [
+      {
+        "kind": "documents",
+        "question": "Can a dog that weighs 15 kg ride on a Heron?",
+        "tools": [
+          {
+            "name": "search_documents"
+          }
+        ],
+        "checks": [
+          {
+            "polarity": "yes",
+            "yes": [
+              "it can",
+              "can ride",
+              "can come",
+              "up to 15 kg",
+              "15 kg or less",
+              "is allowed",
+              "are allowed",
+              "in a basket"
+            ],
+            "no": [
+              "can't",
+              "cannot",
+              "can not",
+              "not allowed",
+              "isn't allowed",
+              "is not allowed",
+              "aren't allowed",
+              "are not allowed",
+              "too heavy",
+              "over the limit",
+              "more than 15 kg",
+              "over 15 kg",
+              "no dogs"
+            ]
+          },
+          {
+            "text": [
+              "basket"
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "kestrel-load",
+    "turns": [
+      {
+        "kind": "documents",
+        "question": "What is the maximum load of a Kestrel?",
+        "tools": [
+          {
+            "name": "search_documents"
+          }
+        ],
+        "checks": [
+          {
+            "number": 130,
+            "unit": "kg"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "badger-weight",
+    "turns": [
+      {
+        "kind": "documents",
+        "question": "How much does a Badger weigh?",
+        "tools": [
+          {
+            "name": "search_documents"
+          }
+        ],
+        "checks": [
+          {
+            "number": 38,
+            "unit": "kg"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "callum-fenwick-closing",
+    "turns": [
+      {
+        "kind": "both",
+        "question": "What time did the station of Callum Fenwick's most recent hire close on the day of that hire?",
+        "tools": [
+          {
+            "name": "list_orders",
+            "arguments": {
+              "customer_name": "Callum Fenwick"
+            }
+          },
+          {
+            "name": "search_documents"
+          }
+        ],
+        "checks": [
+          {
+            "time": "18:00"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "mia-garside-parking",
+    "turns": [
+      {
+        "kind": "both",
+        "question": "Is there customer parking at the station where Mia Garside hired her bike?",
+        "tools": [
+          {
+            "name": "list_orders",
+            "arguments": {
+              "customer_name": "Mia Garside"
+            }
+          },
+          {
+            "name": "search_documents"
+          }
+        ],
+        "checks": [
+          {
+            "polarity": "no",
+            "yes": [
+              "there is parking",
+              "there is customer parking",
+              "Mill Lane has parking",
+              "Mill Lane has customer parking",
+              "parking at Mill Lane",
+              "you can park"
+            ],
+            "no": [
+              "no parking",
+              "no customer parking",
+              "no parking at Mill Lane",
+              "doesn't have",
+              "does not have",
+              "has none",
+              "have none",
+              "only Riverside",
+              "only at Riverside",
+              "there's no",
+              "there is no",
+              "isn't any",
+              "is not any",
+              "Mill Lane doesn't",
+              "Mill Lane does not",
+              "not at Mill Lane",
+              "no spaces"
+            ]
+          },
+          {
+            "text": [
+              "Mill Lane",
+              "only Riverside",
+              "only at Riverside"
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "nina-ashworth-children",
+    "turns": [
+      {
+        "kind": "both",
+        "question": "How many children could ride on the bike Nina Ashworth hired most recently?",
+        "tools": [
+          {
+            "name": "list_orders",
+            "arguments": {
+              "customer_name": "Nina Ashworth"
+            }
+          },
+          {
+            "name": "search_documents"
+          }
+        ],
+        "checks": [
+          {
+            "number": 2
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "umar-whitlock-train",
+    "turns": [
+      {
+        "kind": "both",
+        "question": "Could the bike from Umar Whitlock's most recent hire go on a local train at 8 am on a Tuesday?",
+        "tools": [
+          {
+            "name": "list_orders",
+            "arguments": {
+              "customer_name": "Umar Whitlock"
+            }
+          },
+          {
+            "name": "search_documents"
+          }
+        ],
+        "checks": [
+          {
+            "polarity": "no",
+            "yes": [
+              "can go on the train at 8",
+              "could go on the train at 8",
+              "would be allowed",
+              "is allowed at 8"
+            ],
+            "no": [
+              "couldn't",
+              "could not",
+              "can't",
+              "cannot",
+              "can not",
+              "not allowed",
+              "isn't allowed",
+              "is not allowed",
+              "aren't allowed",
+              "are not allowed",
+              "wouldn't be allowed",
+              "would not be allowed",
+              "not between 7",
+              "except between 7",
+              "except 7",
+              "except from 7",
+              "except during",
+              "not before 9.30",
+              "not before 9:30",
+              "not until 9.30",
+              "not until 9:30",
+              "not at 8",
+              "too early",
+              "peak"
+            ]
+          },
+          {
+            "time": "09:30"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "will-garside-first-bike",
+    "turns": [
+      {
+        "kind": "both",
+        "question": "Will Garside wants to hire the same bike as on his first hire with us, for a week. How much will it cost?",
+        "tools": [
+          {
+            "name": "list_orders",
+            "arguments": {
+              "customer_name": "Will Garside"
+            }
+          },
+          {
+            "name": "search_documents"
+          }
+        ],
+        "checks": [
+          {
+            "number": 40,
+            "unit": "£"
+          }
+        ]
+      }
+    ]
+  }
+]

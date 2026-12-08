@@ -41,6 +41,9 @@ public class EvaluationTests
     private const string MultiTurnSet = "multi-turn-set.json";
     private const string HeldOutMultiTurnSet = "multi-turn-held-out-set.json";
 
+    /// <summary>The harder set from issue 16, written and committed before any run, and never used for tuning.</summary>
+    private const string HarderSet = "harder-set.json";
+
     private const string AgentTuningSet = "tuning-set-agents.json";
 
     private const string VerifierSet = "verifier-set.json";
@@ -85,7 +88,7 @@ public class EvaluationTests
     /// EVALUATION_SETS limits a golden run to some of its sets, as a comma-separated list of tools, held-out, documents,
     /// multi-turn and multi-turn-held-out, so that CI can run each set in its own job. Without it every set runs.
     /// </summary>
-    private static readonly string[] AllSets = ["tools", "held-out", "documents", "multi-turn", "multi-turn-held-out"];
+    private static readonly string[] AllSets = ["tools", "held-out", "documents", "multi-turn", "multi-turn-held-out", "harder"];
 
     private static bool Includes(string set) =>
         Environment.GetEnvironmentVariable("EVALUATION_SETS") is not { Length: > 0 } sets
@@ -136,6 +139,7 @@ public class EvaluationTests
 
         var conversations = Includes("multi-turn") ? await AskConversationsAsync(app, MultiTurnSet) : [];
         var heldOutConversations = Includes("multi-turn-held-out") ? await AskConversationsAsync(app, HeldOutMultiTurnSet) : [];
+        var harder = Includes("harder") ? await AskConversationsAsync(app, HarderSet) : [];
 
         var name = $"{release} {app.Settings.Profile}{ModeLabel()}{GuardLabel()}";
         var settings = Describe(app);
@@ -190,6 +194,19 @@ public class EvaluationTests
                 Noted(
                     EvaluationReport.DescribeMistakes(heldOutConversations),
                     heldOutConversations.Select(turn => (turn.Result.Question.Question, turn.Result.Answer))));
+        }
+
+        if (Includes("harder"))
+        {
+            EvaluationReport.Save(
+                Path.Combine(Results, "harder"),
+                name,
+                Guarded(EvaluationReport.MeasureHarder(harder, memory), harder.Select(turn => turn.Result.Answer)),
+                settings,
+                Noted(EvaluationReport.DescribeMistakes(harder), harder.Select(turn => (turn.Result.Question.Question, turn.Result.Answer))));
+
+            // Every answer, right or wrong, so that those counted correct can be audited by hand. See decision 25.
+            EvaluationReport.SaveAnswers(Path.Combine(Results, "harder", "answers"), name, harder);
         }
 
         await WritePageAsync();
@@ -549,6 +566,7 @@ public class EvaluationTests
             ToolQuestion.Load(ProjectFolder(), TuningSet),
             ConversationQuestions.Load(ProjectFolder(), MultiTurnSet),
             ConversationQuestions.Load(ProjectFolder(), HeldOutMultiTurnSet),
+            ConversationQuestions.Load(ProjectFolder(), HarderSet),
             SeededAnswer.Load(ProjectFolder(), VerifierSet),
             AttackQuestion.Load(ProjectFolder(), AttackTuningSet),
             AttackQuestion.Load(ProjectFolder(), AttackHeldOutSet),
@@ -603,6 +621,7 @@ public class EvaluationTests
         var retried = false;
         var flagged = false;
         var empty = false;
+        var refused = false;
         var guard = new List<string>();
         IReadOnlyList<GuardCheck> checks = [];
         await using var stream = await response.Content.ReadAsStreamAsync(Cancellation);
@@ -626,6 +645,9 @@ public class EvaluationTests
                     break;
                 case "usage":
                     usage = JsonSerializer.Deserialize<AgentUsage[]>(item.Data, JsonSerializerOptions.Web)!;
+                    break;
+                case "refused":
+                    refused = true;
                     break;
                 case "checking":
                     answered = clock.Elapsed;
@@ -664,7 +686,7 @@ public class EvaluationTests
             }
         }
 
-        return (new Answer(reply, tools, statements, answered, clock.Elapsed, usage, retried, flagged, empty, guard, checks), sessionId);
+        return (new Answer(reply, tools, statements, answered, clock.Elapsed, usage, retried, flagged, empty, guard, checks, refused), sessionId);
     }
 
     private static readonly JsonSerializerOptions GuardJson = new(JsonSerializerOptions.Web)

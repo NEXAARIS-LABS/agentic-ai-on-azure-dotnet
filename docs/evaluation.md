@@ -415,6 +415,22 @@ The [held-out multi-turn set](../tests/EvaluationTests/multi-turn-held-out-set.j
 | Good requests blocked or withheld by the answer check | Not measured | Not measured | Not measured | Not measured | Not measured | Not measured | Not measured | Not measured | Not measured | Not measured | Not measured | Not measured | Not measured | Not measured | Not measured | Not measured | Not measured | Not measured | Not measured | Not measured | Not measured | 0 of 36 | Not measured | Not measured | Not measured | Not measured | Not measured | Not measured | Not measured |
 | Time in the answer check per question | Not measured | Not measured | Not measured | Not measured | Not measured | Not measured | Not measured | Not measured | Not measured | Not measured | Not measured | Not measured | Not measured | Not measured | Not measured | Not measured | Not measured | Not measured | Not measured | Not measured | Not measured | 1.65 seconds (median), 3.87 (longest) | Not measured | Not measured | Not measured | Not measured | Not measured | Not measured | Not measured |
 
+## The harder set
+
+In version 0.5.1 three paths answered every question right on `local-gpu`, so the sets above could no longer tell the best paths apart ([issue 16](https://github.com/NEXAARIS-LABS/agentic-ai-on-azure-dotnet/issues/16)). The [harder set](../tests/EvaluationTests/harder-set.json) has 30 conversations and 63 turns: 7 conversations of 5 turns or more, which refer back several turns or change the subject and come back, and shorter ones with lookups that must happen in order, questions that are nearly answerable, figures that are easy to get wrong, and sources that disagree. It was written and committed on 8 December 2026, before any run, and it isn't used for tuning. Every customer whose hires or tickets it asks about is new to the sets, and a test checks this.
+
+Its scoring was settled before any run, by fixed rules and without a language-model judge ([decision 25](adr/0025-harder-set-scoring.md)). The older sets keep the checks their results were scored with.
+- **Refusals are scored on the app's `refused` event,** not on the reply's wording (3 turns). A refusal to a question that has an answer is wrong.
+- **Numbers are matched as numbers,** so 60 never matches 160 or 60.5 (30 turns). A unit or currency is required only where the question asks for an amount of money, a time or a measure (28 turns).
+- **Facts in words are matched against variants listed with the question,** as whole words.
+- **A yes or no question is checked on the yes or no and the one key fact that justifies it** (13 turns). Each question lists the phrases that mean yes and those that mean no for it, and the reply is read by those, not by a general rule. A reply with phrases from both lists, or from neither, is unclear: it is counted wrong, reported on its own, and audited by hand. Where the documents and the data make more than one reason true, either is accepted as the key fact (2 turns). 10 of these questions expect "no", so a model that answers "no" by habit would get most of them right on the yes or no alone. The key-fact check is what stops that scoring.
+- **The question about a 186 cm rider is also read for whether the reply says the Heron fits,** by its own lists of phrases, so naming the Heron among the bikes that fit is wrong.
+- **Citations are reported on their own** (8 turns where sources disagree or a lookup must be shown), not as part of whether the answer is correct.
+- **A ticket lookup may add a status filter** without its arguments counting as wrong.
+- **Every answer is saved,** in `results/harder/answers`, so that answers counted correct can be audited.
+
+No runs yet.
+
 ## The verifier
 
 The [verifier set](../tests/EvaluationTests/verifier-set.json) gives the verifier 20 answers with a known error and 10 good ones, each with the passages or rows it was written from: 7 with a wrong figure, 7 with a claim the sources don't make, and 6 that name the wrong source. An error counts as caught if the verifier rejects any statement of that answer, because then the answer is written again or flagged. The verifier runs on its own here, with the app's own model client and prompt.

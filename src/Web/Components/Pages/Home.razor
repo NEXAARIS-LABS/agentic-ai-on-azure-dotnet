@@ -167,6 +167,9 @@
                     case "usage":
                         _usage = Read<List<AgentUsage>>(item);
                         break;
+                    case "refused":
+                        // The answer is the standard refusal. The page shows it as it is.
+                        break;
                     case "checking":
                         _isChecking = true;
                         break;

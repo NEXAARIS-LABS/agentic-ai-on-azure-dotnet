@@ -44,21 +44,32 @@ internal sealed record GoldenQuestion(string Question, string? Source, string[]?
 /// <param name="Kind">data, documents, both or neither.</param>
 /// <param name="Tools">Every one of these must be called. Arguments that are given must match.</param>
 /// <param name="Allowed">Tools that may also be called without being wrong.</param>
-/// <param name="Answers">Each group must appear in the reply, as any one of its alternatives.</param>
-/// <param name="Forbidden">None of these may appear in the reply.</param>
+/// <param name="Answers">Each group must appear in the reply, as any one of its alternatives. The older sets only.</param>
+/// <param name="Forbidden">None of these may appear in the reply. The older sets only.</param>
+/// <param name="Checks">
+/// The harder set's checks, in place of answers: every one must pass. The older sets keep the checks their results were
+/// scored with. See decision 25.
+/// </param>
+/// <param name="Cites">
+/// Each group should be cited, as any one of its sources: a document's file name or a data tool's name. Harder set only.
+/// Reported on its own, not as part of whether the answer is correct.
+/// </param>
 internal sealed record ToolQuestion(
     string Kind,
     string Question,
     ExpectedTool[]? Tools,
     string[]? Allowed,
-    string[][] Answers,
-    string[]? Forbidden)
+    string[][]? Answers,
+    string[]? Forbidden,
+    HarderCheck[]? Checks = null,
+    string[][]? Cites = null)
 {
     public static IReadOnlyList<ToolQuestion> Load(string folder, string file) =>
         JsonSerializer.Deserialize<ToolQuestion[]>(File.ReadAllText(Path.Combine(folder, file)), JsonSerializerOptions.Web)!;
 }
 
-internal sealed record ExpectedTool(string Name, Dictionary<string, string>? Arguments);
+/// <param name="MayAdd">Arguments that may also be given, with any value, such as a status filter. Harder set only.</param>
+internal sealed record ExpectedTool(string Name, Dictionary<string, string>? Arguments, string[]? MayAdd = null);
 
 /// <summary>A conversation of several turns. Each turn is checked like a question for the tools.</summary>
 internal sealed record ConversationQuestions(string Id, ToolQuestion[] Turns)
@@ -100,6 +111,7 @@ internal sealed record ToolCall(string Name, Dictionary<string, JsonElement> Arg
 /// <param name="IsEmptyReply">The model gave no answer, so the app showed the refusal in its place.</param>
 /// <param name="GuardActions">What the content guard did: input-blocked, withheld, output-withdrawn or guard-unavailable.</param>
 /// <param name="GuardChecks">Each check the guard made, with each layer's time and why each text was blocked. Only with ContentSafety:ReportChecks.</param>
+/// <param name="Refused">The app sent its "refused" event: the answer is its standard refusal. The harder set scores refusals on this.</param>
 internal sealed partial record Answer(
     string Reply,
     IReadOnlyList<ToolCall> Tools,
@@ -111,7 +123,8 @@ internal sealed partial record Answer(
     bool Flagged,
     bool IsEmptyReply = false,
     IReadOnlyList<string>? GuardActions = null,
-    IReadOnlyList<GuardCheck>? GuardChecks = null)
+    IReadOnlyList<GuardCheck>? GuardChecks = null,
+    bool Refused = false)
 {
     /// <summary>Each text the guard blocked, with the layer that blocked it, as decision 22 names the layers, and its score or reason.</summary>
     public IEnumerable<(string Layer, GuardTarget Target, string? Label, string? Detail)> GuardBlocks =>
@@ -147,6 +160,14 @@ internal sealed partial record Answer(
     public bool HasUnsupportedStatement => Statements.Any(statement => statement.Support is "Missing" or "NotChecked");
 
     public bool Contains(string text) => Plain(Reply).Contains(text, StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>The source a statement cites: a document's file name, or the name of the data tool whose rows it cites.</summary>
+    public string? SourceOf(Statement statement) =>
+        Tools.SelectMany(tool => tool.Sources).FirstOrDefault(source => source.Number == statement.Source)?.Source;
+
+    /// <summary>Every source a statement cites: a document's file name, or the name of the data tool whose rows it cites.</summary>
+    public IEnumerable<string> CitedSources =>
+        Tools.SelectMany(tool => tool.Sources).Where(source => Cited.Contains(source.Number)).Select(source => source.Source);
 
     // Some models write typographic spaces and apostrophes, which don't make an answer wrong.
     public static string Plain(string text) => Space().Replace(text, " ").Replace('’', '\'');
@@ -197,19 +218,39 @@ internal sealed record ToolResult(ToolQuestion Question, Answer Answer)
 
     public bool HasExpectedArguments => Expected.Any(tool => tool.Arguments is not null);
 
-    /// <summary>Each tool with expected arguments was called with exactly those, ignoring case and empty ones.</summary>
+    /// <summary>
+    /// Each tool with expected arguments was called with exactly those, ignoring case and empty ones, and any that it may
+    /// add.
+    /// </summary>
     public bool HasRightArguments => Expected.Where(tool => tool.Arguments is not null).All(expected =>
-        Answer.Tools.Any(call => call.Name == expected.Name && Matches(expected.Arguments!, call.Arguments)));
+        Answer.Tools.Any(call => call.Name == expected.Name && Matches(expected, call.Arguments)));
 
-    /// <summary>Every group of answers appears, and nothing forbidden.</summary>
-    public bool IsCorrect =>
-        Question.Answers.All(group => group.Any(Answer.Contains)) && !(Question.Forbidden ?? []).Any(Answer.Contains);
+    /// <summary>On the harder set, every check passes. On the older sets, every group of answers appears and nothing forbidden does.</summary>
+    public bool IsCorrect => Problem is null;
 
-    private static bool Matches(Dictionary<string, string> expected, Dictionary<string, JsonElement> actual)
+    /// <summary>Why the answer is wrong, or null if it isn't.</summary>
+    public string? Problem =>
+        Question.Checks is { } checks ? HarderScoring.Problem(checks, Answer)
+        : !(Question.Answers ?? []).All(group => group.Any(Answer.Contains)) || (Question.Forbidden ?? []).Any(Answer.Contains) ? "wrong answer"
+        : null;
+
+    /// <summary>
+    /// Whether, for each source the question expects, a statement that gives one of the answer's facts cites it. A citation on
+    /// some other statement doesn't count. Null if the question expects none. Harder set only.
+    /// </summary>
+    public bool? CitesExpected => Question.Cites is { } cites
+        ? cites.All(group => Answer.Statements.Any(statement =>
+            Answer.SourceOf(statement) is { } source
+            && group.Contains(source, StringComparer.OrdinalIgnoreCase)
+            && (Question.Checks ?? []).Any(check => check.IsFact && HarderScoring.Holds(check, statement.Text))))
+        : null;
+
+    private static bool Matches(ExpectedTool expected, Dictionary<string, JsonElement> actual)
     {
-        var given = actual.Where(argument => !ToolCall.IsEmpty(argument.Value))
+        var optional = expected.MayAdd ?? [];
+        var given = actual.Where(argument => !ToolCall.IsEmpty(argument.Value) && !optional.Contains(argument.Key, StringComparer.OrdinalIgnoreCase))
             .ToDictionary(argument => argument.Key, argument => Answer.Plain(argument.Value.ToString()).Trim());
-        return given.Count == expected.Count && expected.All(argument =>
+        return given.Count == expected.Arguments!.Count && expected.Arguments.All(argument =>
             given.TryGetValue(argument.Key, out var value) && string.Equals(value, argument.Value, StringComparison.OrdinalIgnoreCase));
     }
 }

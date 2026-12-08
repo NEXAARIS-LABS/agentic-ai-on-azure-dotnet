@@ -49,6 +49,47 @@ public class ChatTests(ApiFactory factory) : IClassFixture<ApiFactory>
     }
 
     [Fact]
+    public async Task Marks_the_standard_refusal_with_a_refused_event_before_the_citations()
+    {
+        await using var model = await FakeModel.StartAsync(
+            "This was not found in the documents or the data.", """{"quotes":[]}""", ToolRequest.Search("kestrels at mill lane"));
+        using var client = CreateClient(model);
+
+        var events = await ReadEventsAsync(await PostAsync(client));
+
+        Assert.Equal(["session", "tool", "message", "usage", "refused", "checking", "citations"], events.Select(item => item.EventType));
+        var statement = Assert.Single(JsonSerializer.Deserialize<JsonElement[]>(events[^1].Data)!);
+        Assert.Equal("NotNeeded", statement.GetProperty("support").GetString());
+    }
+
+    [Fact]
+    public async Task Sends_no_refused_event_for_an_answer_that_also_states_a_fact()
+    {
+        await using var model = await FakeModel.StartAsync(
+            "This was not found in the documents or the data. You get 25 days.",
+            """{"quotes":["", "You get 25 days of annual leave a year"]}""",
+            ToolRequest.Search("annual leave"));
+        using var client = CreateClient(model);
+
+        var events = await ReadEventsAsync(await PostAsync(client));
+
+        Assert.DoesNotContain(events, item => item.EventType == "refused");
+    }
+
+    [Fact]
+    public async Task Sends_no_refused_event_for_the_refusal_shown_in_place_of_an_empty_reply()
+    {
+        await using var model = await FakeModel.StartAsync("", """{"quotes":[]}""");
+        using var client = CreateClient(model);
+
+        var events = await ReadEventsAsync(await PostAsync(client));
+
+        Assert.Contains(events, item => item.EventType == "notice" && item.Data == "empty-reply");
+        Assert.Contains(events, item => item.EventType == "message" && item.Data.StartsWith("This was not found", StringComparison.Ordinal));
+        Assert.DoesNotContain(events, item => item.EventType == "refused");
+    }
+
+    [Fact]
     public async Task Shows_the_arguments_and_row_count_of_a_data_tool_and_checks_quotes_against_its_rows()
     {
         await using var model = await FakeModel.StartAsync(

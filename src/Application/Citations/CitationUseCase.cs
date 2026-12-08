@@ -77,8 +77,7 @@ public sealed partial class CitationUseCase(
 
     // Only the whole refusal is exempt, because a sentence can also hold a fact.
     internal static bool IsClaim(string text) =>
-        !string.IsNullOrWhiteSpace(text)
-        && !text.Trim().TrimEnd('.').Equals(ChatUseCase.Refusal, StringComparison.OrdinalIgnoreCase);
+        !string.IsNullOrWhiteSpace(text) && !Refusals.IsRefusal(text);
 
     // Asks for exactly one quote for each statement. Otherwise small models leave some out.
     private static JsonElement CreateSchema(int count) => JsonSerializer.Deserialize<JsonElement>($$"""
