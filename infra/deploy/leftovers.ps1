@@ -45,6 +45,7 @@ $names = Get-WorkloadNames $DeployProfile
 
 $script:Left = 0
 $script:Incomplete = 0
+$script:Purged = [Collections.Generic.List[string]]::new()
 function Write-Item([ValidateSet('LEFT', 'KEPT', 'NOTE', 'FAIL')] [string] $Outcome, [string] $Text) {
     $colour = @{ LEFT = 'Red'; KEPT = 'Gray'; NOTE = 'Yellow'; FAIL = 'Red' }[$Outcome]
     if ($Outcome -eq 'LEFT') { $script:Left++ }
@@ -112,9 +113,10 @@ foreach ($account in $ourAccounts) {
     if ($Purge -and $PSCmdlet.ShouldProcess(("the soft-deleted AI services account $($account.name)" | Protect-Output), 'Purge')) {
         Invoke-Az -Arguments @('cognitiveservices', 'account', 'purge', '--location', $Matches[1], '--resource-group', $Matches[2], '--name', $Matches[3]) | Out-Null
         Write-Item NOTE "purged the AI services account $($account.name)"
+        $script:Purged.Add("AI services account $($account.name)")
         continue
     }
-    Write-Item LEFT "AI services account $($account.name), soft-deleted for 48 hours. It holds the name, and provisioned deployments on it would be billed until it is purged (this workload's are pay-per-token). Purge it with -Purge"
+    Write-Item LEFT "AI services account $($account.name), soft-deleted for 48 hours. Cost: nothing for this workload, whose deployments are pay-per-token; provisioned deployments would be billed until it is purged. It holds the name the next deploy needs. Purge it with -Purge"
 }
 
 $deletedGateways = @(Get-Inventory 'soft-deleted API Management services' { Invoke-Az -Arguments @('apim', 'deletedservice', 'list') })
@@ -124,37 +126,46 @@ foreach ($gateway in @($deletedGateways | Where-Object { "$($_.name)" -eq $names
     if ($Purge -and $PSCmdlet.ShouldProcess(("the soft-deleted API Management service $($gateway.name)" | Protect-Output), 'Purge')) {
         Invoke-Az -Arguments @('apim', 'deletedservice', 'purge', '--service-name', $gateway.name, '--location', $gateway.location) | Out-Null
         Write-Item NOTE "purged the API Management service $($gateway.name)"
+        $script:Purged.Add("API Management service $($gateway.name)")
         continue
     }
-    Write-Item LEFT "API Management service $($gateway.name), soft-deleted for 48 hours. It holds the name, and Microsoft's documentation doesn't say whether it is billed meanwhile. Purge it with -Purge"
+    Write-Item LEFT "API Management service $($gateway.name), soft-deleted for 48 hours. Cost: not stated; Microsoft's documentation doesn't say whether a deleted service is billed, so treat it as possibly billed. It holds the name. Purge it with -Purge"
 }
 
 $deletedVaults = @(Get-Inventory 'soft-deleted Key Vaults' { Invoke-Az -Arguments @('keyvault', 'list-deleted', '--resource-type', 'vault') })
 foreach ($vault in @($deletedVaults | Where-Object { "$($_.name)" -eq $names.KeyVault })) {
     $found++
     $until = if ($vault.PSObject.Properties['properties'] -and $vault.properties.scheduledPurgeDate) { ([datetime]$vault.properties.scheduledPurgeDate).ToString('d MMMM yyyy') } else { 'the end of its retention period' }
-    Write-Item KEPT "Key Vault $($vault.name), soft-deleted until $until. It can't be purged, because purge protection is on. Nothing can be done to a deleted vault, so it isn't charged. The next deploy recovers it"
+    Write-Item KEPT "Key Vault $($vault.name), soft-deleted until $until. Cost: nothing, because nothing can be done to a deleted vault. It can't be purged, because purge protection is on. The next deploy recovers it"
 }
 
 $deletedWorkspaces = @(Get-Inventory 'soft-deleted Log Analytics workspaces' { Invoke-Az -Arguments @('monitor', 'log-analytics', 'workspace', 'list-deleted-workspaces') })
 foreach ($workspace in @($deletedWorkspaces | Where-Object { "$($_.name)" -eq $names.LogAnalytics })) {
     $found++
-    Write-Item NOTE "Log Analytics workspace $($workspace.name), soft-deleted for 14 days. Terraform deletes it permanently on destroy, so this means that setting was off. It can only be removed early by recovering it and deleting it with --force"
+    Write-Item NOTE "Log Analytics workspace $($workspace.name), soft-deleted for 14 days. Cost: not stated; it takes no new data while deleted. Terraform deletes it permanently on destroy, so this means that setting was off. It can only be removed early by recovering it and deleting it with --force"
 }
 
 $deletedStorage = @(Get-Inventory 'deleted storage accounts' { (Invoke-ArmGet -Path '/providers/Microsoft.Storage/deletedAccounts' -ApiVersion '2023-05-01').value })
 foreach ($account in @($deletedStorage | Where-Object { "$($_.name)" -eq $names.Storage -or "$($_.name)" -like "st$($script:Workload)state*" })) {
     $found++
-    Write-Item KEPT "storage account $($account.name), deleted and recoverable for 14 days. It can't be purged, and Azure deletes it after that"
+    Write-Item KEPT "storage account $($account.name), deleted and recoverable for 14 days. Cost: no charge is stated for a deleted account. It can't be purged, and Azure deletes it after that"
 }
 
 $deletedServers = @(Get-Inventory 'deleted SQL servers' { (Invoke-ArmGet -Path '/providers/Microsoft.Sql/deletedServers' -ApiVersion '2021-11-01').value })
 foreach ($server in @($deletedServers | Where-Object { "$($_.name)" -eq $names.SqlServer })) {
     $found++
-    Write-Item KEPT "SQL server $($server.name), deleted and recoverable for 7 days. It can't be purged, and Azure deletes it after that"
+    Write-Item KEPT "SQL server $($server.name), deleted and recoverable for 7 days. Cost: no charge is stated for a deleted server. It can't be purged, and Azure deletes it after that"
 }
 
 if ($found -eq 0) { Write-Host 'None.' }
+
+Write-Host ''
+if ($script:Purged.Count -gt 0) {
+    Write-Host "Purged by this run: $(($script:Purged | Protect-Output) -join '; ')."
+}
+else {
+    Write-Host 'Purged by this run: nothing.'
+}
 
 Write-Host ''
 if ($script:Incomplete -gt 0) {

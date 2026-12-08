@@ -54,6 +54,14 @@ if ($DeployProfile -eq 'secure') {
 Assert-Terraform
 Assert-AllowedSubscription
 
+# Checked before anything is planned or created: Azure would refuse the second free resource part-way through an apply.
+if ($Part -eq 'workload') {
+    $conflicts = @(Get-FreeTierConflicts)
+    if ($conflicts.Count -gt 0) {
+        throw "This subscription already uses a free tier that the demo profile needs, and each allows only one per subscription. Delete that resource or deploy elsewhere.`n- $($conflicts -join "`n- ")`nNothing was changed."
+    }
+}
+
 $planFile = "$DeployProfile.tfplan"
 $planPath = Join-Path (Get-TerraformFolder $Part) $planFile
 
@@ -99,9 +107,8 @@ else {
     }
     catch {
         # Some resources may exist now and be costing money, so the way out comes before the error.
-        Write-CostWarning
         Write-Host 'The apply stopped part-way. What it created is in the Terraform state, and may be costing money.'
-        Write-TeardownCommands
+        Write-SessionEnd stopped
         throw
     }
     finally {
@@ -118,5 +125,4 @@ else {
     }
 }
 
-Write-CostWarning
-Write-TeardownCommands
+Write-SessionEnd finished

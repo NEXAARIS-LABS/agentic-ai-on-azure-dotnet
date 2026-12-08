@@ -67,6 +67,8 @@ function Reset-Fake {
         [object[]] $DeletedGateways = @(),
         [object[]] $DeletedVaults = @(),
         [object[]] $Cosmos = @(),
+        [object[]] $SearchServices = @(),
+        [object[]] $Accounts = @(),
         [bool] $StateExists = $false,
         # Calls that fail: Azure CLI calls matching these patterns, and Terraform commands with these names.
         [string[]] $AzFail = @(),
@@ -75,7 +77,7 @@ function Reset-Fake {
     $global:DeployFake = @{
         Tenant = $SignedIn; Default = $Default; Name = $Name; State = $State; Offer = $Offer; Spending = $Spending
         Deployed = $Deployed; Groups = $Groups; Resources = $Resources; DeletedAccounts = $DeletedAccounts
-        DeletedGateways = $DeletedGateways; DeletedVaults = $DeletedVaults; Cosmos = $Cosmos; StateExists = $StateExists
+        DeletedGateways = $DeletedGateways; DeletedVaults = $DeletedVaults; Cosmos = $Cosmos; StateExists = $StateExists; SearchServices = $SearchServices; Accounts = $Accounts
         AzFail = $AzFail; TfFail = $TfFail
         # The stand-ins read the made-up ids from here: PowerShell looks a variable up through its callers' scopes,
         # so a name like $tenant would find the scripts' own variables and parameters first.
@@ -85,7 +87,7 @@ function Reset-Fake {
         TfCalls = [Collections.Generic.List[object]]::new()
         Plans = @{}
     }
-    foreach ($name in 'ARM_SUBSCRIPTION_ID', 'ARM_TENANT_ID', 'TF_VAR_subscription_id') {
+    foreach ($name in 'ARM_SUBSCRIPTION_ID', 'ARM_TENANT_ID', 'TF_VAR_subscription_id', 'TF_VAR_location') {
         Remove-Item "env:$name" -ErrorAction SilentlyContinue
     }
     Get-ChildItem $workload, $policy -Filter '*.tfplan' | Remove-Item -Force
@@ -126,6 +128,7 @@ function global:az {
     if ($line -like 'group exists*') { if ($fake.StateExists) { return 'true' } else { return 'false' } }
     if ($line -like 'group create*' -or $line -like 'group delete*') { return '{}' }
     if ($line -like 'resource list --tag*') { return ConvertTo-FakeJson @($fake.Resources) }
+    if ($line -like 'resource list --resource-type Microsoft.Search/searchServices*') { return ConvertTo-FakeJson @($fake.SearchServices) }
     if ($line -like 'resource list --resource-type*') { return '[]' }
     if ($line -like 'storage account show*') {
         if ($fake.StateExists) { return ConvertTo-FakeJson @{ id = '/subscriptions/x/st'; allowSharedKeyAccess = $false; allowBlobPublicAccess = $false } }
@@ -145,7 +148,7 @@ function global:az {
     }
     if ($line -like 'cosmosdb list*') { return ConvertTo-FakeJson @($fake.Cosmos) }
     if ($line -like 'cognitiveservices account list-deleted*') { return ConvertTo-FakeJson @($fake.DeletedAccounts) }
-    if ($line -like 'cognitiveservices account list*') { return '[]' }
+    if ($line -like 'cognitiveservices account list*') { return ConvertTo-FakeJson @($fake.Accounts) }
     if ($line -like 'cognitiveservices account purge*') { return '' }
     if ($line -like 'cognitiveservices model list*') {
         $models = 'gpt-5.4-nano', 'text-embedding-3-small' | ForEach-Object { @{ model = @{ name = $_; version = '1'; skus = @(@{ name = 'GlobalStandard' }) } } }
@@ -280,7 +283,8 @@ $refusals = @(
     @{ Name = 'tenant.local.json has no subscriptionId'; Setup = { Set-Pins @{ tenantId = $tenant } }; Message = '*must hold a subscriptionId*' },
     @{ Name = 'the subscriptionId is not a GUID'; Setup = { Set-Pins @{ tenantId = $tenant; subscriptionId = 'my-subscription' } }; Message = '*must hold a subscriptionId*' },
     @{ Name = 'the CLI is signed in to another tenant'; Setup = { $global:DeployFake.Tenant = $otherTenant }; Message = "*isn't the one in tenant.local.json*" },
-    @{ Name = 'the CLI''s default subscription is another one'; Setup = { $global:DeployFake.Default = $otherSubscription }; Message = "*default subscription isn't the one in tenant.local.json*" }
+    @{ Name = 'the CLI''s default subscription is another one'; Setup = { $global:DeployFake.Default = $otherSubscription }; Message = "*default subscription isn't the one in tenant.local.json*" },
+    @{ Name = 'TF_VAR_location names another region'; Setup = { $env:TF_VAR_location = 'ukwest' }; Message = '*UK South only*' }
 )
 # Only the scripts that create things check these, so teardown and the leftovers check still work once the spending
 # limit has been reached and the subscription is disabled.
@@ -340,6 +344,29 @@ try {
     }
     Test-Case 'every Azure CLI call names the pinned subscription' { Test-SubscriptionNamed }
 
+    Test-Case 'it ends with the time it finished, the cost warning and the teardown commands' {
+        $run.Output -match 'Deploy finished at \d{2}:\d{2} on \d{1,2} \w+ \d{4} \(UTC[+-]\d{2}:\d{2}\)\.' -and
+        $run.Output.IndexOf('Deploy finished at') -lt $run.Output.LastIndexOf("$($pound)3.76")
+    }
+
+    $elsewhere = '/subscriptions/x/resourceGroups/rg-other/providers'
+    foreach ($used in @(
+            @{ Name = 'Cosmos DB free tier'; Setup = @{ Cosmos = @(@{ id = "$elsewhere/Microsoft.DocumentDB/databaseAccounts/other"; enableFreeTier = $true }) } },
+            @{ Name = 'AI Search Free'; Setup = @{ SearchServices = @(@{ id = "$elsewhere/Microsoft.Search/searchServices/other"; sku = @{ name = 'free' } }) } },
+            @{ Name = 'Document Intelligence F0'; Setup = @{ Accounts = @(@{ id = "$elsewhere/Microsoft.CognitiveServices/accounts/other"; kind = 'FormRecognizer'; sku = @{ name = 'F0' } }) } })) {
+        $setup = $used.Setup
+        Reset-Fake @setup
+        $run = Invoke-Script 'deploy.ps1'
+        Test-Case "it refuses before planning when another resource already has the $($used.Name), and says how to check" {
+            $run.Error -like "*$($used.Name): another*Check: az *Nothing was changed*" -and (Get-TfCommands) -notcontains 'plan' -and
+            (Get-TfCommands) -notcontains 'init' -and (Get-AzChanges).Count -eq 0 -and (Test-NothingPrinted $run.Text)
+        }
+    }
+
+    Reset-Fake -Cosmos @(@{ id = "/subscriptions/x/resourceGroups/rg-$suffix/providers/Microsoft.DocumentDB/databaseAccounts/ours"; enableFreeTier = $true })
+    $run = Invoke-Script 'deploy.ps1'
+    Test-Case 'a free tier that this deployment already has, on a second deploy, does not stop it' { $null -eq $run.Error -and (Get-TfCommands) -contains 'plan' }
+
     Reset-Fake
     $run = Invoke-Script 'deploy.ps1' @{ Apply = $true }
     Test-Case '-Apply refuses when there is no saved plan' {
@@ -367,7 +394,7 @@ try {
     $run = Invoke-Script 'deploy.ps1' @{ Apply = $true }
     Test-Case 'when the apply stops part-way it warns about the cost, prints the teardown commands and removes the used plan' {
         $text = $run.Output
-        $null -ne $run.Error -and $text -like "*about $($pound)3.76 a day*" -and $text -like '*apply stopped part-way*' -and
+        $null -ne $run.Error -and $text -like "*about $($pound)3.76 a day*" -and $text -like '*apply stopped part-way*' -and $text -match 'Deploy stopped at \d{2}:\d{2} on ' -and
         $text -like '*pwsh infra/deploy/teardown.ps1 -Apply*' -and -not (Test-Path (Join-Path $workload 'demo.tfplan')) -and (Test-NothingPrinted $run.Text)
     }
 
@@ -590,7 +617,9 @@ try {
     $run = Invoke-Script 'leftovers.ps1'
     Test-Case 'soft-deleted resources that can be purged fail the check; a protected vault does not' {
         $run.Exit -eq 1 -and $run.Output -like '*LEFT*AI services account*' -and $run.Output -like '*LEFT*API Management*' -and
-        $run.Output -like '*KEPT*Key Vault*can''t be purged*' -and (Get-AzChanges).Count -eq 0 -and (Test-NothingPrinted $run.Text)
+        $run.Output -like '*KEPT*Key Vault*can''t be purged*' -and (Get-AzChanges).Count -eq 0 -and (Test-NothingPrinted $run.Text) -and
+        $run.Output -like '*LEFT*AI services account*Cost: nothing for this workload*' -and $run.Output -like '*LEFT*API Management*Cost: not stated*' -and
+        $run.Output -like '*KEPT*Key Vault*Cost: nothing*' -and $run.Output -like '*Purged by this run: nothing.*'
     }
 
     Reset-Fake -DeletedAccounts @($deleted) -DeletedGateways @($gateway) -DeletedVaults @($vault)
@@ -600,6 +629,7 @@ try {
         $run.Exit -eq 0 -and $purges.Count -eq 2 -and
         ($purges | Where-Object { $_ -like "cognitiveservices account purge --location uksouth --resource-group rg-$suffix --name $($ourNames.ContentSafety) *" }) -and
         ($purges | Where-Object { $_ -like "apim deletedservice purge --service-name $($ourNames.ApiManagement) --location UK South *" }) -and
+        $run.Output -like '*Purged by this run: AI services account cs-{name}; API Management service apim-{name}.*' -and
         (Test-SubscriptionNamed) -and (Test-NothingPrinted $run.Text)
     }
 

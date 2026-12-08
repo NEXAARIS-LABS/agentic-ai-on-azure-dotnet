@@ -156,6 +156,14 @@ This follows Microsoft's documentation but has not been tested against a live de
 
 > **Cost warning.** API Management Basic v2 costs about £3.76 a day (£0.157 an hour) for as long as it exists, with or without traffic. Tear down after each session. The rest of the demo profile uses free tiers or is billed only when used.
 
+**What protects a session, and what doesn't.** Cost Management data lags actual use by several hours, sometimes a day. The £20 budget alerts, and the manual check of Cost Management that stops a session past £10 spent, therefore can't protect a single session: by the time they see the spend, the session is over. What does work within a session is listed below. The budget and the first three are built by the stage 6 Terraform, which isn't merged yet: until it is, none of them exists, so don't rely on them.
+- **The model quotas:** low tokens-a-minute limits on both Foundry deployments.
+- **The gateway's token limit:** set per caller at API Management.
+- **The daily caps:** on Log Analytics and Application Insights ingestion.
+- **Teardown the same day:** API Management's charge is by the hour, whatever the traffic.
+
+**Where the data goes.** The model deployments are Global Standard. The Foundry resource is in UK South, but Global Standard may process prompts and replies in any Azure region, outside the UK included. There is no UK data zone, and regional Standard in the UK isn't offered for these models. The documents, customers, orders and tickets in this repository are synthetic, written for it. Don't send real personal data to this deployment.
+
 The scripts in `infra/deploy` have been tested only against stand-ins for the Azure CLI and Terraform. Nothing has been deployed with them yet: stage 6 adds the rest of the deployment.
 
 They deploy to one subscription only, which must be a Visual Studio Enterprise subscription: its spending limit stops the services instead of running up a bill. Each script refuses before changing anything if:
@@ -164,6 +172,16 @@ They deploy to one subscription only, which must be a Visual Studio Enterprise s
 - the file has no `subscriptionId`;
 - the CLI's default subscription is a different one (the scripts never switch it for you);
 - the subscription isn't enabled, or isn't a Visual Studio Enterprise subscription.
+
+Deploy and preflight also refuse if the subscription already uses one of the free tiers the demo profile needs, because each allows one per subscription and Azure would refuse it part-way through an apply. To check each yourself:
+
+```powershell
+az resource list --resource-type Microsoft.Search/searchServices --query "[?sku.name=='free'].{name:name, group:resourceGroup}" --output table
+az cognitiveservices account list --query "[?kind=='FormRecognizer' && sku.name=='F0'].{name:name, group:resourceGroup}" --output table
+az cosmosdb list --query "[?enableFreeTier].{name:name, group:resourceGroup}" --output table
+```
+
+An empty table means the free tier is available. When a deploy finishes, or stops part-way, it prints the time, the £3.76 a day warning and the exact teardown commands.
 
 Terraform is given the subscription explicitly, and applies only a plan you have saved and read. Everything the scripts print has ids, domains, user names and resource names hidden.
 
