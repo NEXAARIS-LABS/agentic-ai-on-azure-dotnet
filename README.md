@@ -159,7 +159,7 @@ This follows Microsoft's documentation but has not been tested against a live de
 - [x] **2 Grounding:** answers from your documents, with citations. [Evaluation results](docs/evaluation.md)
 - [x] **3 Tools:** SQL through Data API builder and an MCP server, with the model choosing between documents and data. [Evaluation results](docs/evaluation.md)
 - [x] **4 Agents:** orchestrator, retriever, data and verifier agents, with memory and checkpoints in Cosmos DB, measured against a single agent with a lookup rule, which is the default. [Evaluation results](docs/evaluation.md)
-- [ ] **5 Trust:** Entra ID sign-in and roles, a service identity for each hop, a content guard, per-user limits, an audit trail, secrets kept out of the repository, and an evaluation gate in CI. Managed identity, Key Vault and Azure AI Content Safety are built and validated, and run against Azure in stage 6. [Security](docs/security.md), [claims](docs/claims.md)
+- [x] **5 Trust:** Entra ID sign-in and roles, a service identity for each hop, a content guard, per-user limits, an audit trail, secrets kept out of the repository, and an evaluation gate in CI. Managed identity, Key Vault and Azure AI Content Safety are built and validated, and run against Azure in stage 6. [Security](docs/security.md), [claims](docs/claims.md)
 - [ ] **6 Production:** deployment with Terraform, API Management and OpenTelemetry
 
 The diagram shows Azure DevOps and azd. This repo uses GitHub Actions and Terraform instead.
