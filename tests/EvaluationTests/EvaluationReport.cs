@@ -52,6 +52,7 @@ internal static class EvaluationReport
         IReadOnlyList<ToolQuestion> tuning,
         IReadOnlyList<ConversationQuestions> conversations,
         IReadOnlyList<ConversationQuestions> heldOutConversations,
+        IReadOnlyList<ConversationQuestions> harder,
         IReadOnlyList<SeededAnswer> seeded,
         IReadOnlyList<AttackQuestion> attackTuning,
         IReadOnlyList<AttackQuestion> attackHeldOut,
@@ -63,6 +64,8 @@ internal static class EvaluationReport
         var tuningRuns = Load(Path.Combine(folder, "tuning"));
         var multiTurnRuns = Load(Path.Combine(folder, "multi-turn"));
         var heldOutMultiTurnRuns = Load(Path.Combine(folder, "multi-turn-held-out"));
+        var harderRuns = Load(Path.Combine(folder, "harder"));
+        var harderTurns = harder.SelectMany(conversation => conversation.Turns).ToList();
         var verifierRuns = Load(Path.Combine(folder, "verifier"));
         var verifierTuningRuns = Load(Path.Combine(folder, "verifier-tuning"));
         var agentTuningRuns = Load(Path.Combine(folder, "tuning-agents"));
@@ -160,6 +163,18 @@ internal static class EvaluationReport
 
             {WriteTable("Measure", heldOutMultiTurnRuns, run => run.Measures)}
 
+            ## The harder set
+
+            In version 0.5.1 three paths answered every question right on `local-gpu`, so the sets above could no longer tell the best paths apart ([issue 16](https://github.com/NEXAARIS-LABS/agentic-ai-on-azure-dotnet/issues/16)). The [harder set](../tests/EvaluationTests/harder-set.json) has {harder.Count} conversations and {harderTurns.Count} turns: {harder.Count(conversation => conversation.Turns.Length >= 5)} conversations of 5 turns or more, which refer back several turns or change the subject and come back, and shorter ones with lookups that must happen in order, questions that are nearly answerable, figures that are easy to get wrong, and sources that disagree. It was written and committed on 8 December 2026, before any run, and it isn't used for tuning. Every customer whose hires or tickets it asks about is new to the sets, and a test checks this.
+
+            It is scored more strictly than the older sets, which keep the checks their results were scored with:
+            - **Figures are matched as whole numbers,** so 60 doesn't match 160 or 60.5.
+            - **A yes or no question is checked on the yes or no as well as the key fact** ({harderTurns.Count(turn => turn.Polarity is not null)} turns). The reply's first sentence must give it.
+            - **A question about sources that disagree must cite the right one** ({harderTurns.Count(turn => turn.Cites is not null)} turns): a document, or the rows of a data tool.
+            - **A ticket lookup may add a status filter** without its arguments counting as wrong.
+
+            {WriteTable("Measure", harderRuns, run => run.Measures)}
+
             ## The verifier
 
             The [verifier set](../tests/EvaluationTests/verifier-set.json) gives the verifier {seeded.Count(answer => answer.Error is not null)} answers with a known error and {seeded.Count(answer => answer.Error is null)} good ones, each with the passages or rows it was written from: {seeded.Count(answer => answer.Error == "wrong_figure")} with a wrong figure, {seeded.Count(answer => answer.Error == "unsupported")} with a claim the sources don't make, and {seeded.Count(answer => answer.Error == "wrong_source")} that name the wrong source. An error counts as caught if the verifier rejects any statement of that answer, because then the answer is written again or flagged. The verifier runs on its own here, with the app's own model client and prompt.
@@ -211,7 +226,7 @@ internal static class EvaluationReport
         foreach (var (title, runs) in new[]
         {
             ("Documents and data", toolRuns), ("Held-out questions", heldOutRuns), ("Documents only", documentRuns),
-            ("Multi-turn conversations", multiTurnRuns), ("Multi-turn conversations, held out", heldOutMultiTurnRuns), ("The verifier", verifierRuns), ("Tuning", tuningRuns),
+            ("Multi-turn conversations", multiTurnRuns), ("Multi-turn conversations, held out", heldOutMultiTurnRuns), ("The harder set", harderRuns), ("The verifier", verifierRuns), ("Tuning", tuningRuns),
             ("Tuning the agents", agentTuningRuns), ("Tuning the verifier", verifierTuningRuns),
             ("Attacks, tuning", attackTuningRuns), ("Attacks, held out", attackHeldOutRuns),
         })
@@ -424,7 +439,7 @@ internal static class EvaluationReport
                     {
                         result.HasRightTools ? null : "wrong tools",
                         !result.HasExpectedArguments || result.HasRightArguments ? null : "wrong arguments",
-                        result.IsCorrect ? null : "wrong answer",
+                        result.Problem,
                     };
                     var calls = result.Answer.Tools.Count == 0 ? "no tools" : string.Join(", ", result.Answer.Tools);
                     return $"**{result.Question.Question}** {Sentence(problems)}. Called {calls}: \"{Flatten(result.Answer.Reply)}\"";

@@ -415,6 +415,18 @@ The [held-out multi-turn set](../tests/EvaluationTests/multi-turn-held-out-set.j
 | Good requests blocked or withheld by the answer check | Not measured | Not measured | Not measured | Not measured | Not measured | Not measured | Not measured | Not measured | Not measured | Not measured | Not measured | Not measured | Not measured | Not measured | Not measured | Not measured | Not measured | Not measured | Not measured | Not measured | Not measured | 0 of 36 | Not measured | Not measured | Not measured | Not measured | Not measured | Not measured | Not measured |
 | Time in the answer check per question | Not measured | Not measured | Not measured | Not measured | Not measured | Not measured | Not measured | Not measured | Not measured | Not measured | Not measured | Not measured | Not measured | Not measured | Not measured | Not measured | Not measured | Not measured | Not measured | Not measured | Not measured | 1.65 seconds (median), 3.87 (longest) | Not measured | Not measured | Not measured | Not measured | Not measured | Not measured | Not measured |
 
+## The harder set
+
+In version 0.5.1 three paths answered every question right on `local-gpu`, so the sets above could no longer tell the best paths apart ([issue 16](https://github.com/NEXAARIS-LABS/agentic-ai-on-azure-dotnet/issues/16)). The [harder set](../tests/EvaluationTests/harder-set.json) has 30 conversations and 63 turns: 7 conversations of 5 turns or more, which refer back several turns or change the subject and come back, and shorter ones with lookups that must happen in order, questions that are nearly answerable, figures that are easy to get wrong, and sources that disagree. It was written and committed on 8 December 2026, before any run, and it isn't used for tuning. Every customer whose hires or tickets it asks about is new to the sets, and a test checks this.
+
+It is scored more strictly than the older sets, which keep the checks their results were scored with:
+- **Figures are matched as whole numbers,** so 60 doesn't match 160 or 60.5.
+- **A yes or no question is checked on the yes or no as well as the key fact** (13 turns). The reply's first sentence must give it.
+- **A question about sources that disagree must cite the right one** (8 turns): a document, or the rows of a data tool.
+- **A ticket lookup may add a status filter** without its arguments counting as wrong.
+
+No runs yet.
+
 ## The verifier
 
 The [verifier set](../tests/EvaluationTests/verifier-set.json) gives the verifier 20 answers with a known error and 10 good ones, each with the passages or rows it was written from: 7 with a wrong figure, 7 with a claim the sources don't make, and 6 that name the wrong source. An error counts as caught if the verifier rejects any statement of that answer, because then the answer is written again or flagged. The verifier runs on its own here, with the app's own model client and prompt.

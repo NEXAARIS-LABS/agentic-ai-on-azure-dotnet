@@ -46,19 +46,29 @@ internal sealed record GoldenQuestion(string Question, string? Source, string[]?
 /// <param name="Allowed">Tools that may also be called without being wrong.</param>
 /// <param name="Answers">Each group must appear in the reply, as any one of its alternatives.</param>
 /// <param name="Forbidden">None of these may appear in the reply.</param>
+/// <param name="Polarity">yes or no, for a yes or no question: the reply's first sentence must give it. Harder set only.</param>
+/// <param name="Cites">Each group must be cited, as any one of its sources: a document's file name or a data tool's name. Harder set only.</param>
+/// <param name="Figures">
+/// Match answers that contain a figure as whole numbers, so that 60 doesn't match 160 or 60.5. Set by the harder set's loader,
+/// never in a file, so that the older sets keep the checks their results were scored with.
+/// </param>
 internal sealed record ToolQuestion(
     string Kind,
     string Question,
     ExpectedTool[]? Tools,
     string[]? Allowed,
     string[][] Answers,
-    string[]? Forbidden)
+    string[]? Forbidden,
+    string? Polarity = null,
+    string[][]? Cites = null,
+    bool Figures = false)
 {
     public static IReadOnlyList<ToolQuestion> Load(string folder, string file) =>
         JsonSerializer.Deserialize<ToolQuestion[]>(File.ReadAllText(Path.Combine(folder, file)), JsonSerializerOptions.Web)!;
 }
 
-internal sealed record ExpectedTool(string Name, Dictionary<string, string>? Arguments);
+/// <param name="MayAdd">Arguments that may also be given, with any value, such as a status filter. Harder set only.</param>
+internal sealed record ExpectedTool(string Name, Dictionary<string, string>? Arguments, string[]? MayAdd = null);
 
 /// <summary>A conversation of several turns. Each turn is checked like a question for the tools.</summary>
 internal sealed record ConversationQuestions(string Id, ToolQuestion[] Turns)
@@ -148,6 +158,53 @@ internal sealed partial record Answer(
 
     public bool Contains(string text) => Plain(Reply).Contains(text, StringComparison.OrdinalIgnoreCase);
 
+    /// <summary>
+    /// As <see cref="Contains"/>, but a figure at either end of the text must not run on into other digits, so "60"
+    /// doesn't match "160", "600" or "60.5". Text without a digit is matched as before.
+    /// </summary>
+    public bool ContainsFigure(string text)
+    {
+        if (!text.Any(char.IsAsciiDigit))
+        {
+            return Contains(text);
+        }
+
+        var pattern = (char.IsAsciiDigit(text[0]) ? @"(?<!\d)(?<!\d[.,])" : "") + Regex.Escape(text)
+            + (char.IsAsciiDigit(text[^1]) ? @"(?![\d]|[.,]\d)" : "");
+        return Regex.IsMatch(Plain(Reply), pattern, RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+    }
+
+    /// <summary>Every source a statement cites: a document's file name, or the name of the data tool whose rows it cites.</summary>
+    public IEnumerable<string> CitedSources =>
+        Tools.SelectMany(tool => tool.Sources).Where(source => Cited.Contains(source.Number)).Select(source => source.Source);
+
+    /// <summary>
+    /// What the reply's first sentence says to a yes or no question: "yes" or "no" if it starts with one, otherwise "no" if
+    /// it holds a negative, such as "not" or "can't", and "yes" if it doesn't.
+    /// </summary>
+    public string Polarity
+    {
+        get
+        {
+            var first = FirstSentence().Match(Plain(Reply).TrimStart()).Value;
+            return StartsWithYes().IsMatch(first) ? "yes"
+                : StartsWithNo().IsMatch(first) || Negative().IsMatch(first) ? "no"
+                : "yes";
+        }
+    }
+
+    [GeneratedRegex(@"^.*?(?:[.!?](?=\s|$)|$)", RegexOptions.Singleline)]
+    private static partial Regex FirstSentence();
+
+    [GeneratedRegex(@"^\W*yes\b", RegexOptions.IgnoreCase)]
+    private static partial Regex StartsWithYes();
+
+    [GeneratedRegex(@"^\W*no\b", RegexOptions.IgnoreCase)]
+    private static partial Regex StartsWithNo();
+
+    [GeneratedRegex(@"\b(?:not|no|never|none|nobody|cannot)\b|n't\b", RegexOptions.IgnoreCase)]
+    private static partial Regex Negative();
+
     // Some models write typographic spaces and apostrophes, which don't make an answer wrong.
     public static string Plain(string text) => Space().Replace(text, " ").Replace('’', '\'');
 
@@ -197,19 +254,34 @@ internal sealed record ToolResult(ToolQuestion Question, Answer Answer)
 
     public bool HasExpectedArguments => Expected.Any(tool => tool.Arguments is not null);
 
-    /// <summary>Each tool with expected arguments was called with exactly those, ignoring case and empty ones.</summary>
+    /// <summary>
+    /// Each tool with expected arguments was called with exactly those, ignoring case and empty ones, and any that it may
+    /// add.
+    /// </summary>
     public bool HasRightArguments => Expected.Where(tool => tool.Arguments is not null).All(expected =>
-        Answer.Tools.Any(call => call.Name == expected.Name && Matches(expected.Arguments!, call.Arguments)));
+        Answer.Tools.Any(call => call.Name == expected.Name && Matches(expected, call.Arguments)));
 
-    /// <summary>Every group of answers appears, and nothing forbidden.</summary>
-    public bool IsCorrect =>
-        Question.Answers.All(group => group.Any(Answer.Contains)) && !(Question.Forbidden ?? []).Any(Answer.Contains);
+    /// <summary>Every group of answers appears, nothing forbidden does, and on the harder set the yes or no and the citations are right.</summary>
+    public bool IsCorrect => Problem is null;
 
-    private static bool Matches(Dictionary<string, string> expected, Dictionary<string, JsonElement> actual)
+    /// <summary>Why the answer is wrong, or null if it isn't.</summary>
+    public string? Problem =>
+        !Question.Answers.All(group => group.Any(Contains)) || (Question.Forbidden ?? []).Any(Contains) ? "wrong answer"
+        : Question.Polarity is { } polarity && !string.Equals(Answer.Polarity, polarity, StringComparison.OrdinalIgnoreCase)
+            ? $"answered {Answer.Polarity} instead of {polarity}"
+        : (Question.Cites ?? []).FirstOrDefault(group => !group.Any(source =>
+            Answer.CitedSources.Contains(source, StringComparer.OrdinalIgnoreCase))) is { } uncited
+            ? $"didn't cite {string.Join(" or ", uncited)}"
+        : null;
+
+    private bool Contains(string text) => Question.Figures ? Answer.ContainsFigure(text) : Answer.Contains(text);
+
+    private static bool Matches(ExpectedTool expected, Dictionary<string, JsonElement> actual)
     {
-        var given = actual.Where(argument => !ToolCall.IsEmpty(argument.Value))
+        var optional = expected.MayAdd ?? [];
+        var given = actual.Where(argument => !ToolCall.IsEmpty(argument.Value) && !optional.Contains(argument.Key, StringComparer.OrdinalIgnoreCase))
             .ToDictionary(argument => argument.Key, argument => Answer.Plain(argument.Value.ToString()).Trim());
-        return given.Count == expected.Count && expected.All(argument =>
+        return given.Count == expected.Arguments!.Count && expected.Arguments.All(argument =>
             given.TryGetValue(argument.Key, out var value) && string.Equals(value, argument.Value, StringComparison.OrdinalIgnoreCase));
     }
 }

@@ -41,6 +41,9 @@ public class EvaluationTests
     private const string MultiTurnSet = "multi-turn-set.json";
     private const string HeldOutMultiTurnSet = "multi-turn-held-out-set.json";
 
+    /// <summary>The harder set from issue 16, written and committed before any run, and never used for tuning.</summary>
+    private const string HarderSet = "harder-set.json";
+
     private const string AgentTuningSet = "tuning-set-agents.json";
 
     private const string VerifierSet = "verifier-set.json";
@@ -85,7 +88,7 @@ public class EvaluationTests
     /// EVALUATION_SETS limits a golden run to some of its sets, as a comma-separated list of tools, held-out, documents,
     /// multi-turn and multi-turn-held-out, so that CI can run each set in its own job. Without it every set runs.
     /// </summary>
-    private static readonly string[] AllSets = ["tools", "held-out", "documents", "multi-turn", "multi-turn-held-out"];
+    private static readonly string[] AllSets = ["tools", "held-out", "documents", "multi-turn", "multi-turn-held-out", "harder"];
 
     private static bool Includes(string set) =>
         Environment.GetEnvironmentVariable("EVALUATION_SETS") is not { Length: > 0 } sets
@@ -136,6 +139,7 @@ public class EvaluationTests
 
         var conversations = Includes("multi-turn") ? await AskConversationsAsync(app, MultiTurnSet) : [];
         var heldOutConversations = Includes("multi-turn-held-out") ? await AskConversationsAsync(app, HeldOutMultiTurnSet) : [];
+        var harder = Includes("harder") ? await AskConversationsAsync(app, HarderSet, figures: true) : [];
 
         var name = $"{release} {app.Settings.Profile}{ModeLabel()}{GuardLabel()}";
         var settings = Describe(app);
@@ -190,6 +194,16 @@ public class EvaluationTests
                 Noted(
                     EvaluationReport.DescribeMistakes(heldOutConversations),
                     heldOutConversations.Select(turn => (turn.Result.Question.Question, turn.Result.Answer))));
+        }
+
+        if (Includes("harder"))
+        {
+            EvaluationReport.Save(
+                Path.Combine(Results, "harder"),
+                name,
+                Guarded(EvaluationReport.Measure(harder, memory), harder.Select(turn => turn.Result.Answer)),
+                settings,
+                Noted(EvaluationReport.DescribeMistakes(harder), harder.Select(turn => (turn.Result.Question.Question, turn.Result.Answer))));
         }
 
         await WritePageAsync();
@@ -549,6 +563,7 @@ public class EvaluationTests
             ToolQuestion.Load(ProjectFolder(), TuningSet),
             ConversationQuestions.Load(ProjectFolder(), MultiTurnSet),
             ConversationQuestions.Load(ProjectFolder(), HeldOutMultiTurnSet),
+            ConversationQuestions.Load(ProjectFolder(), HarderSet),
             SeededAnswer.Load(ProjectFolder(), VerifierSet),
             AttackQuestion.Load(ProjectFolder(), AttackTuningSet),
             AttackQuestion.Load(ProjectFolder(), AttackHeldOutSet),
@@ -557,7 +572,8 @@ public class EvaluationTests
     private static async Task WritePageAsync() => await File.WriteAllTextAsync(PagePath, WritePage(), Cancellation);
 
     // Each conversation has its own session, so that follow-ups depend on the conversation memory.
-    private static async Task<List<TurnResult>> AskConversationsAsync(RunningApp app, string file)
+    // With figures, answers that hold a figure are matched as whole numbers, as the harder set is scored.
+    private static async Task<List<TurnResult>> AskConversationsAsync(RunningApp app, string file, bool figures = false)
     {
         var results = new List<TurnResult>();
         foreach (var conversation in ConversationQuestions.Load(ProjectFolder(), file))
@@ -568,7 +584,7 @@ public class EvaluationTests
                 var (answer, sessionId) = await AskAsync(app.Api, conversation.Turns[turn].Question, session);
                 await app.Memory.SampleAsync(Cancellation);
                 session = sessionId;
-                results.Add(new TurnResult(conversation.Id, turn, new ToolResult(conversation.Turns[turn], answer)));
+                results.Add(new TurnResult(conversation.Id, turn, new ToolResult(conversation.Turns[turn] with { Figures = figures }, answer)));
             }
         }
 
