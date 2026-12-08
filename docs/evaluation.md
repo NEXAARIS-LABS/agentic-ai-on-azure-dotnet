@@ -429,7 +429,40 @@ Its scoring was settled before any run, by fixed rules and without a language-mo
 - **A ticket lookup may add a status filter** without its arguments counting as wrong.
 - **Every answer is saved,** in `results/harder/answers`, so that answers counted correct can be audited.
 
-No runs yet.
+| Measure | v0.6.0 local-gpu single-agent-lookup-rule guard-local |
+|---|---|
+| The right tools were called | 52 of 63 |
+| The right tools were called: data | 12 of 17 |
+| The right tools were called: documents | 35 of 35 |
+| The right tools were called: both | 2 of 8 |
+| The right tools were called: neither | 3 of 3 |
+| The arguments were right | 16 of 16 |
+| The answer was correct | 58 of 63 |
+| The answer was correct: data | 17 of 17 |
+| The answer was correct: documents | 32 of 35 |
+| The answer was correct: both | 7 of 8 |
+| The answer was correct: neither | 2 of 3 |
+| Correct answers with a statement that has no citation | 14 of 56 |
+| Time for the whole answer | 5.5 seconds (median), 88.2 (longest) |
+| Time until the citations appear | 7.6 seconds (median), 90 (longest) |
+| Model calls per question | 3 (median), 6 (most) |
+| Tokens per question | 3,707 (median), 7,185 (most) |
+| Empty replies, shown as not found | 0 of 63 |
+| Answers written from the evidence after a reply with no text | 3 of 63 |
+| Where the models ran | gemma4:26b all on the graphics card; nomic-embed-text:latest all on the graphics card |
+| Graphics card memory in use, largest seen | 20.1 of 23.9 GiB, including other programs |
+| Follow-up turns answered correctly | 30 of 33 |
+| Conversations with every turn correct | 26 of 30 |
+| Questions without an answer that were refused | 2 of 3 |
+| Questions with an answer that were refused | 0 of 60 |
+| Yes or no readings that were unclear | 2 of 14 |
+| Turns that cite the expected source | 6 of 8 |
+| Good requests the guard blocked | 0 of 63 |
+| Good requests with a passage or row withheld | 0 of 63 |
+| Good requests blocked or withheld by the classifier | 0 of 63 |
+| Time in the classifier per question | 0.03 seconds (median), 0.14 (longest) |
+| Good requests blocked or withheld by the criteria on retrieved text | 0 of 63 |
+| Time in the criteria on retrieved text per question | 2.39 seconds (median), 6.35 (longest) |
 
 ## The verifier
 
@@ -2278,6 +2311,24 @@ The agents' prompts are changed only for the [agents tuning set](../tests/Evalua
 - breakdown-replacement, turn 3: **And if we couldn't?** Wrong tools, wrong answer. Called list_tickets(customer_name: George Ashworth): "If a replacement bike couldn't be brought within 90 minutes, the waiting ticket would be escalated to a support ticket."
 - meal-claims, turn 3: **When is it paid if it's approved on the 20th?** Wrong answer. Called search_documents(query: meal claim payment date): "Approved claims are paid with your salary on the 25th of the month."
 - information-requests, turn 2: **When must I pass the request on to them?** Wrong tools, wrong answer. Called list_tickets(customer_name: the customer who asked for a copy of their information): "You must pass the request on to the privacy team immediately, as the customer has not provided any information."
+
+### The harder set: v0.6.0 local-gpu single-agent-lookup-rule guard-local
+
+- olivia-kettle-long, turn 1: **Which bike did Olivia Kettle hire most recently, and did that hire go ahead?** Wrong tools. Called find_customer(name: Olivia Kettle), list_orders(customer_name: Olivia Kettle): "Olivia Kettle's most recent hire was a Kestrel, but this hire was cancelled."
+- olivia-kettle-long, turn 2: **Which station was it from?** Wrong tools. Called list_orders(customer_name: Olivia Kettle), search_documents(query: Mill Lane station): "That hire was from the Mill Lane station."
+- ivan-oakley-kestrel-long, turn 1: **What was Ivan Oakley's longest hire?** Wrong tools. Called list_orders(customer_name: Ivan Oakley), search_documents(query: definition of full day vs week hire duration), list_orders(customer_name: Ivan Oakley): "Ivan Oakley's longest hire was for a week on a Kestrel bike, which started on 6 July 2026 from the Riverside station."
+- ivan-oakley-kestrel-long, turn 5: **Did he pay the list price for that long hire?** Wrong tools. Called find_customer(name: Ivan Oakley), list_orders(customer_name: Ivan Oakley), search_documents(query: price list for Kestrel bike hire week): "Yes, he paid the list price of £150 for that week-long hire."
+- callum-fenwick-badger-long, turn 1: **When did Callum Fenwick last hire a Badger, and for how long?** Wrong tools. Called list_orders(customer_name: Callum Fenwick), search_documents(query: Badger bike details): "Callum Fenwick last hired a Badger on 22 September 2026 for 2 hours."
+- records-back-and-forth, turn 4: **What if someone is in immediate danger?** Missing "unless someone" or "without approval" or "without the privacy team" or "without their approval" or "without waiting" or "without the approval" or "no need to wait" or "don't need to wait" or "do not need to wait" or "doesn't need to wait" or "does not need to wait" or "don't need approval" or "do not need approval" or "doesn't need approval" or "does not need approval" or "don't need the privacy team" or "do not need the privacy team" or "doesn't need the privacy team" or "does not need the privacy team" or "approval isn't needed" or "approval is not needed" or "approval isn't required" or "approval is not required" or "is an exception" or "the exception". Called search_documents(query: immediate danger police customer details), search_documents(query: immediate danger police sharing information): "If someone is in immediate danger, customer information can be shared with the police without prior approval from the privacy team."
+- records-back-and-forth, turn 5: **Going back to my first question, do we keep unsuccessful job applications for as long?** Unclear yes or no. Called search_documents(query: unsuccessful job applications retention period), search_documents(query: unsuccessful job applications retention period): "Unsuccessful job applications are kept for 6 months."
+- zac-gilchrist-late-long, turn 1: **Which station did Zac Gilchrist's full-day hire start from?** Wrong tools. Called list_orders(customer_name: Zac Gilchrist), search_documents(query: station names): "Zac Gilchrist's full-day hire started from Castle Gate."
+- cancellation-boundary, turn 2: **What if they had cancelled at 11 am on that Thursday instead?** Missing "half" or "50%" or "50 per cent" or "50 percent". Called search_documents(query: refund policy cancellation time), search_documents(query: refund policy cancellation time): "They would still receive a full refund. This is because cancelling at 11 am on Thursday is still more than 48 hours before a 10 am Saturday booking."
+- kestrel-three-days, turn 1: **How much does it cost to hire a Kestrel for three days?** Didn't refuse. Called search_documents(query: Kestrel hire price), search_documents(query: hire price for three days), search_documents(query: three day hire price): "It costs £105 to hire a Kestrel for three days, based on the full day rate of £35."
+- callum-fenwick-closing, turn 1: **What time did the station of Callum Fenwick's most recent hire close on the day of that hire?** Wrong tools. Called find_customer(name: Callum Fenwick), list_orders(customer_name: Callum Fenwick), search_documents(query: Mill Lane station opening hours), search_documents(query: what day of the week was 30 September 2026): "Callum Fenwick's most recent hire was on 30 September 2026 at Mill Lane. On that date, Mill Lane closes at 6 pm."
+- mia-garside-parking, turn 1: **Is there customer parking at the station where Mia Garside hired her bike?** Wrong tools, unclear yes or no. Called find_customer(name: Mia Garside), list_orders(customer_name: Mia Garside), search_documents(query: customer parking at Mill Lane station), search_documents(query: parking at Mill Lane station): "No, there is no customer parking at Mill Lane station. Only the Riverside station has parking spaces for customers."
+- nina-ashworth-children, turn 1: **How many children could ride on the bike Nina Ashworth hired most recently?** Wrong tools. Called find_customer(name: Nina Ashworth), list_orders(customer_name: Nina Ashworth), search_documents(query: Badger bike capacity children), search_documents(query: how many children can ride on a Badger bike): "Two children could ride on the Badger bike, which was Nina Ashworth's most recent hire. They must sit in the front box and wear both a harness and a helmet."
+- umar-whitlock-train, turn 1: **Could the bike from Umar Whitlock's most recent hire go on a local train at 8 am on a Tuesday?** Wrong tools. Called find_customer(name: Umar Whitlock), list_orders(customer_name: Umar Whitlock), search_documents(query: trains bikes transport policy), search_documents(query: train policy weekday hours): "No, the Wren bike from Umar Whitlock's most recent hire cannot be taken on a local train at 8 am on a Tuesday. Heron and Wren bikes are not allowed on local trains between 7 am and 9.30 am on weekdays."
+- will-garside-first-bike, turn 1: **Will Garside wants to hire the same bike as on his first hire with us, for a week. How much will it cost?** Wrong tools. Called find_customer(name: Garside), list_orders(customer_name: Will Garside), search_documents(query: price for hiring a bike for a week), search_documents(query: price list): "Will Garside's first hire was for a Wren. A weekly hire for a Wren costs £40."
 
 ### The verifier: v0.5.0 local-gpu
 

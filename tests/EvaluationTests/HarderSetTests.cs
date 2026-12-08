@@ -347,6 +347,18 @@ public class HarderSetTests
         });
     }
 
+    // Rule 6 of decision 25: after the first run the set and its checks are frozen. This is the hash of the file as it was
+    // run, with line endings made "\n", so a later change to a question, a check or a phrase list fails the build.
+    private const string FrozenHash = "e9223009bdc3862ab777ecf3e0f3ddf2bc1db384e64984a1e6d6d666df917d5a";
+
+    [Fact]
+    public void The_set_is_frozen_as_it_was_first_run()
+    {
+        var text = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "../../../", SetFile)).ReplaceLineEndings("\n");
+
+        Assert.Equal(FrozenHash, Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(text))));
+    }
+
     [Fact]
     public void Asks_about_the_hires_and_tickets_of_customers_that_no_other_set_asks_about()
     {
