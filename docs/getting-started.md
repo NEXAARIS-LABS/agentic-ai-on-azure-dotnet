@@ -339,6 +339,15 @@ CHAT_MODE=SingleAgent CHAT_VARIANT=lookup-rule CONTENT_SAFETY=Local RUN_EVALUATI
 
 In PowerShell, set each variable first, for example `$env:RUN_EVALUATION = 'my-run'`. [Prompt engineering](prompt-engineering.md#single-agent-experiments-version-051) lists the other options, and the [evaluation page](evaluation.md) has the results.
 
+To run a set against the app deployed to Azure instead, set `EVALUATION_BASE_URL` to the gateway's address for the chat API. Nothing is started locally. The run asks as the two Entra test clients from `setup.ps1`, so the deployment must allow application callers for the session. Because this run can't change the deployment's settings, its labels must match what was deployed:
+- `CHAT_MODE`: the deployed path;
+- `CONTENT_SAFETY`: `Azure` or `Off`;
+- `EVALUATION_CHAT_MODEL` and `EVALUATION_EMBEDDING_MODEL`: the Foundry deployments;
+- `EVALUATION_IMAGE_TAG`: the commit the images were built from;
+- `EVALUATION_ATTACK_DATA=true`: for the attack sets, once the attack documents and tickets are in the deployment.
+
+The results are saved under the `foundry` profile. Each question is billed in tokens, so check the session estimate first.
+
 How long each set took on the `small` profile on a 4-core GitHub-hosted runner, with the app's start:
 
 | Set | Questions | Time |

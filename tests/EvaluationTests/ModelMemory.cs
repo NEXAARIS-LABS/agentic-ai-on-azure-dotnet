@@ -10,7 +10,8 @@ namespace AgenticAi.EvaluationTests;
 /// Records whether each model ran on the graphics card or spilled to the processor, and the most memory in use on the
 /// card. A model that doesn't fit is much slower, so the times only mean something next to these figures.
 /// </summary>
-internal sealed class ModelMemory(HttpClient ollama, OllamaMode mode)
+/// <remarks>Without Ollama, for a run against Azure, it records nothing: the models run in Foundry.</remarks>
+internal sealed class ModelMemory(HttpClient? ollama, OllamaMode mode)
 {
     private readonly bool readGraphicsCard = mode is OllamaMode.Gpu;
 
@@ -24,6 +25,11 @@ internal sealed class ModelMemory(HttpClient ollama, OllamaMode mode)
     /// <summary>Reads what Ollama has loaded. Call it after each question, while the models are still in memory.</summary>
     public async Task SampleAsync(CancellationToken cancellationToken)
     {
+        if (ollama is null)
+        {
+            return;
+        }
+
         var loaded = await ollama.GetFromJsonAsync<JsonElement>("/api/ps", cancellationToken);
         foreach (var model in loaded.GetProperty("models").EnumerateArray())
         {
@@ -47,6 +53,11 @@ internal sealed class ModelMemory(HttpClient ollama, OllamaMode mode)
 
     public Dictionary<string, string> Describe()
     {
+        if (ollama is null)
+        {
+            return [];
+        }
+
         // Only the split comes from Ollama. Version 0.34.4 reported gemma4:26b as 1.2 GB while the card showed about
         // 19 GB in use, so the size of each model isn't shown.
         var models = lowestShareOnCard.OrderBy(model => model.Key, StringComparer.Ordinal).Select(model =>
