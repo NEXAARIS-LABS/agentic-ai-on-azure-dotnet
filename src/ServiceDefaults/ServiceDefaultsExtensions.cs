@@ -1,3 +1,5 @@
+using Azure.Identity;
+using Azure.Monitor.OpenTelemetry.AspNetCore;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Diagnostics.HealthChecks;
 using Microsoft.AspNetCore.Hosting;
@@ -20,6 +22,19 @@ public static class ServiceDefaultsExtensions
 
     /// <summary>The port, such as 8081, on which every environment serves the health endpoints. Unset locally.</summary>
     public const string HealthPortSetting = "Health:Port";
+
+    /// <summary>Application Insights' connection string, set in Azure. It names the resource; it holds no key that works, because local auth is off.</summary>
+    public const string ApplicationInsightsSetting = "APPLICATIONINSIGHTS_CONNECTION_STRING";
+
+    /// <summary>The client id of the service's user-assigned managed identity, which signs in to Application Insights.</summary>
+    public const string ManagedIdentitySetting = "AZURE_CLIENT_ID";
+
+    /// <summary>The OpenTelemetry switches that turn off the redaction of URL query strings, for ASP.NET Core and HttpClient.</summary>
+    public static readonly string[] QueryRedactionSettings =
+    [
+        "OTEL_DOTNET_EXPERIMENTAL_ASPNETCORE_DISABLE_URL_QUERY_REDACTION",
+        "OTEL_DOTNET_EXPERIMENTAL_HTTPCLIENT_DISABLE_URL_QUERY_REDACTION",
+    ];
 
     // Every activity source and meter in this solution has a name that starts like this.
     private const string OwnTelemetry = "AgenticAi.*";
@@ -51,6 +66,29 @@ public static class ServiceDefaultsExtensions
         if (!string.IsNullOrWhiteSpace(builder.Configuration["OTEL_EXPORTER_OTLP_ENDPOINT"]))
         {
             telemetry.UseOtlpExporter();
+        }
+
+        // In Azure, traces, metrics and logs also go to Application Insights, signed in with the service's managed
+        // identity, because the resource accepts no keys.
+        if (!string.IsNullOrWhiteSpace(builder.Configuration[ApplicationInsightsSetting]))
+        {
+            // The distro turns off the redaction of URL query strings unless these are set, so set them, to keep
+            // whatever a query holds out of the traces.
+            foreach (var setting in QueryRedactionSettings)
+            {
+                builder.Configuration[setting] ??= "false";
+            }
+
+            var identity = builder.Configuration[ManagedIdentitySetting];
+            telemetry.UseAzureMonitor(options =>
+            {
+                options.ConnectionString = builder.Configuration[ApplicationInsightsSetting];
+                options.Credential = new ManagedIdentityCredential(string.IsNullOrEmpty(identity)
+                    ? ManagedIdentityId.SystemAssigned
+                    : ManagedIdentityId.FromUserAssignedClientId(identity));
+                // Live Metrics streams to a second endpoint and isn't needed for a session's evidence.
+                options.EnableLiveMetrics = false;
+            });
         }
 
         builder.Services.AddHealthChecks()
