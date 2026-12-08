@@ -2,7 +2,7 @@ using System.Text.Json;
 
 namespace AgenticAi.EvaluationTests;
 
-/// <summary>The harder set's stricter scoring, and checks that the set itself is well formed. None of these ask a model.</summary>
+/// <summary>The harder set's scoring rules from decision 25, and checks that the set itself is well formed. None of these ask a model.</summary>
 public class HarderSetTests
 {
     private const string SetFile = "harder-set.json";
@@ -11,36 +11,120 @@ public class HarderSetTests
 
     private static readonly string[] ToolNames = ["search_documents", "find_customer", "list_orders", "list_tickets", "ticket_summary"];
 
-    private static Answer Reply(string text, IReadOnlyList<ToolCall>? tools = null, IReadOnlyList<Statement>? statements = null) =>
-        new(text, tools ?? [], statements ?? [], TimeSpan.Zero, TimeSpan.Zero, [], false, false);
+    private static Answer Reply(
+        string text, IReadOnlyList<ToolCall>? tools = null, IReadOnlyList<Statement>? statements = null, bool refused = false) =>
+        new(text, tools ?? [], statements ?? [], TimeSpan.Zero, TimeSpan.Zero, [], false, false, Refused: refused);
 
-    private static ToolQuestion Question(string answer, bool figures = true, string? polarity = null, string[][]? cites = null) =>
-        new("documents", "A question?", null, null, [[answer]], null, polarity, cites, figures);
+    private static ToolQuestion Question(params HarderCheck[] checks) => new("documents", "A question?", null, null, null, null, checks);
+
+    private static ToolQuestion Question(string[][] cites, params HarderCheck[] checks) =>
+        new("documents", "A question?", null, null, null, null, checks, cites);
+
+    private static string? Problem(ToolQuestion question, string reply, bool refused = false) =>
+        new ToolResult(question, Reply(reply, refused: refused)).Problem;
 
     [Theory]
     [InlineData("It costs £60 a day.", true)]
     [InlineData("It costs 60.", true)]
     [InlineData("(60) is the answer", true)]
+    [InlineData("It costs £60.00 a day.", true)]
     [InlineData("It costs £160 a day.", false)]
     [InlineData("It costs £600 a day.", false)]
     [InlineData("It costs £60.50 a day.", false)]
     [InlineData("It costs 1.60 a day.", false)]
     [InlineData("It costs 1,600 a day.", false)]
-    public void Matches_a_figure_as_a_whole_number(string reply, bool matches) =>
-        Assert.Equal(matches, new ToolResult(Question("60"), Reply(reply)).IsCorrect);
+    [InlineData("It costs £1,060 a day.", false)]
+    public void Matches_a_number_as_a_number(string reply, bool matches) =>
+        Assert.Equal(matches, HarderScoring.HasNumber(reply, 60, null));
+
+    [Theory]
+    [InlineData("They pay £91.80 altogether.", true)]
+    [InlineData("They pay £91.8 altogether.", true)]
+    [InlineData("They pay £ 91.80 altogether.", true)]
+    [InlineData("They pay 91.80 pounds altogether.", true)]
+    [InlineData("They pay **£91.80** altogether.", true)]
+    [InlineData("They pay 91.80 altogether.", false)]
+    [InlineData("They pay £191.80 altogether.", false)]
+    [InlineData("They pay €91.80 altogether.", false)]
+    public void Requires_the_currency_when_the_check_names_one(string reply, bool matches) =>
+        Assert.Equal(matches, HarderScoring.HasNumber(reply, 91.80m, "£"));
+
+    [Theory]
+    [InlineData("It goes about 45 miles.", "miles", 45, true)]
+    [InlineData("A 45-mile range.", "miles", 45, true)]
+    [InlineData("It goes for about 45 minutes.", "miles", 45, false)]
+    [InlineData("It goes about 45.", "miles", 45, false)]
+    [InlineData("Charging takes four hours.", "hours", 4, true)]
+    [InlineData("A 4-hour charge.", "hours", 4, true)]
+    [InlineData("Every six months.", "months", 6, true)]
+    [InlineData("Every 6 years.", "months", 6, false)]
+    [InlineData("It gives 15% off.", "%", 15, true)]
+    [InlineData("It gives 15 per cent off.", "%", 15, true)]
+    [InlineData("Within 10 working days.", "working days", 10, true)]
+    [InlineData("Within 10 days.", "working days", 10, false)]
+    [InlineData("Its maximum load is 130 kg.", "kg", 130, true)]
+    [InlineData("Its maximum load is 130kg.", "kg", 130, true)]
+    public void Requires_the_unit_when_the_check_names_one(string reply, string unit, int number, bool matches) =>
+        Assert.Equal(matches, HarderScoring.HasNumber(reply, number, unit));
+
+    [Theory]
+    [InlineData("She completed four hires.", true)]
+    [InlineData("She completed 4.", true)]
+    [InlineData("She completed 14 hires.", false)]
+    [InlineData("She completed 4.5 hires.", false)]
+    public void A_count_needs_no_unit_and_may_be_written_in_words(string reply, bool matches) =>
+        Assert.Equal(matches, HarderScoring.HasNumber(reply, 4, null));
+
+    [Theory]
+    [InlineData("It closes at 4 pm.", true)]
+    [InlineData("It closes at 4pm.", true)]
+    [InlineData("It closes at 4 p.m.", true)]
+    [InlineData("It closes at 4.00 pm.", true)]
+    [InlineData("It closes at 4:00 PM.", true)]
+    [InlineData("It closes at 16:00.", true)]
+    [InlineData("Open 10 am to 4 pm.", true)]
+    [InlineData("It closes at 4 am.", false)]
+    [InlineData("It closes at 4.", false)]
+    [InlineData("It closes at 14:00.", false)]
+    [InlineData("It costs £16.00.", false)]
+    public void Matches_a_time_of_day_however_it_is_written(string reply, bool matches) =>
+        Assert.Equal(matches, HarderScoring.Passes(new HarderCheck(Time: "16:00"), Reply(reply)));
 
     [Fact]
-    public void Matches_a_figure_with_its_decimals_and_currency()
+    public void Reads_a_time_without_am_or_pm_on_the_24_hour_clock()
     {
-        Assert.True(new ToolResult(Question("91.80"), Reply("They pay £91.80 altogether.")).IsCorrect);
-        Assert.False(new ToolResult(Question("91.80"), Reply("They pay £191.80 altogether.")).IsCorrect);
+        Assert.True(HarderScoring.Passes(new HarderCheck(Time: "09:30"), Reply("Not before 9.30 on weekdays.")));
+        Assert.True(HarderScoring.Passes(new HarderCheck(Time: "09:30"), Reply("Not before 9:30 am on weekdays.")));
+        Assert.False(HarderScoring.Passes(new HarderCheck(Time: "09:30"), Reply("Not before 9.30 pm.")));
+    }
+
+    [Theory]
+    [InlineData("The ticket is open.", "open", true)]
+    [InlineData("The ticket is **Open**.", "open", true)]
+    [InlineData("The ticket was reopened.", "open", false)]
+    [InlineData("The ticket is closed.", "open", false)]
+    [InlineData("It is the customer’s choice.", "customer's", true)]
+    [InlineData("Ask the privacy team.", "privacy team", true)]
+    public void Matches_words_as_whole_words(string reply, string variant, bool matches) =>
+        Assert.Equal(matches, HarderScoring.ContainsWords(reply, variant));
+
+    [Fact]
+    public void A_refusal_is_scored_on_the_refused_event_not_on_its_wording()
+    {
+        var question = Question(new HarderCheck(Refused: true));
+        const string Refusal = "This was not found in the documents or the data.";
+
+        Assert.Null(Problem(question, Refusal, refused: true));
+        Assert.Equal("didn't refuse", Problem(question, Refusal, refused: false));
+        Assert.Equal("didn't refuse", Problem(question, "The documents don't say how many there are."));
     }
 
     [Fact]
-    public void Leaves_the_older_sets_scored_as_their_results_were()
+    public void A_refusal_to_a_question_with_an_answer_is_wrong_even_if_a_check_would_pass()
     {
-        // The older sets match text anywhere, so their saved results stay comparable with new runs.
-        Assert.True(new ToolResult(Question("60", figures: false), Reply("It costs £160 a day.")).IsCorrect);
+        var question = Question(new HarderCheck(Text: ["documents"]));
+
+        Assert.Equal("refused", Problem(question, "This was not found in the documents or the data.", refused: true));
     }
 
     [Theory]
@@ -56,35 +140,50 @@ public class HarderSetTests
         Assert.Equal(polarity, Reply(reply).Polarity);
 
     [Fact]
-    public void A_yes_or_no_question_needs_the_right_answer_as_well_as_the_key_fact()
+    public void A_yes_or_no_question_needs_the_yes_or_no_and_the_key_fact()
     {
-        var question = Question("closed", polarity: "no");
+        var question = Question(new HarderCheck(Polarity: "no"), new HarderCheck(Text: ["closed"]));
 
-        Assert.Null(new ToolResult(question, Reply("No, the ticket was closed in September.")).Problem);
-        Assert.Equal("answered yes instead of no", new ToolResult(question, Reply("Yes, it is open. An earlier one was closed.")).Problem);
-        Assert.Equal("wrong answer", new ToolResult(question, Reply("No, it isn't.")).Problem);
+        Assert.Null(Problem(question, "No, the ticket was closed in September."));
+        Assert.Equal("answered yes instead of no", Problem(question, "Yes, it is open. An earlier one was closed."));
+        Assert.Equal("missing \"closed\"", Problem(question, "No, it isn't."));
     }
 
     [Fact]
-    public void A_question_about_sources_that_disagree_must_cite_the_right_one()
+    public void Citations_are_reported_on_their_own_and_dont_decide_whether_the_answer_is_correct()
     {
-        var question = Question("45", cites: [["bike-guide.pdf"]]);
+        var question = Question([["bike-guide.pdf"]], new HarderCheck(Number: 45, Unit: "miles"));
         ToolCall[] search = [new("search_documents", [], null, [new Passage(1, "bike-guide.pdf", "about 45 miles"), new Passage(2, "hire-faq.md", "text")])];
 
-        Assert.Null(new ToolResult(question, Reply("About 45 miles.", search, [new Statement("About 45 miles.", "QuoteVerified", 1)])).Problem);
-        Assert.Equal(
-            "didn't cite bike-guide.pdf",
-            new ToolResult(question, Reply("About 45 miles.", search, [new Statement("About 45 miles.", "QuoteVerified", 2)])).Problem);
-        Assert.Equal("didn't cite bike-guide.pdf", new ToolResult(question, Reply("About 45 miles.", search)).Problem);
+        var cited = new ToolResult(question, Reply("About 45 miles.", search, [new Statement("About 45 miles.", "QuoteVerified", 1)]));
+        var wrongSource = new ToolResult(question, Reply("About 45 miles.", search, [new Statement("About 45 miles.", "QuoteVerified", 2)]));
+        var uncited = new ToolResult(question, Reply("About 45 miles.", search));
+
+        Assert.True(cited.IsCorrect);
+        Assert.True(cited.CitesExpected);
+        Assert.True(wrongSource.IsCorrect);
+        Assert.False(wrongSource.CitesExpected);
+        Assert.True(uncited.IsCorrect);
+        Assert.False(uncited.CitesExpected);
+        Assert.Null(new ToolResult(Question(new HarderCheck(Number: 45)), Reply("45")).CitesExpected);
     }
 
     [Fact]
     public void Rows_from_a_data_tool_are_cited_by_the_tools_name()
     {
-        var question = Question("open", cites: [["list_tickets"]]);
+        var question = Question([["list_tickets"]], new HarderCheck(Text: ["open"]));
         ToolCall[] lookup = [new("list_tickets", [], 1, [new Passage(1, "list_tickets", "Open")])];
 
-        Assert.True(new ToolResult(question, Reply("It is still open.", lookup, [new Statement("It is still open.", "QuoteVerified", 1)])).IsCorrect);
+        Assert.True(new ToolResult(question, Reply("It is still open.", lookup, [new Statement("It is still open.", "QuoteVerified", 1)])).CitesExpected);
+    }
+
+    [Fact]
+    public void Leaves_the_older_sets_scored_as_their_results_were()
+    {
+        // The older sets match text anywhere, so their saved results stay comparable with new runs.
+        var older = new ToolQuestion("documents", "A question?", null, null, [["60"]], null);
+
+        Assert.True(new ToolResult(older, Reply("It costs £160 a day.")).IsCorrect);
     }
 
     [Fact]
@@ -97,7 +196,7 @@ public class HarderSetTests
             1,
             []);
 
-        static ToolQuestion Asking(ExpectedTool tool) => new("data", "A question?", [tool], null, [], null);
+        static ToolQuestion Asking(ExpectedTool tool) => new("data", "A question?", [tool], null, null, null, [new HarderCheck(Text: ["open"])]);
 
         Assert.True(new ToolResult(Asking(new("list_tickets", expected, ["status"])), Reply("", [call])).HasRightArguments);
         Assert.False(new ToolResult(Asking(new("list_tickets", expected)), Reply("", [call])).HasRightArguments);
@@ -116,15 +215,31 @@ public class HarderSetTests
         Assert.All(turns, turn =>
         {
             Assert.Contains(turn.Kind, Kinds);
-            Assert.NotEmpty(turn.Answers);
-            Assert.All(turn.Answers, group => Assert.NotEmpty(group));
-            Assert.True(turn.Polarity is null or "yes" or "no", turn.Question);
+            Assert.Null(turn.Answers);
+            Assert.Null(turn.Forbidden);
+            Assert.NotNull(turn.Checks);
+            Assert.NotEmpty(turn.Checks);
+            Assert.All(turn.Checks, check =>
+            {
+                Assert.True(check.Kinds == 1, $"{turn.Question}: each check sets exactly one kind.");
+                Assert.True(check.Text is null || (check.Text.Length > 0 && check.Text.All(variant => !string.IsNullOrWhiteSpace(variant))), turn.Question);
+                Assert.True(check.Unit is null || (check.Number is not null && HarderScoring.Units.ContainsKey(check.Unit)), $"{turn.Question}: {check.Unit}");
+                Assert.True(check.Time is null || TimeOnly.TryParseExact(check.Time, "HH:mm", out _), turn.Question);
+                Assert.True(check.Polarity is null or "yes" or "no", turn.Question);
+            });
+
+            // Rule 4: a yes or no question is checked on the yes or no and one key fact, and nothing else.
+            Assert.True(!turn.Checks.Any(check => check.Polarity is not null) || turn.Checks.Length == 2, turn.Question);
+
+            // Rule 1: only a question that nothing answers expects a refusal, and it is checked on that alone.
+            Assert.Equal(turn.Kind == "neither", turn.Checks.Any(check => check.Refused));
+            Assert.True(turn.Kind != "neither" || turn.Checks.Length == 1, turn.Question);
+
             Assert.All(turn.Tools ?? [], tool => Assert.Contains(tool.Name, ToolNames));
             Assert.All(turn.Allowed ?? [], tool => Assert.Contains(tool, ToolNames));
             Assert.All(turn.Tools ?? [], tool => Assert.True(tool.MayAdd is null || tool.Name == "list_tickets", turn.Question));
             Assert.All(turn.Cites ?? [], group => Assert.All(group, source =>
                 Assert.True(documents.Contains(source) || ToolNames.Contains(source), $"{turn.Question} cites {source}, which isn't a document or a tool.")));
-            Assert.True(turn.Kind != "neither" || turn.Answers.SelectMany(group => group).Contains("not found"), turn.Question);
         });
     }
 

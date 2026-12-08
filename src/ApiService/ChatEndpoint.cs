@@ -39,7 +39,8 @@ internal static partial class ChatEndpoint
     /// <summary>
     /// Streams the reply as server-sent events: "session" first, then the parts as they happen. On the multi-agent path
     /// these are "run", "step", "tool", "notice", the text, "retry" if the answer is written again, "verdict" and
-    /// "usage". "checking" and "citations" come last, with "guard" between them when ContentSafety:ReportChecks is on. The turn is saved to the user's conversation memory at the end, and
+    /// "usage". "refused" follows if the answer is the refusal that the chat prompt asks for, and "checking" and "citations" come
+    /// last, with "guard" between them when ContentSafety:ReportChecks is on. The turn is saved to the user's conversation memory at the end, and
     /// the tokens used are added to their daily count.
     /// </summary>
     private static async Task<Results<ServerSentEventsResult<string>, ProblemHttpResult>> ReplyAsync(
@@ -232,6 +233,9 @@ internal static partial class ChatEndpoint
         }
 
         var answer = new StringBuilder();
+
+        // The refusal shown for a reply with no text isn't the model refusing, so it doesn't count as one.
+        var emptyReply = false;
         await foreach (var part in reply.Parts.WithCancellation(cancellationToken))
         {
             switch (part)
@@ -244,6 +248,7 @@ internal static partial class ChatEndpoint
                     yield return Event("tool", tool.Call);
                     break;
                 case NoticePart notice:
+                    emptyReply |= notice.Notice == NoticePart.EmptyReply;
                     yield return new SseItem<string>(notice.Notice, "notice");
                     break;
                 case RunPart run:
@@ -255,6 +260,7 @@ internal static partial class ChatEndpoint
                 case RetryPart retry:
                     // The verifier rejected the answer, so the page clears it before the second one arrives.
                     answer.Clear();
+                    emptyReply = false;
                     yield return Event("retry", retry.Verdicts);
                     break;
                 case VerdictPart verdict:
@@ -303,6 +309,12 @@ internal static partial class ChatEndpoint
                 yield return Event("citations", Array.Empty<object>());
                 yield break;
             }
+        }
+
+        // A structured signal that the app refused, so that nothing has to read the answer's wording to know. See decision 25.
+        if (!emptyReply && Refusals.IsRefusal(answer.ToString()))
+        {
+            yield return new SseItem<string>("", "refused");
         }
 
         yield return new SseItem<string>("", "checking");

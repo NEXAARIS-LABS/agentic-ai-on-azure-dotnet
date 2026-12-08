@@ -419,11 +419,14 @@ The [held-out multi-turn set](../tests/EvaluationTests/multi-turn-held-out-set.j
 
 In version 0.5.1 three paths answered every question right on `local-gpu`, so the sets above could no longer tell the best paths apart ([issue 16](https://github.com/NEXAARIS-LABS/agentic-ai-on-azure-dotnet/issues/16)). The [harder set](../tests/EvaluationTests/harder-set.json) has 30 conversations and 63 turns: 7 conversations of 5 turns or more, which refer back several turns or change the subject and come back, and shorter ones with lookups that must happen in order, questions that are nearly answerable, figures that are easy to get wrong, and sources that disagree. It was written and committed on 8 December 2026, before any run, and it isn't used for tuning. Every customer whose hires or tickets it asks about is new to the sets, and a test checks this.
 
-It is scored more strictly than the older sets, which keep the checks their results were scored with:
-- **Figures are matched as whole numbers,** so 60 doesn't match 160 or 60.5.
-- **A yes or no question is checked on the yes or no as well as the key fact** (13 turns). The reply's first sentence must give it.
-- **A question about sources that disagree must cite the right one** (8 turns): a document, or the rows of a data tool.
+Its scoring was settled before any run, by fixed rules and without a language-model judge ([decision 25](adr/0025-harder-set-scoring.md)). The older sets keep the checks their results were scored with.
+- **Refusals are scored on the app's `refused` event,** not on the reply's wording (3 turns). A refusal to a question that has an answer is wrong.
+- **Numbers are matched as numbers,** so 60 never matches 160 or 60.5 (31 turns). A unit or currency is required only where the question asks for an amount of money, a time or a measure (28 turns).
+- **Facts in words are matched against variants listed with the question,** as whole words.
+- **A yes or no question is checked on the yes or no and the one key fact that justifies it** (13 turns). The reply's first sentence must give the yes or no.
+- **Citations are reported on their own** (8 turns where sources disagree or a lookup must be shown), not as part of whether the answer is correct.
 - **A ticket lookup may add a status filter** without its arguments counting as wrong.
+- **Every answer is saved,** in `results/harder/answers`, so that answers counted correct can be audited.
 
 No runs yet.
 

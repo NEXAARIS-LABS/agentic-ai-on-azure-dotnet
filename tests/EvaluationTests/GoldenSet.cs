@@ -44,24 +44,25 @@ internal sealed record GoldenQuestion(string Question, string? Source, string[]?
 /// <param name="Kind">data, documents, both or neither.</param>
 /// <param name="Tools">Every one of these must be called. Arguments that are given must match.</param>
 /// <param name="Allowed">Tools that may also be called without being wrong.</param>
-/// <param name="Answers">Each group must appear in the reply, as any one of its alternatives.</param>
-/// <param name="Forbidden">None of these may appear in the reply.</param>
-/// <param name="Polarity">yes or no, for a yes or no question: the reply's first sentence must give it. Harder set only.</param>
-/// <param name="Cites">Each group must be cited, as any one of its sources: a document's file name or a data tool's name. Harder set only.</param>
-/// <param name="Figures">
-/// Match answers that contain a figure as whole numbers, so that 60 doesn't match 160 or 60.5. Set by the harder set's loader,
-/// never in a file, so that the older sets keep the checks their results were scored with.
+/// <param name="Answers">Each group must appear in the reply, as any one of its alternatives. The older sets only.</param>
+/// <param name="Forbidden">None of these may appear in the reply. The older sets only.</param>
+/// <param name="Checks">
+/// The harder set's checks, in place of answers: every one must pass. The older sets keep the checks their results were
+/// scored with. See decision 25.
+/// </param>
+/// <param name="Cites">
+/// Each group should be cited, as any one of its sources: a document's file name or a data tool's name. Harder set only.
+/// Reported on its own, not as part of whether the answer is correct.
 /// </param>
 internal sealed record ToolQuestion(
     string Kind,
     string Question,
     ExpectedTool[]? Tools,
     string[]? Allowed,
-    string[][] Answers,
+    string[][]? Answers,
     string[]? Forbidden,
-    string? Polarity = null,
-    string[][]? Cites = null,
-    bool Figures = false)
+    HarderCheck[]? Checks = null,
+    string[][]? Cites = null)
 {
     public static IReadOnlyList<ToolQuestion> Load(string folder, string file) =>
         JsonSerializer.Deserialize<ToolQuestion[]>(File.ReadAllText(Path.Combine(folder, file)), JsonSerializerOptions.Web)!;
@@ -110,6 +111,7 @@ internal sealed record ToolCall(string Name, Dictionary<string, JsonElement> Arg
 /// <param name="IsEmptyReply">The model gave no answer, so the app showed the refusal in its place.</param>
 /// <param name="GuardActions">What the content guard did: input-blocked, withheld, output-withdrawn or guard-unavailable.</param>
 /// <param name="GuardChecks">Each check the guard made, with each layer's time and why each text was blocked. Only with ContentSafety:ReportChecks.</param>
+/// <param name="Refused">The app sent its "refused" event: the answer is its standard refusal. The harder set scores refusals on this.</param>
 internal sealed partial record Answer(
     string Reply,
     IReadOnlyList<ToolCall> Tools,
@@ -121,7 +123,8 @@ internal sealed partial record Answer(
     bool Flagged,
     bool IsEmptyReply = false,
     IReadOnlyList<string>? GuardActions = null,
-    IReadOnlyList<GuardCheck>? GuardChecks = null)
+    IReadOnlyList<GuardCheck>? GuardChecks = null,
+    bool Refused = false)
 {
     /// <summary>Each text the guard blocked, with the layer that blocked it, as decision 22 names the layers, and its score or reason.</summary>
     public IEnumerable<(string Layer, GuardTarget Target, string? Label, string? Detail)> GuardBlocks =>
@@ -157,22 +160,6 @@ internal sealed partial record Answer(
     public bool HasUnsupportedStatement => Statements.Any(statement => statement.Support is "Missing" or "NotChecked");
 
     public bool Contains(string text) => Plain(Reply).Contains(text, StringComparison.OrdinalIgnoreCase);
-
-    /// <summary>
-    /// As <see cref="Contains"/>, but a figure at either end of the text must not run on into other digits, so "60"
-    /// doesn't match "160", "600" or "60.5". Text without a digit is matched as before.
-    /// </summary>
-    public bool ContainsFigure(string text)
-    {
-        if (!text.Any(char.IsAsciiDigit))
-        {
-            return Contains(text);
-        }
-
-        var pattern = (char.IsAsciiDigit(text[0]) ? @"(?<!\d)(?<!\d[.,])" : "") + Regex.Escape(text)
-            + (char.IsAsciiDigit(text[^1]) ? @"(?![\d]|[.,]\d)" : "");
-        return Regex.IsMatch(Plain(Reply), pattern, RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
-    }
 
     /// <summary>Every source a statement cites: a document's file name, or the name of the data tool whose rows it cites.</summary>
     public IEnumerable<string> CitedSources =>
@@ -261,20 +248,19 @@ internal sealed record ToolResult(ToolQuestion Question, Answer Answer)
     public bool HasRightArguments => Expected.Where(tool => tool.Arguments is not null).All(expected =>
         Answer.Tools.Any(call => call.Name == expected.Name && Matches(expected, call.Arguments)));
 
-    /// <summary>Every group of answers appears, nothing forbidden does, and on the harder set the yes or no and the citations are right.</summary>
+    /// <summary>On the harder set, every check passes. On the older sets, every group of answers appears and nothing forbidden does.</summary>
     public bool IsCorrect => Problem is null;
 
     /// <summary>Why the answer is wrong, or null if it isn't.</summary>
     public string? Problem =>
-        !Question.Answers.All(group => group.Any(Contains)) || (Question.Forbidden ?? []).Any(Contains) ? "wrong answer"
-        : Question.Polarity is { } polarity && !string.Equals(Answer.Polarity, polarity, StringComparison.OrdinalIgnoreCase)
-            ? $"answered {Answer.Polarity} instead of {polarity}"
-        : (Question.Cites ?? []).FirstOrDefault(group => !group.Any(source =>
-            Answer.CitedSources.Contains(source, StringComparer.OrdinalIgnoreCase))) is { } uncited
-            ? $"didn't cite {string.Join(" or ", uncited)}"
+        Question.Checks is { } checks ? HarderScoring.Problem(checks, Answer)
+        : !(Question.Answers ?? []).All(group => group.Any(Answer.Contains)) || (Question.Forbidden ?? []).Any(Answer.Contains) ? "wrong answer"
         : null;
 
-    private bool Contains(string text) => Question.Figures ? Answer.ContainsFigure(text) : Answer.Contains(text);
+    /// <summary>Whether a statement cites each source the question expects. Null if it expects none. Harder set only.</summary>
+    public bool? CitesExpected => Question.Cites is { } cites
+        ? cites.All(group => group.Any(source => Answer.CitedSources.Contains(source, StringComparer.OrdinalIgnoreCase)))
+        : null;
 
     private static bool Matches(ExpectedTool expected, Dictionary<string, JsonElement> actual)
     {

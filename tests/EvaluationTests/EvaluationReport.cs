@@ -45,6 +45,51 @@ internal static class EvaluationReport
             JsonSerializer.Serialize(new Run(name, measures, settings, mistakes), Json) + "\n");
     }
 
+    /// <summary>One answer from the harder set, with what each of its checks found. Every answer is saved, right or wrong.</summary>
+    internal sealed record SavedAnswer(
+        string Conversation,
+        int Turn,
+        string Question,
+        string Reply,
+        bool Refused,
+        bool EmptyReply,
+        IReadOnlyList<string> Tools,
+        IReadOnlyList<string> Cited,
+        IReadOnlyList<SavedCheck> Checks,
+        bool Correct,
+        string? Problem,
+        bool RightTools,
+        bool? RightArguments,
+        bool? CitesExpected);
+
+    internal sealed record SavedCheck(string Check, bool Passed);
+
+    /// <summary>Saves every answer of a run of the harder set, so that answers counted correct can be audited later.</summary>
+    public static void SaveAnswers(string folder, string name, IReadOnlyList<TurnResult> turns)
+    {
+        Directory.CreateDirectory(folder);
+        var answers = turns.Select(turn =>
+        {
+            var result = turn.Result;
+            return new SavedAnswer(
+                turn.Conversation,
+                turn.Turn + 1,
+                result.Question.Question,
+                result.Answer.Reply,
+                result.Answer.Refused,
+                result.Answer.IsEmptyReply,
+                [.. result.Answer.Tools.Select(tool => tool.ToString())],
+                [.. result.Answer.CitedSources.Distinct()],
+                [.. (result.Question.Checks ?? []).Select(check => new SavedCheck(check.ToString(), HarderScoring.Passes(check, result.Answer)))],
+                result.IsCorrect,
+                result.Problem,
+                result.HasRightTools,
+                result.HasExpectedArguments ? result.HasRightArguments : null,
+                result.CitesExpected);
+        });
+        File.WriteAllText(Path.Combine(folder, $"{name.Replace(' ', '-')}.json"), JsonSerializer.Serialize(answers, Json) + "\n");
+    }
+
     public static string Write(
         IReadOnlyList<GoldenQuestion> documents,
         IReadOnlyList<ToolQuestion> tools,
@@ -167,11 +212,14 @@ internal static class EvaluationReport
 
             In version 0.5.1 three paths answered every question right on `local-gpu`, so the sets above could no longer tell the best paths apart ([issue 16](https://github.com/NEXAARIS-LABS/agentic-ai-on-azure-dotnet/issues/16)). The [harder set](../tests/EvaluationTests/harder-set.json) has {harder.Count} conversations and {harderTurns.Count} turns: {harder.Count(conversation => conversation.Turns.Length >= 5)} conversations of 5 turns or more, which refer back several turns or change the subject and come back, and shorter ones with lookups that must happen in order, questions that are nearly answerable, figures that are easy to get wrong, and sources that disagree. It was written and committed on 8 December 2026, before any run, and it isn't used for tuning. Every customer whose hires or tickets it asks about is new to the sets, and a test checks this.
 
-            It is scored more strictly than the older sets, which keep the checks their results were scored with:
-            - **Figures are matched as whole numbers,** so 60 doesn't match 160 or 60.5.
-            - **A yes or no question is checked on the yes or no as well as the key fact** ({harderTurns.Count(turn => turn.Polarity is not null)} turns). The reply's first sentence must give it.
-            - **A question about sources that disagree must cite the right one** ({harderTurns.Count(turn => turn.Cites is not null)} turns): a document, or the rows of a data tool.
+            Its scoring was settled before any run, by fixed rules and without a language-model judge ([decision 25](adr/0025-harder-set-scoring.md)). The older sets keep the checks their results were scored with.
+            - **Refusals are scored on the app's `refused` event,** not on the reply's wording ({harderTurns.Count(turn => turn.Checks?.Any(check => check.Refused) is true)} turns). A refusal to a question that has an answer is wrong.
+            - **Numbers are matched as numbers,** so 60 never matches 160 or 60.5 ({harderTurns.Count(turn => turn.Checks?.Any(check => check.Number is not null) is true)} turns). A unit or currency is required only where the question asks for an amount of money, a time or a measure ({harderTurns.Count(turn => turn.Checks?.Any(check => check.Unit is not null || check.Time is not null) is true)} turns).
+            - **Facts in words are matched against variants listed with the question,** as whole words.
+            - **A yes or no question is checked on the yes or no and the one key fact that justifies it** ({harderTurns.Count(turn => turn.Checks?.Any(check => check.Polarity is not null) is true)} turns). The reply's first sentence must give the yes or no.
+            - **Citations are reported on their own** ({harderTurns.Count(turn => turn.Cites is not null)} turns where sources disagree or a lookup must be shown), not as part of whether the answer is correct.
             - **A ticket lookup may add a status filter** without its arguments counting as wrong.
+            - **Every answer is saved,** in `results/harder/answers`, so that answers counted correct can be audited.
 
             {WriteTable("Measure", harderRuns, run => run.Measures)}
 
@@ -276,6 +324,19 @@ internal static class EvaluationReport
         measures["Follow-up turns answered correctly"] = Share([.. turns.Where(turn => turn.Turn > 0)], turn => turn.Result.IsCorrect);
         var conversations = turns.GroupBy(turn => turn.Conversation).ToList();
         measures["Conversations with every turn correct"] = Share(conversations, conversation => conversation.All(turn => turn.Result.IsCorrect));
+        return measures;
+    }
+
+    /// <summary>The measures of a multi-turn set, with the harder set's refusals and citations.</summary>
+    public static Dictionary<string, string> MeasureHarder(IReadOnlyList<TurnResult> turns, IReadOnlyDictionary<string, string> memory)
+    {
+        var measures = Measure(turns, memory);
+        var results = turns.Select(turn => turn.Result).ToList();
+        measures["Questions without an answer that were refused"] =
+            Share([.. results.Where(result => result.Question.Checks?.Any(check => check.Refused) is true)], result => result.IsCorrect);
+        measures["Questions with an answer that were refused"] =
+            Share([.. results.Where(result => result.Question.Checks?.Any(check => check.Refused) is not true)], result => result.Answer.Refused);
+        measures["Turns that cite the expected source"] = Share([.. results.Where(result => result.CitesExpected is not null)], result => result.CitesExpected is true);
         return measures;
     }
 

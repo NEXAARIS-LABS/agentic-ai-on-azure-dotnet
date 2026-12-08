@@ -44,7 +44,8 @@ internal sealed class ChatApi(HttpClient http, AuthenticationStateProvider authe
 {
     /// <summary>
     /// Streams the reply as events. "session" comes first, then on the multi-agent path "run" and "step". "tool" and
-    /// "notice" come as they happen, then the text, "verdict", "usage", "checking" and "citations".
+    /// "notice" come as they happen, then the text, "verdict", "usage", "refused" if the answer is the standard refusal,
+    /// "checking" and "citations".
     /// </summary>
     /// <param name="sessionId">The conversation to continue. Null starts a new one.</param>
     public IAsyncEnumerable<SseItem<string>> StreamReplyAsync(string? sessionId, string message, CancellationToken cancellationToken) =>

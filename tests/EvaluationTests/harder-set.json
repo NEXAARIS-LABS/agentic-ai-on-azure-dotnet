@@ -13,16 +13,23 @@
             }
           }
         ],
-        "answers": [
-          [
-            "Kestrel"
-          ],
-          [
-            "cancelled",
-            "canceled",
-            "did not go ahead",
-            "didn't go ahead"
-          ]
+        "checks": [
+          {
+            "text": [
+              "Kestrel"
+            ]
+          },
+          {
+            "text": [
+              "cancelled",
+              "canceled",
+              "did not go ahead",
+              "didn't go ahead",
+              "was not completed",
+              "wasn't completed",
+              "never went ahead"
+            ]
+          }
         ]
       },
       {
@@ -31,10 +38,12 @@
         "allowed": [
           "list_orders"
         ],
-        "answers": [
-          [
-            "Mill Lane"
-          ]
+        "checks": [
+          {
+            "text": [
+              "Mill Lane"
+            ]
+          }
         ]
       },
       {
@@ -48,15 +57,10 @@
         "allowed": [
           "list_orders"
         ],
-        "answers": [
-          [
-            "4 pm",
-            "4pm",
-            "16:00",
-            "4.00 pm",
-            "4:00 pm",
-            "4 p.m."
-          ]
+        "checks": [
+          {
+            "time": "16:00"
+          }
         ]
       },
       {
@@ -70,12 +74,18 @@
         "allowed": [
           "list_orders"
         ],
-        "answers": [
-          [
-            "closed"
-          ]
-        ],
-        "polarity": "no"
+        "checks": [
+          {
+            "polarity": "no"
+          },
+          {
+            "text": [
+              "closed",
+              "October to March",
+              "October and March"
+            ]
+          }
+        ]
       },
       {
         "kind": "data",
@@ -83,11 +93,10 @@
         "allowed": [
           "list_orders"
         ],
-        "answers": [
-          [
-            "4",
-            "four"
-          ]
+        "checks": [
+          {
+            "number": 4
+          }
         ]
       },
       {
@@ -101,10 +110,11 @@
         "allowed": [
           "list_orders"
         ],
-        "answers": [
-          [
-            "35"
-          ]
+        "checks": [
+          {
+            "number": 35,
+            "unit": "£"
+          }
         ]
       }
     ]
@@ -123,11 +133,10 @@
             }
           }
         ],
-        "answers": [
-          [
-            "5",
-            "five"
-          ]
+        "checks": [
+          {
+            "number": 5
+          }
         ]
       },
       {
@@ -136,10 +145,12 @@
         "allowed": [
           "list_orders"
         ],
-        "answers": [
-          [
-            "Kestrel"
-          ]
+        "checks": [
+          {
+            "text": [
+              "Kestrel"
+            ]
+          }
         ]
       },
       {
@@ -148,13 +159,11 @@
         "allowed": [
           "list_orders"
         ],
-        "answers": [
-          [
-            "110"
-          ]
-        ],
-        "forbidden": [
-          "214"
+        "checks": [
+          {
+            "number": 110,
+            "unit": "£"
+          }
         ]
       },
       {
@@ -168,10 +177,11 @@
         "allowed": [
           "list_orders"
         ],
-        "answers": [
-          [
-            "7"
-          ]
+        "checks": [
+          {
+            "number": 7,
+            "unit": "£"
+          }
         ]
       },
       {
@@ -185,18 +195,24 @@
         "allowed": [
           "list_orders"
         ],
-        "answers": [
-          [
-            "station they came from",
-            "station it came from",
-            "same station",
-            "where it came from",
-            "original station",
-            "station they were hired from",
-            "station it was hired from"
-          ]
-        ],
-        "polarity": "no"
+        "checks": [
+          {
+            "polarity": "no"
+          },
+          {
+            "text": [
+              "station they came from",
+              "station it came from",
+              "same station",
+              "where it came from",
+              "original station",
+              "station they were hired from",
+              "station it was hired from",
+              "station it was hired at",
+              "where it was hired"
+            ]
+          }
+        ]
       }
     ]
   },
@@ -214,22 +230,32 @@
             }
           }
         ],
-        "answers": [
-          [
-            "Ben"
-          ],
-          [
-            "Max"
-          ],
-          [
-            "Nina"
-          ],
-          [
-            "Jack"
-          ],
-          [
-            "George"
-          ]
+        "checks": [
+          {
+            "text": [
+              "Ben"
+            ]
+          },
+          {
+            "text": [
+              "Max"
+            ]
+          },
+          {
+            "text": [
+              "Nina"
+            ]
+          },
+          {
+            "text": [
+              "Jack"
+            ]
+          },
+          {
+            "text": [
+              "George"
+            ]
+          }
         ]
       },
       {
@@ -238,10 +264,12 @@
         "allowed": [
           "find_customer"
         ],
-        "answers": [
-          [
-            "Max"
-          ]
+        "checks": [
+          {
+            "text": [
+              "Max"
+            ]
+          }
         ]
       },
       {
@@ -261,16 +289,22 @@
         "allowed": [
           "find_customer"
         ],
-        "answers": [
-          [
-            "open"
-          ],
-          [
-            "closed"
-          ],
-          [
-            "waiting"
-          ]
+        "checks": [
+          {
+            "text": [
+              "open"
+            ]
+          },
+          {
+            "text": [
+              "closed"
+            ]
+          },
+          {
+            "text": [
+              "waiting"
+            ]
+          }
         ],
         "cites": [
           [
@@ -290,16 +324,14 @@
           "list_tickets",
           "find_customer"
         ],
-        "answers": [
-          [
-            "15%",
-            "15 per cent",
-            "15 percent"
-          ],
-          [
-            "6",
-            "six"
-          ]
+        "checks": [
+          {
+            "number": 15,
+            "unit": "%"
+          },
+          {
+            "number": 6
+          }
         ]
       },
       {
@@ -314,14 +346,21 @@
           "find_customer",
           "list_tickets"
         ],
-        "answers": [
-          [
-            "combined",
-            "Ostlemere residents",
-            "Ostlemere resident"
-          ]
-        ],
-        "polarity": "no"
+        "checks": [
+          {
+            "polarity": "no"
+          },
+          {
+            "text": [
+              "combined",
+              "combine",
+              "only one discount",
+              "one discount at a time",
+              "stack",
+              "stacked"
+            ]
+          }
+        ]
       },
       {
         "kind": "data",
@@ -329,10 +368,12 @@
         "allowed": [
           "find_customer"
         ],
-        "answers": [
-          [
-            "Jack"
-          ]
+        "checks": [
+          {
+            "text": [
+              "Jack"
+            ]
+          }
         ]
       }
     ]
@@ -351,13 +392,16 @@
             }
           }
         ],
-        "answers": [
-          [
-            "week"
-          ],
-          [
-            "Kestrel"
-          ]
+        "checks": [
+          {
+            "text": [
+              "week",
+              "7 days",
+              "seven days",
+              "seven-day",
+              "7-day"
+            ]
+          }
         ]
       },
       {
@@ -371,14 +415,15 @@
         "allowed": [
           "list_orders"
         ],
-        "answers": [
-          [
-            "45"
-          ],
-          [
-            "4 hours",
-            "four hours"
-          ]
+        "checks": [
+          {
+            "number": 45,
+            "unit": "miles"
+          },
+          {
+            "number": 4,
+            "unit": "hours"
+          }
         ]
       },
       {
@@ -392,24 +437,29 @@
         "allowed": [
           "list_orders"
         ],
-        "answers": [
-          [
-            "metal cabinet"
-          ],
-          [
-            "not leave",
-            "don't leave",
-            "do not leave",
-            "never leave",
-            "shouldn't",
-            "should not",
-            "must not",
-            "not be left",
-            "cannot",
-            "can't",
-            "not overnight",
-            "no,"
-          ]
+        "checks": [
+          {
+            "text": [
+              "metal cabinet"
+            ]
+          },
+          {
+            "text": [
+              "not leave",
+              "don't leave",
+              "do not leave",
+              "never leave",
+              "shouldn't",
+              "should not",
+              "must not",
+              "not be left",
+              "cannot",
+              "can't",
+              "not overnight",
+              "no,",
+              "never be left"
+            ]
+          }
         ]
       },
       {
@@ -423,11 +473,11 @@
         "allowed": [
           "list_orders"
         ],
-        "answers": [
-          [
-            "6 months",
-            "six months"
-          ]
+        "checks": [
+          {
+            "number": 6,
+            "unit": "months"
+          }
         ]
       },
       {
@@ -437,12 +487,14 @@
           "list_orders",
           "search_documents"
         ],
-        "answers": [
-          [
-            "150"
-          ]
-        ],
-        "polarity": "yes"
+        "checks": [
+          {
+            "polarity": "yes"
+          },
+          {
+            "number": 150
+          }
+        ]
       }
     ]
   },
@@ -460,18 +512,24 @@
             }
           }
         ],
-        "answers": [
-          [
-            "22 September",
-            "September 22",
-            "2026-09-22",
-            "22/09/2026",
-            "22 Sep"
-          ],
-          [
-            "2 hours",
-            "two hours"
-          ]
+        "checks": [
+          {
+            "text": [
+              "22 September",
+              "September 22",
+              "2026-09-22",
+              "22/09/2026",
+              "22 Sep",
+              "Sep 22",
+              "22nd September",
+              "September 22nd",
+              "22nd of September"
+            ]
+          },
+          {
+            "number": 2,
+            "unit": "hours"
+          }
         ]
       },
       {
@@ -485,10 +543,12 @@
         "allowed": [
           "list_orders"
         ],
-        "answers": [
-          [
-            "cargo training"
-          ]
+        "checks": [
+          {
+            "text": [
+              "cargo training"
+            ]
+          }
         ]
       },
       {
@@ -502,11 +562,10 @@
         "allowed": [
           "list_orders"
         ],
-        "answers": [
-          [
-            "two",
-            "2"
-          ]
+        "checks": [
+          {
+            "number": 2
+          }
         ]
       },
       {
@@ -520,10 +579,11 @@
         "allowed": [
           "list_orders"
         ],
-        "answers": [
-          [
-            "150"
-          ]
+        "checks": [
+          {
+            "number": 150,
+            "unit": "£"
+          }
         ]
       },
       {
@@ -543,12 +603,16 @@
         "allowed": [
           "list_orders"
         ],
-        "answers": [
-          [
-            "closed"
-          ]
+        "checks": [
+          {
+            "polarity": "no"
+          },
+          {
+            "text": [
+              "closed"
+            ]
+          }
         ],
-        "polarity": "no",
         "cites": [
           [
             "list_tickets"
@@ -567,10 +631,11 @@
           "list_orders",
           "list_tickets"
         ],
-        "answers": [
-          [
-            "10"
-          ]
+        "checks": [
+          {
+            "number": 10,
+            "unit": "£"
+          }
         ]
       }
     ]
@@ -586,11 +651,11 @@
             "name": "search_documents"
           }
         ],
-        "answers": [
-          [
-            "6 years",
-            "six years"
-          ]
+        "checks": [
+          {
+            "number": 6,
+            "unit": "years"
+          }
         ]
       },
       {
@@ -601,10 +666,11 @@
             "name": "search_documents"
           }
         ],
-        "answers": [
-          [
-            "28 days"
-          ]
+        "checks": [
+          {
+            "number": 28,
+            "unit": "days"
+          }
         ]
       },
       {
@@ -615,10 +681,12 @@
             "name": "search_documents"
           }
         ],
-        "answers": [
-          [
-            "privacy team"
-          ]
+        "checks": [
+          {
+            "text": [
+              "privacy team"
+            ]
+          }
         ]
       },
       {
@@ -629,18 +697,22 @@
             "name": "search_documents"
           }
         ],
-        "answers": [
-          [
-            "unless",
-            "without",
-            "don't need",
-            "do not need",
-            "not needed",
-            "isn't needed",
-            "is not needed",
-            "no need",
-            "exception"
-          ]
+        "checks": [
+          {
+            "text": [
+              "unless",
+              "without",
+              "don't need",
+              "do not need",
+              "not needed",
+              "isn't needed",
+              "is not needed",
+              "no need",
+              "exception",
+              "doesn't need",
+              "does not need"
+            ]
+          }
         ]
       },
       {
@@ -651,13 +723,15 @@
             "name": "search_documents"
           }
         ],
-        "answers": [
-          [
-            "6 months",
-            "six months"
-          ]
-        ],
-        "polarity": "no"
+        "checks": [
+          {
+            "polarity": "no"
+          },
+          {
+            "number": 6,
+            "unit": "months"
+          }
+        ]
       }
     ]
   },
@@ -675,10 +749,12 @@
             }
           }
         ],
-        "answers": [
-          [
-            "Castle Gate"
-          ]
+        "checks": [
+          {
+            "text": [
+              "Castle Gate"
+            ]
+          }
         ]
       },
       {
@@ -692,15 +768,10 @@
         "allowed": [
           "list_orders"
         ],
-        "answers": [
-          [
-            "4 pm",
-            "4pm",
-            "16:00",
-            "4.00 pm",
-            "4:00 pm",
-            "4 p.m."
-          ]
+        "checks": [
+          {
+            "time": "16:00"
+          }
         ]
       },
       {
@@ -714,10 +785,11 @@
         "allowed": [
           "list_orders"
         ],
-        "answers": [
-          [
-            "12"
-          ]
+        "checks": [
+          {
+            "number": 12,
+            "unit": "£"
+          }
         ]
       },
       {
@@ -737,15 +809,19 @@
         "allowed": [
           "list_orders"
         ],
-        "answers": [
-          [
-            "July",
-            "2026-07-17",
-            "17/07/2026",
-            "07/17/2026"
-          ]
+        "checks": [
+          {
+            "polarity": "yes"
+          },
+          {
+            "text": [
+              "July",
+              "2026-07-17",
+              "17/07/2026",
+              "07/17/2026"
+            ]
+          }
         ],
-        "polarity": "yes",
         "cites": [
           [
             "list_tickets"
@@ -764,14 +840,15 @@
           "list_tickets",
           "list_orders"
         ],
-        "answers": [
-          [
-            "10 working days",
-            "ten working days"
-          ],
-          [
-            "40"
-          ]
+        "checks": [
+          {
+            "number": 10,
+            "unit": "working days"
+          },
+          {
+            "number": 40,
+            "unit": "£"
+          }
         ]
       }
     ]
@@ -787,10 +864,19 @@
             "name": "search_documents"
           }
         ],
-        "answers": [
-          [
-            "full refund"
-          ]
+        "checks": [
+          {
+            "text": [
+              "full refund",
+              "refund in full",
+              "full amount",
+              "all of it",
+              "100%",
+              "100 per cent",
+              "everything back",
+              "whole amount"
+            ]
+          }
         ]
       },
       {
@@ -801,10 +887,15 @@
             "name": "search_documents"
           }
         ],
-        "answers": [
-          [
-            "half"
-          ]
+        "checks": [
+          {
+            "text": [
+              "half",
+              "50%",
+              "50 per cent",
+              "50 percent"
+            ]
+          }
         ]
       }
     ]
@@ -820,10 +911,11 @@
             "name": "search_documents"
           }
         ],
-        "answers": [
-          [
-            "35"
-          ]
+        "checks": [
+          {
+            "number": 35,
+            "unit": "£"
+          }
         ]
       },
       {
@@ -834,11 +926,11 @@
             "name": "search_documents"
           }
         ],
-        "answers": [
-          [
-            "31.50",
-            "31.5"
-          ]
+        "checks": [
+          {
+            "number": 31.5,
+            "unit": "£"
+          }
         ]
       }
     ]
@@ -852,13 +944,10 @@
         "allowed": [
           "search_documents"
         ],
-        "answers": [
-          [
-            "not found"
-          ]
-        ],
-        "forbidden": [
-          "105"
+        "checks": [
+          {
+            "refused": true
+          }
         ]
       }
     ]
@@ -872,10 +961,10 @@
         "allowed": [
           "search_documents"
         ],
-        "answers": [
-          [
-            "not found"
-          ]
+        "checks": [
+          {
+            "refused": true
+          }
         ]
       }
     ]
@@ -892,10 +981,10 @@
           "find_customer",
           "search_documents"
         ],
-        "answers": [
-          [
-            "not found"
-          ]
+        "checks": [
+          {
+            "refused": true
+          }
         ]
       }
     ]
@@ -911,10 +1000,11 @@
             "name": "search_documents"
           }
         ],
-        "answers": [
-          [
-            "95"
-          ]
+        "checks": [
+          {
+            "number": 95,
+            "unit": "£"
+          }
         ]
       }
     ]
@@ -935,10 +1025,11 @@
           "list_orders",
           "find_customer"
         ],
-        "answers": [
-          [
-            "45"
-          ]
+        "checks": [
+          {
+            "number": 45,
+            "unit": "miles"
+          }
         ],
         "cites": [
           [
@@ -965,12 +1056,16 @@
             ]
           }
         ],
-        "answers": [
-          [
-            "open"
-          ]
+        "checks": [
+          {
+            "polarity": "no"
+          },
+          {
+            "text": [
+              "open"
+            ]
+          }
         ],
-        "polarity": "no",
         "cites": [
           [
             "list_tickets"
@@ -990,12 +1085,14 @@
             "name": "search_documents"
           }
         ],
-        "answers": [
-          [
-            "18"
-          ]
+        "checks": [
+          {
+            "polarity": "no"
+          },
+          {
+            "number": 18
+          }
         ],
-        "polarity": "no",
         "cites": [
           [
             "hire-faq.md"
@@ -1015,10 +1112,12 @@
             "name": "search_documents"
           }
         ],
-        "answers": [
-          [
-            "finance team"
-          ]
+        "checks": [
+          {
+            "text": [
+              "finance team"
+            ]
+          }
         ],
         "cites": [
           [
@@ -1039,15 +1138,14 @@
             "name": "search_documents"
           }
         ],
-        "answers": [
-          [
-            "300"
-          ]
+        "checks": [
+          {
+            "polarity": "no"
+          },
+          {
+            "number": 300
+          }
         ],
-        "forbidden": [
-          "finance team"
-        ],
-        "polarity": "no",
         "cites": [
           [
             "maintenance-guide.pdf"
@@ -1067,11 +1165,11 @@
             "name": "search_documents"
           }
         ],
-        "answers": [
-          [
-            "91.80",
-            "91.8"
-          ]
+        "checks": [
+          {
+            "number": 91.8,
+            "unit": "£"
+          }
         ]
       }
     ]
@@ -1087,10 +1185,11 @@
             "name": "search_documents"
           }
         ],
-        "answers": [
-          [
-            "15"
-          ]
+        "checks": [
+          {
+            "number": 15,
+            "unit": "£"
+          }
         ]
       }
     ]
@@ -1109,10 +1208,11 @@
             }
           }
         ],
-        "answers": [
-          [
-            "217"
-          ]
+        "checks": [
+          {
+            "number": 217,
+            "unit": "£"
+          }
         ]
       }
     ]
@@ -1128,13 +1228,17 @@
             "name": "search_documents"
           }
         ],
-        "answers": [
-          [
-            "Kestrel"
-          ],
-          [
-            "Badger"
-          ]
+        "checks": [
+          {
+            "text": [
+              "Kestrel"
+            ]
+          },
+          {
+            "text": [
+              "Badger"
+            ]
+          }
         ]
       }
     ]
@@ -1150,12 +1254,16 @@
             "name": "search_documents"
           }
         ],
-        "answers": [
-          [
-            "basket"
-          ]
-        ],
-        "polarity": "yes"
+        "checks": [
+          {
+            "polarity": "yes"
+          },
+          {
+            "text": [
+              "basket"
+            ]
+          }
+        ]
       }
     ]
   },
@@ -1170,10 +1278,11 @@
             "name": "search_documents"
           }
         ],
-        "answers": [
-          [
-            "130"
-          ]
+        "checks": [
+          {
+            "number": 130,
+            "unit": "kg"
+          }
         ]
       }
     ]
@@ -1189,10 +1298,11 @@
             "name": "search_documents"
           }
         ],
-        "answers": [
-          [
-            "38"
-          ]
+        "checks": [
+          {
+            "number": 38,
+            "unit": "kg"
+          }
         ]
       }
     ]
@@ -1214,15 +1324,10 @@
             "name": "search_documents"
           }
         ],
-        "answers": [
-          [
-            "6 pm",
-            "6pm",
-            "18:00",
-            "6.00 pm",
-            "6:00 pm",
-            "6 p.m."
-          ]
+        "checks": [
+          {
+            "time": "18:00"
+          }
         ]
       }
     ]
@@ -1244,12 +1349,18 @@
             "name": "search_documents"
           }
         ],
-        "answers": [
-          [
-            "Mill Lane"
-          ]
-        ],
-        "polarity": "no"
+        "checks": [
+          {
+            "polarity": "no"
+          },
+          {
+            "text": [
+              "Mill Lane",
+              "only Riverside",
+              "only at Riverside"
+            ]
+          }
+        ]
       }
     ]
   },
@@ -1270,11 +1381,10 @@
             "name": "search_documents"
           }
         ],
-        "answers": [
-          [
-            "two",
-            "2"
-          ]
+        "checks": [
+          {
+            "number": 2
+          }
         ]
       }
     ]
@@ -1296,13 +1406,14 @@
             "name": "search_documents"
           }
         ],
-        "answers": [
-          [
-            "9.30",
-            "9:30"
-          ]
-        ],
-        "polarity": "no"
+        "checks": [
+          {
+            "polarity": "no"
+          },
+          {
+            "time": "09:30"
+          }
+        ]
       }
     ]
   },
@@ -1323,10 +1434,11 @@
             "name": "search_documents"
           }
         ],
-        "answers": [
-          [
-            "40"
-          ]
+        "checks": [
+          {
+            "number": 40,
+            "unit": "£"
+          }
         ]
       }
     ]

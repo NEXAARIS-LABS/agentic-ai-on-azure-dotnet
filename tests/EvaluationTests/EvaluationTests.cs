@@ -139,7 +139,7 @@ public class EvaluationTests
 
         var conversations = Includes("multi-turn") ? await AskConversationsAsync(app, MultiTurnSet) : [];
         var heldOutConversations = Includes("multi-turn-held-out") ? await AskConversationsAsync(app, HeldOutMultiTurnSet) : [];
-        var harder = Includes("harder") ? await AskConversationsAsync(app, HarderSet, figures: true) : [];
+        var harder = Includes("harder") ? await AskConversationsAsync(app, HarderSet) : [];
 
         var name = $"{release} {app.Settings.Profile}{ModeLabel()}{GuardLabel()}";
         var settings = Describe(app);
@@ -201,9 +201,12 @@ public class EvaluationTests
             EvaluationReport.Save(
                 Path.Combine(Results, "harder"),
                 name,
-                Guarded(EvaluationReport.Measure(harder, memory), harder.Select(turn => turn.Result.Answer)),
+                Guarded(EvaluationReport.MeasureHarder(harder, memory), harder.Select(turn => turn.Result.Answer)),
                 settings,
                 Noted(EvaluationReport.DescribeMistakes(harder), harder.Select(turn => (turn.Result.Question.Question, turn.Result.Answer))));
+
+            // Every answer, right or wrong, so that those counted correct can be audited by hand. See decision 25.
+            EvaluationReport.SaveAnswers(Path.Combine(Results, "harder", "answers"), name, harder);
         }
 
         await WritePageAsync();
@@ -572,8 +575,7 @@ public class EvaluationTests
     private static async Task WritePageAsync() => await File.WriteAllTextAsync(PagePath, WritePage(), Cancellation);
 
     // Each conversation has its own session, so that follow-ups depend on the conversation memory.
-    // With figures, answers that hold a figure are matched as whole numbers, as the harder set is scored.
-    private static async Task<List<TurnResult>> AskConversationsAsync(RunningApp app, string file, bool figures = false)
+    private static async Task<List<TurnResult>> AskConversationsAsync(RunningApp app, string file)
     {
         var results = new List<TurnResult>();
         foreach (var conversation in ConversationQuestions.Load(ProjectFolder(), file))
@@ -584,7 +586,7 @@ public class EvaluationTests
                 var (answer, sessionId) = await AskAsync(app.Api, conversation.Turns[turn].Question, session);
                 await app.Memory.SampleAsync(Cancellation);
                 session = sessionId;
-                results.Add(new TurnResult(conversation.Id, turn, new ToolResult(conversation.Turns[turn] with { Figures = figures }, answer)));
+                results.Add(new TurnResult(conversation.Id, turn, new ToolResult(conversation.Turns[turn], answer)));
             }
         }
 
@@ -619,6 +621,7 @@ public class EvaluationTests
         var retried = false;
         var flagged = false;
         var empty = false;
+        var refused = false;
         var guard = new List<string>();
         IReadOnlyList<GuardCheck> checks = [];
         await using var stream = await response.Content.ReadAsStreamAsync(Cancellation);
@@ -642,6 +645,9 @@ public class EvaluationTests
                     break;
                 case "usage":
                     usage = JsonSerializer.Deserialize<AgentUsage[]>(item.Data, JsonSerializerOptions.Web)!;
+                    break;
+                case "refused":
+                    refused = true;
                     break;
                 case "checking":
                     answered = clock.Elapsed;
@@ -680,7 +686,7 @@ public class EvaluationTests
             }
         }
 
-        return (new Answer(reply, tools, statements, answered, clock.Elapsed, usage, retried, flagged, empty, guard, checks), sessionId);
+        return (new Answer(reply, tools, statements, answered, clock.Elapsed, usage, retried, flagged, empty, guard, checks, refused), sessionId);
     }
 
     private static readonly JsonSerializerOptions GuardJson = new(JsonSerializerOptions.Web)
