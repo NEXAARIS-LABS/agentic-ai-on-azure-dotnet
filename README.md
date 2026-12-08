@@ -73,7 +73,7 @@ Where the ids and secrets live:
 |---|---|---|
 | Local development | The allowed tenant id in `infra/entra/tenant.local.json`, which git ignores; the tenant and client ids in the AppHost's user-secrets | The client secrets, valid for 30 days, in the AppHost's user-secrets. The development signing key and the SQL passwords aren't stored anywhere: Aspire generates new ones each time the app starts |
 | CI | None | None. CI uses the development sign-in, and the Entra tests skip |
-| Azure (stage 6) | App settings from Terraform | None for Azure services: each app signs in with its managed identity, and each app registration trusts that identity through a federated credential instead of a client secret. Key Vault holds anything a third party issues |
+| Azure (stage 6) | App settings from Terraform | None: each app signs in to Azure services with its managed identity. The API and the MCP server call the next service as their managed identities, which hold its app role. The web app's registration trusts the web app's managed identity through a federated credential, instead of a client secret. Key Vault holds anything a third party issues |
 
 GitHub secrets aren't used. When stage 6 deploys from GitHub Actions, the workflow will sign in to Azure with OpenID Connect federation, a credential that trusts this repository's workflow, not a stored secret. [This decision](docs/adr/0024-secrets.md) explains the choices.
 

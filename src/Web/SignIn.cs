@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Authentication.OpenIdConnect;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.Identity.Abstractions;
 using Microsoft.Identity.Web;
 
 namespace AgenticAi.Web;
@@ -32,13 +33,15 @@ internal static class SignIn
         }
         else
         {
+            // Checked now, while the app starts: the options below are only built when sign-in is first needed.
+            RequireClientCredential(auth);
             builder.Services.AddAuthentication(OpenIdConnectDefaults.AuthenticationScheme)
                 .AddMicrosoftIdentityWebApp(options =>
                 {
                     options.Instance = auth.Instance;
                     options.TenantId = auth.TenantId;
                     options.ClientId = auth.ClientId;
-                    options.ClientSecret = auth.ClientSecret;
+                    UseClientCredential(options, auth);
                     options.CallbackPath = "/signin-oidc";
                     options.SignedOutCallbackPath = "/signout-callback-oidc";
                 })
@@ -51,6 +54,38 @@ internal static class SignIn
         builder.Services.AddAuthorizationBuilder().SetFallbackPolicy(
             new Microsoft.AspNetCore.Authorization.AuthorizationPolicyBuilder().RequireAuthenticatedUser().Build());
         return auth;
+    }
+
+    /// <summary>
+    /// How the web app proves who it is to Entra ID: with the client secret on a developer's computer, or in Azure with
+    /// no secret at all, through a federated credential that trusts the web app's managed identity.
+    /// </summary>
+    internal static void UseClientCredential(MicrosoftIdentityOptions options, AuthOptions auth)
+    {
+        RequireClientCredential(auth);
+        if (!string.IsNullOrEmpty(auth.ClientSecret))
+        {
+            options.ClientSecret = auth.ClientSecret;
+            return;
+        }
+
+        options.ClientCredentials =
+        [
+            new CredentialDescription
+            {
+                SourceType = CredentialSource.SignedAssertionFromManagedIdentity,
+                ManagedIdentityClientId = auth.ManagedIdentityClientId,
+            },
+        ];
+    }
+
+    private static void RequireClientCredential(AuthOptions auth)
+    {
+        if (string.IsNullOrEmpty(auth.ClientSecret) && string.IsNullOrEmpty(auth.ManagedIdentityClientId))
+        {
+            throw new InvalidOperationException(
+                "With Entra ID the web app needs Auth:ClientSecret on a developer's computer, or Auth:ManagedIdentityClientId in Azure.");
+        }
     }
 
     /// <summary>The delegated scope for the API, which only the API's app registration defines.</summary>
