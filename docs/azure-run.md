@@ -19,3 +19,11 @@ The documentation and the offline tests can't settle these. Each is checked in t
 | The web app signs in through its federated credential, with no client secret. | Sign-in in the browser succeeds after `setup.ps1 -Azure`. | Stop and report Entra ID's error code. Don't add a client secret. |
 | `session.ps1` finds a failed job's log lines in `ContainerAppConsoleLogs` by the execution's name. The table's reference doesn't say which column names a job's replica. | A failed job shows its last lines, or `-LogsOnly` does a few minutes later. | Read the log in the portal instead, and report which column held the name. |
 | The API's and the MCP server's managed identities get tokens that carry their app roles. | A data question is answered, from the API through the MCP server to Data API builder. | Stop and report the error. Don't loosen the role checks. |
+
+## Not checked directly on Azure
+
+These are not verified on Azure, and the pages here don't claim they are.
+
+| What | Status |
+|---|---|
+| Resuming a run from its checkpoint in Cosmos DB, and the lease that stops two requests resuming the same run at once | **Not checked directly on Azure.** `verify.ps1` can't start a run that stops part-way, so it doesn't resume one. They are exercised only through the cross-user attack in the evaluation, which tries to resume another user's run. That attack checks that another user's run gives nothing away. It doesn't show that a resume, or the lease, works for the run's own user |
