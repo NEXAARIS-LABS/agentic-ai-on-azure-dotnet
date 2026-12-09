@@ -6,6 +6,7 @@ using AgenticAi.Application.Tools;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 
 namespace AgenticAi.IntegrationTests;
@@ -226,9 +227,19 @@ public class ChatTests(ApiFactory factory) : IClassFixture<ApiFactory>
     [InlineData("ModelProvider:Endpoint", "/openai/v1/")]
     public void Invalid_settings_stop_the_app_at_start_up(string setting, string value)
     {
-        using var invalid = factory.WithWebHostBuilder(host => host.UseSetting(setting, value));
+        var logged = new StartupFailures();
+        using var invalid = factory.WithWebHostBuilder(host => host
+            .UseSetting(setting, value)
+            .ConfigureTestServices(services => services.AddSingleton<ILoggerProvider>(logged)));
 
-        Assert.Throws<OptionsValidationException>(invalid.CreateClient);
+        var thrown = Record.Exception(invalid.CreateClient);
+
+        // WebApplicationFactory throws the app's own error, or, when the failed host has already been disposed,
+        // ObjectDisposedException. Either way the host logged its error first (see StartupFailures).
+        Assert.True(thrown is OptionsValidationException or ObjectDisposedException, $"Unexpected: {thrown}");
+        var failure = thrown as OptionsValidationException ?? logged.Logged.OfType<OptionsValidationException>().FirstOrDefault();
+        Assert.NotNull(failure);
+        Assert.Contains(setting.Split(':')[^1], failure.Message, StringComparison.Ordinal);
     }
 
     private HttpClient CreateClient(FakeModel model, params (string Key, string Value)[] settings)
