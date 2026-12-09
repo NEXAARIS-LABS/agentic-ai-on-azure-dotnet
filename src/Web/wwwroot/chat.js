@@ -68,8 +68,10 @@
 
   document.addEventListener("click", (event) => {
     if (event.target instanceof Element && event.target.closest("#jump-to-latest")) {
+      // Scrolls even when the answer has finished since the button appeared.
       following = true;
-      update();
+      scrollToEnd();
+      event.target.closest("#jump-to-latest").hidden = true;
       document.getElementById("question")?.focus();
     }
   });

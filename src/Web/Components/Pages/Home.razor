@@ -178,7 +178,13 @@
         // Nothing came back, so the question goes back in the composer to try again, unless something new is there.
         if (_error is not null && _reply.Length == 0 && !_interrupted && _question.Length == 0)
         {
-            _messages.Remove(asked);
+            // This message itself, not an earlier question that is equal to it.
+            var index = _messages.FindLastIndex(message => ReferenceEquals(message, asked));
+            if (index >= 0)
+            {
+                _messages.RemoveAt(index);
+            }
+
             _question = question;
             _updateComposer = true;
         }

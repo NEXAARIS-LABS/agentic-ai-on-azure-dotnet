@@ -104,11 +104,14 @@ public sealed class BrowserTests
         await ExpectFitsAsync(page, "answer with its source and tools open");
         await Site.ScreenshotAsync(page, "chat-phone-answer");
 
-        // Over the limit: the API's message, and the question back in the composer to send again.
-        await composer.FillAsync("And how many bank holidays?");
+        // Over the limit: the API's message, and the question back in the composer to send again. The same question
+        // again, so that the earlier one, which is equal to it, must stay where it is, above its answer.
+        await composer.FillAsync(Question);
         await composer.PressAsync("Enter");
         await Assertions.Expect(page.Locator(".callout[role=alert]")).ToBeVisibleAsync();
-        await Assertions.Expect(composer).ToHaveValueAsync("And how many bank holidays?");
+        await Assertions.Expect(composer).ToHaveValueAsync(Question);
+        await Assertions.Expect(page.Locator(".message.user")).ToHaveCountAsync(1);
+        await Assertions.Expect(page.Locator("#conversation > :first-child")).ToHaveClassAsync("message user");
         await ExpectFitsAsync(page, "error");
 
         // An account with no chat role: told why, and the composer is off.

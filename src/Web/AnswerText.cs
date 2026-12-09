@@ -132,8 +132,13 @@ public static class AnswerText
         return string.Concat(part.AsSpan(0, end), marker.ToString(), part.AsSpan(end));
     }
 
-    // A line such as "|---|:--:|", "---" or "```" holds no claim, so it gets no source button.
-    private static bool IsSyntaxOnly(string part) => part.All(character => char.IsWhiteSpace(character) || "|-:*_`~#>=+.".Contains(character));
+    // A line such as "|---|:--:|", "---", "```" or "```csharp" holds no claim, so it gets no source button. A fence's
+    // language would otherwise count as text, and the marker would land inside the code.
+    private static bool IsSyntaxOnly(string part) =>
+        part.All(character => char.IsWhiteSpace(character) || "|-:*_`~#>=+.".Contains(character)) || IsFence(part);
+
+    private static bool IsFence(string part) =>
+        part.Trim() is var line && !line.Contains('\n') && (line.StartsWith("```", StringComparison.Ordinal) || line.StartsWith("~~~", StringComparison.Ordinal));
 
     private static bool IsRuleOrUnderline(string line) =>
         line.Length >= 2 && line.Replace(" ", "", StringComparison.Ordinal) is var squeezed && squeezed.Distinct().Count() == 1 && "-*_=".Contains(squeezed[0]);
@@ -216,7 +221,8 @@ public static class AnswerText
                     AddText(inlines, literal.Content.ToString());
                     break;
                 case HtmlEntityInline entity:
-                    AddText(inlines, entity.Transcoded.ToString());
+                    // An entity such as &#xE000; decodes to a marker character, so it is removed like any other.
+                    AddText(inlines, RemovePrivateUse(entity.Transcoded.ToString()));
                     break;
                 case CodeInline code:
                     var (codeText, codeMarkers) = TakeMarkers(code.Content);
@@ -245,7 +251,7 @@ public static class AnswerText
 
                     break;
                 case AutolinkInline autolink:
-                    AddText(inlines, autolink.Url);
+                    AddText(inlines, RemovePrivateUse(autolink.Url));
                     break;
                 case DelimiterInline delimiter:
                     // A delimiter left unmatched is shown as written.

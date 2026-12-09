@@ -230,6 +230,41 @@ public partial class AnswerTextTests
     }
 
     [Fact]
+    public void Puts_no_marker_on_a_fence_that_names_its_language()
+    {
+        const string answer = "Run this:\n```shell\nhire --bike kestrel\n```\nThen pay.";
+        var statements = Statements(answer, null, null, 1, null, 2);
+        Assert.Equal(5, statements.Count);
+
+        var blocks = AnswerText.Parse(answer, statements, _ => true);
+
+        var code = Assert.IsType<AnswerCode>(blocks.Single(block => block is AnswerCode));
+        Assert.Equal("hire --bike kestrel", code.Text);
+        Assert.Equal([2], code.Markers);
+        Assert.Equal([0, 4], blocks.OfType<AnswerParagraph>().SelectMany(paragraph => paragraph.Inlines).OfType<AnswerMarker>().Select(marker => marker.Statement));
+    }
+
+    [Theory]
+    [InlineData("&#xE001;")]
+    [InlineData("&#xe001;")]
+    [InlineData("&#57345;")]
+    public void Ignores_marker_characters_the_model_wrote_as_entities(string entity)
+    {
+        var answer = $"The office has a cat.{entity} Refunds take 5 working days.";
+        var statements = new List<Statement>
+        {
+            new($"The office has a cat.{entity} ", nameof(Support.Missing), null, null),
+            new("Refunds take 5 working days.", nameof(Support.QuoteVerified), 2, "Refunds take 5 working days."),
+        };
+
+        var blocks = AnswerText.Parse(answer, statements, statement => statement.Source is not null);
+
+        var inlines = Assert.IsType<AnswerParagraph>(Assert.Single(blocks)).Inlines;
+        Assert.Equal([1], inlines.OfType<AnswerMarker>().Select(marker => marker.Statement));
+        Assert.Equal("The office has a cat. Refunds take 5 working days.", Text(inlines));
+    }
+
+    [Fact]
     public void Adds_no_markers_when_the_statements_dont_make_up_the_answer()
     {
         var statements = new List<Statement> { new("Something else entirely.", "QuoteVerified", 1, "quote") };
