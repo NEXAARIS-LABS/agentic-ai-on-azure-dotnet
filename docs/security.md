@@ -74,6 +74,13 @@ In Azure the same port, `IContentGuard`, is served by Azure AI Content Safety, w
 | Container Apps: the web app and the API | The internet, through external ingress | The web app needs an Entra ID sign-in. The API needs a token for it, checks roles and keeps its own limits. It has public ingress because API Management Basic v2 can't reach into an environment without a virtual network | Unchanged: closing the API's ingress needs the virtual network that isn't built |
 | Container Apps: the MCP server and Data API builder | Only inside the Container Apps environment, through internal ingress | The MCP server accepts only the API's token, and Data API builder only the MCP server's | Unchanged |
 
+## The Aspire dashboard
+
+The Aspire dashboard shows every resource's logs, traces and metrics, and the settings each app was started with. Those settings can include connection strings and other values that must stay private. **It must never be exposed publicly.**
+- **On your computer,** it starts with the app, listens on `localhost` only, and asks for a login token that is made for each run. Don't forward its port, put it behind a tunnel, or turn its login off.
+- **In Azure, it isn't deployed.** The .NET apps and jobs, and API Management, send their telemetry to Application Insights, signed in with their managed identities. Data API builder doesn't send any. The Container Apps environment sends the containers' console and system logs to Log Analytics. The Terraform builds no dashboard. Never run it as a container app with public ingress, or put it behind the gateway.
+- **Container Apps' built-in Aspire dashboard** isn't turned on for the environment. Microsoft's page says that anyone with Contributor or Owner on the environment can open it.
+
 ## OWASP Top 10 for LLM Applications, 2026
 
 ### LLM01:2026 Prompt Injection
