@@ -110,7 +110,7 @@ if (($Step -in @('All', 'Index')) -and -not ($Step -eq 'All' -and $failed.Count 
 
 Write-Host ''
 if ($failed.Count -gt 0) {
-    Write-Host "Not ready: the $($failed -join ' and ') job did not succeed. Its log, if it has arrived, is above. Paste this output to the maintainer before going on."
+    Write-Host "Not ready: the $($failed -join ' and ') job did not succeed. Its log, if it has arrived, is above. Don't go on to the next step: docs/azure-runbook.md says what the log means and what to check."
     Write-CostWarning
     Write-TeardownCommands
     exit 1

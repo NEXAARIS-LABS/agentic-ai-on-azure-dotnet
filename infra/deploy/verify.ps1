@@ -127,7 +127,7 @@ function Get-TransportFailure([Exception] $Exception) {
             return "The request to the gateway failed before it answered ($($inner.HttpRequestError)). Check the network, then run verify.ps1 again."
         }
         if ($inner -is [TimeoutException] -or $inner -is [Threading.Tasks.TaskCanceledException]) {
-            return 'The gateway gave no answer within four minutes. Run verify.ps1 again; if it happens twice, stop and paste this output.'
+            return 'The gateway gave no answer within four minutes. Run verify.ps1 again; if it happens twice, stop: docs/azure-runbook.md says what to check.'
         }
     }
     return "The request to the gateway failed before it answered ($($Exception.GetType().Name))."
@@ -382,6 +382,6 @@ Write-Host ''
 Write-Host ("{0} checks: {1} passed, {2} failed, {3} waiting, {4} skipped." -f $script:Results.Count,
     @($script:Results | Where-Object Outcome -eq 'PASS').Count, $failed, $waiting, @($script:Results | Where-Object Outcome -eq 'SKIP').Count)
 if ($failed -gt 0) {
-    Write-Host 'Stop here and paste this output to the maintainer. Change nothing to make a check pass.'
+    Write-Host 'Stop here, and change nothing to make a check pass. docs/azure-runbook.md says what each failure means and what to check.'
     exit 1
 }
