@@ -87,3 +87,4 @@ if ($found -gt 0) {
     exit 1
 }
 Write-Host "Checked $($Path.Count) files: none found."
+exit 0
