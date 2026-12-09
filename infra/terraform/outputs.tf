@@ -47,3 +47,8 @@ output "identity_principal_ids" {
   description = "Object id of each managed identity, for infra/entra/setup.ps1 -Azure: the web app's federated credential and the app roles."
   value       = { for name, identity in local.identity : name => identity.principal_id }
 }
+
+output "entra_client_ids" {
+  description = "Client ids of the app registrations the apps were deployed with, so infra/entra/setup.ps1 -Azure can check that they are still the ones in the tenant."
+  value       = var.entra_client_ids
+}

@@ -91,5 +91,14 @@
     { "principal": "test-documents-and-data", "resource": "api", "role": "Chat.DocumentsAndData" },
     { "principal": "test-documents-only", "resource": "api", "role": "Chat.DocumentsOnly" },
     { "principal": "signed-in-user", "resource": "api", "role": "Chat.DocumentsAndData" }
-  ]
+  ],
+  "azure": {
+    "identityPrefix": "id-agenticai-",
+    "signInPaths": [ "/signin-oidc", "/signout-callback-oidc" ],
+    "federatedCredential": { "app": "web", "identity": "web", "name": "azure-web-app" },
+    "assignments": [
+      { "identity": "api", "resource": "mcp", "role": "Tools.Call" },
+      { "identity": "mcp", "resource": "dab", "role": "Data.Read" }
+    ]
+  }
 }

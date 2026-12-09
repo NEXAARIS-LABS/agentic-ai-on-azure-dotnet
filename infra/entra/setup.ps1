@@ -12,13 +12,43 @@ through Data API builder, each test client has one chat role, and you have the d
 It writes the tenant id, the client ids and the secrets to the AppHost's user-secrets, never to a file in the repo,
 and prints none of them. It creates no Azure resources. teardown.ps1 removes everything it made.
 
+With -Azure, run after the demo profile is deployed, it changes the same app registrations for the deployed app instead,
+and creates none. It reads the web app's address and the managed identities' object ids from the Terraform state at run
+time, writes them nowhere and prints none of them. It:
+- adds the web app's deployed sign-in and sign-out addresses as redirect URIs, beside the local ones;
+- adds a federated credential that lets the web app's managed identity sign it in, so it needs no client secret;
+- gives the API's managed identity Tools.Call on the MCP server, and the MCP server's managed identity Data.Read on
+  Data API builder, so neither needs a client secret.
+It stops, changing nothing, if the deployment was made with other app registrations' client ids. Running it again
+changes only what is missing. teardown.ps1 -Azure removes exactly these.
+
 .EXAMPLE
 pwsh infra/entra/setup.ps1
+
+.EXAMPLE
+pwsh infra/entra/setup.ps1 -Azure -WhatIf
+
+.EXAMPLE
+pwsh infra/entra/setup.ps1 -Azure
 #>
 [CmdletBinding(SupportsShouldProcess)]
-param()
+param(
+    # Change the app registrations for the app deployed to Azure.
+    [switch] $Azure
+)
 
 . (Join-Path $PSScriptRoot 'Common.ps1')
+
+if ($Azure) {
+    . (Join-Path $PSScriptRoot 'Azure.ps1')
+    $deployment = Get-AzureDeployment
+    Add-AzureSignIn -Deployment $deployment -WhatIf:$WhatIfPreference
+    Write-Host ''
+    Write-Host 'Done. Wait five minutes before opening the web app: role changes take a few minutes to reach new tokens.'
+    Write-Host 'Run this before anyone uses the deployed app. Azure caches a managed identity''s token for up to 24 hours, so one fetched before the roles existed would go on lacking them.'
+    Write-Host 'To undo only these changes: pwsh infra/entra/teardown.ps1 -Azure'
+    return
+}
 
 $tenant = Assert-AllowedTenant
 
