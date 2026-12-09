@@ -1,0 +1,21 @@
+<policies>
+  <!-- Chat completions: each caller has a token limit a minute and a daily quota, a hard stop for a session's model
+       cost, and the tokens it used are recorded. On a streamed reply the gateway estimates the tokens. -->
+  <inbound>
+    <base />
+    <llm-token-limit counter-key="@((string)context.Variables[&quot;caller&quot;])" tokens-per-minute="${tokens_per_minute}" token-quota="${tokens_per_day}" token-quota-period="Daily" estimate-prompt-tokens="false" remaining-quota-tokens-header-name="x-remaining-tokens-today" />
+    <llm-emit-token-metric namespace="agenticai">
+      <dimension name="API ID" />
+      <dimension name="Caller" value="@((string)context.Variables[&quot;caller&quot;])" />
+    </llm-emit-token-metric>
+  </inbound>
+  <backend>
+    <base />
+  </backend>
+  <outbound>
+    <base />
+  </outbound>
+  <on-error>
+    <base />
+  </on-error>
+</policies>

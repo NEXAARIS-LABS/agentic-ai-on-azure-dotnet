@@ -156,7 +156,7 @@ This follows Microsoft's documentation but has not been tested against a live de
 
 > **Cost warning.** API Management Basic v2 costs about £3.76 a day (£0.157 an hour) for as long as it exists, with or without traffic. Tear down after each session. The rest of the demo profile uses free tiers or is billed only when used.
 
-**What protects a session, and what doesn't.** Cost Management data lags actual use by several hours, sometimes a day. The £20 budget alerts, and the manual check of Cost Management that stops a session past £10 spent, therefore can't protect a single session: by the time they see the spend, the session is over. What does work within a session is listed below. The budget and the first three are built by the stage 6 Terraform, which isn't merged yet: until it is, none of them exists, so don't rely on them.
+**What protects a session, and what doesn't.** Cost Management data lags actual use by several hours, sometimes a day. The £20 budget alerts, and the manual check of Cost Management that stops a session past £10 spent, therefore can't protect a single session: by the time they see the spend, the session is over. What does work within a session is listed below. The Terraform builds the budget and the first three, but none of them has yet been checked on Azure.
 - **The model quotas:** low tokens-a-minute limits on both Foundry deployments.
 - **The gateway's token limit:** set per caller at API Management.
 - **The daily caps:** on Log Analytics and Application Insights ingestion.
@@ -196,10 +196,27 @@ Terraform is given the subscription explicitly, and applies only a plan you have
    ```
 
    **Check:** `pwsh infra/deploy/preflight.ps1` prints "The tenant and the default subscription match tenant.local.json", then PASS for each check. It only reads.
-2. **Set the variables** for this PowerShell session: the tag values `$env:TF_VAR_cost_center` and `$env:TF_VAR_ops_team`, and `$env:TF_VAR_sql_administrator`, the Entra group that administers the database, as `{"name":"<group name>","object_id":"<group object id>"}`. They stay in the session, not in a file.
-3. **Create the state storage:** `pwsh infra/deploy/bootstrap-state.ps1`. Try it with `-WhatIf` first.
-4. **Deploy:** `pwsh infra/deploy/deploy.ps1` saves and shows a plan. Read it, then `pwsh infra/deploy/deploy.ps1 -Apply` applies exactly that plan. Do the same for the policy with `-Part policy`.
-5. **Tear down:** `pwsh infra/deploy/teardown.ps1`, then `-Apply`. Then `pwsh infra/deploy/leftovers.ps1` checks by tag that nothing is left, including soft-deleted resources. `-Purge` purges those that can be purged.
+2. **Publish the images.** In GitHub, run the **Images** workflow on `main` (Actions, Images, Run workflow). It builds the web app, the API, the MCP server, the indexer, the migrator and Data API builder, and publishes them to GitHub Container Registry, tagged with the commit. The first time, make each of the six packages public in the organisation's package settings, or Container Apps can't pull them. They hold no secret.
+3. **Set the variables** for this PowerShell session. They stay in the session, not in a file.
+
+   ```powershell
+   $env:TF_VAR_cost_center = "<cost centre tag>"
+   $env:TF_VAR_ops_team = "<operations team tag>"
+   $env:TF_VAR_image_tag = "<the commit the Images workflow built>"
+   # The client ids that infra/entra/setup.ps1 saved in the AppHost's user-secrets. Nothing is printed.
+   $ids = @{}
+   dotnet user-secrets list --project src/AppHost |
+       Select-String '^Parameters:entra-(web|api|mcp|dab)-client-id = (.+)$' |
+       ForEach-Object { $ids[$_.Matches[0].Groups[1].Value] = $_.Matches[0].Groups[2].Value.Trim() }
+   $env:TF_VAR_entra_client_ids = $ids | ConvertTo-Json -Compress
+   ```
+
+   The SQL server needs no administrator group: the migrator's managed identity administers it. For an evaluation run only, also set `$env:TF_VAR_evaluation_session = "true"`, then remove it and deploy again afterwards.
+4. **Create the state storage:** `pwsh infra/deploy/bootstrap-state.ps1`. Try it with `-WhatIf` first.
+5. **Deploy:** `pwsh infra/deploy/deploy.ps1` saves and shows a plan. Read it, then `pwsh infra/deploy/deploy.ps1 -Apply` applies exactly that plan. Do the same for the policy with `-Part policy`. The plan creates the data services, the models, monitoring, the Container Apps environment with the apps and jobs, API Management and the budget. Still to come in stage 6: the Entra update for the deployed addresses, uploading the documents, and starting the migrator and indexer jobs. Run the migrator before asking about data: Data API builder can't start until it has.
+6. **Tear down:** `pwsh infra/deploy/teardown.ps1`, then `-Apply`. Then `pwsh infra/deploy/leftovers.ps1` checks by tag that nothing is left, including soft-deleted resources. `-Purge` purges those that can be purged.
+
+What the demo profile builds, and why, is in [decision 27](docs/adr/0027-deployment-and-region.md) and, for the gateway, [decision 28](docs/adr/0028-gateway-tier.md).
 
 ## Roadmap
 

@@ -8,7 +8,7 @@ The demo profile should cost nothing. Azure SQL Database has a [free offer](http
 
 ## Decision
 
-- **The server** uses `azurerm_mssql_server`, with Entra ID sign-in only, TLS 1.2, outbound traffic restricted, and the express vulnerability assessment on. An Entra ID group administers it.
+- **The server** uses `azurerm_mssql_server`, with Entra ID sign-in only, TLS 1.2, outbound traffic restricted, and the express vulnerability assessment on. Since version 1.0.0 the migrator's managed identity administers it, so that the migrator can create Data API builder's database user in Azure. It was an Entra ID group before.
 - **The database** uses `azapi_resource` with `Microsoft.Sql/servers/databases@2025-01-01`, the newest stable API version, and the `azapi` provider 2.14. It sets `useFreeLimit`, and `freeLimitExhaustionBehavior = "AutoPause"`, so it pauses when the allowance runs out instead of billing.
 - **The secure profile** doesn't use the free offer. Its database is serverless, pausing after an hour.
 - **Policy:** the two built-in policies that require Entra-only sign-in deny servers without it. Another audits servers with public network access, because the demo profile allows it until private endpoints arrive in stage 6.

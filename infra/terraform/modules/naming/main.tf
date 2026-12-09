@@ -88,3 +88,43 @@ output "content_safety" {
   description = "Azure AI Content Safety account name, also its subdomain."
   value       = "cs-${local.suffix}-${local.unique}"
 }
+
+output "log_analytics" {
+  description = "Log Analytics workspace name."
+  value       = "log-${local.suffix}"
+}
+
+output "application_insights" {
+  description = "Application Insights name."
+  value       = "appi-${local.suffix}"
+}
+
+output "foundry" {
+  description = "Foundry (Azure AI services) account name, also its subdomain, so it must be unique across Azure."
+  value       = "aif-${local.suffix}-${local.unique}"
+}
+
+output "api_management" {
+  description = "API Management name, also its host name, so it must be unique across Azure."
+  value       = "apim-${local.suffix}-${local.unique}"
+}
+
+output "container_app_environment" {
+  description = "Container Apps environment name."
+  value       = "cae-${local.suffix}"
+}
+
+output "container_app" {
+  description = "Start of a container app name. Add what it is for. Names allow 32 characters, so the region and instance are left out."
+  value       = "ca-${var.workload}-${var.environment}"
+}
+
+output "container_app_job" {
+  description = "Start of a container app job name. Add what it is for. Names allow 32 characters, so the region and instance are left out."
+  value       = "caj-${var.workload}-${var.environment}"
+}
+
+output "budget" {
+  description = "Budget name."
+  value       = "budget-${local.suffix}"
+}

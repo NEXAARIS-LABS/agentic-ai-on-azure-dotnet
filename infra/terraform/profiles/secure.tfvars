@@ -1,9 +1,9 @@
-# Private networking. Cost centre, operations team and the SQL administrator group come from
-# TF_VAR_cost_center, TF_VAR_ops_team and TF_VAR_sql_administrator.
+# Private networking, validate-only: the virtual network, private endpoints and private DNS are documented, not built,
+# so nothing here can be reached yet. The cost centre, the operations team, the image tag and the Entra client ids
+# come from TF_VAR_cost_center, TF_VAR_ops_team, TF_VAR_image_tag and TF_VAR_entra_client_ids.
 profile     = "secure"
 criticality = "medium"
 
-# The services can't be reached until stage 6 adds private endpoints.
 search_sku                = "basic"
 content_safety_sku        = "S0"
 document_intelligence_sku = "S0"

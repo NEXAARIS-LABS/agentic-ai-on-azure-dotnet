@@ -1,0 +1,29 @@
+<policies>
+  <!-- In front of Foundry, for every operation. Only the API's and the indexer's managed identities, with a token for
+       Foundry. The caller is read from the token and kept for the operations' limits and metric, because the gateway
+       then calls Foundry with its own managed identity, which replaces the caller's token. -->
+  <inbound>
+    <base />
+    <validate-azure-ad-token tenant-id="${tenant_id}" output-token-variable-name="token" failed-validation-httpcode="401" failed-validation-error-message="Only the app's services may call the models.">
+      <client-application-ids>
+%{ for caller in callers ~}
+        <application-id>${caller}</application-id>
+%{ endfor ~}
+      </client-application-ids>
+      <audiences>
+        <audience>https://ai.azure.com</audience>
+      </audiences>
+    </validate-azure-ad-token>
+    <set-variable name="caller" value="@{ var claims = ((Jwt)context.Variables[&quot;token&quot;]).Claims; return claims.GetValueOrDefault(&quot;appid&quot;, claims.GetValueOrDefault(&quot;azp&quot;, &quot;unknown&quot;)); }" />
+    <authentication-managed-identity resource="https://cognitiveservices.azure.com" client-id="${gateway_client_id}" />
+  </inbound>
+  <backend>
+    <forward-request timeout="300" buffer-response="false" />
+  </backend>
+  <outbound>
+    <base />
+  </outbound>
+  <on-error>
+    <base />
+  </on-error>
+</policies>

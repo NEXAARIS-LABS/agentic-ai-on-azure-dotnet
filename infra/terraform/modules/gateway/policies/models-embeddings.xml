@@ -1,0 +1,17 @@
+<policies>
+  <!-- Embeddings: the LLM policies don't support them, so each caller has a limit on calls a minute instead. The
+       embedding deployment's quota bounds the tokens, at a fraction of the chat model's price. -->
+  <inbound>
+    <base />
+    <rate-limit-by-key calls="${calls_per_minute}" renewal-period="60" counter-key="@((string)context.Variables[&quot;caller&quot;])" />
+  </inbound>
+  <backend>
+    <base />
+  </backend>
+  <outbound>
+    <base />
+  </outbound>
+  <on-error>
+    <base />
+  </on-error>
+</policies>

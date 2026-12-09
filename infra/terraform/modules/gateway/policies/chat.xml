@@ -1,0 +1,24 @@
+<policies>
+  <!-- In front of the API. A token for the API from the tenant, a limit per signed-in user or test client, and replies
+       passed on as they stream. The API checks the roles and keeps its own limits as well. -->
+  <inbound>
+    <base />
+    <validate-azure-ad-token tenant-id="${tenant_id}" output-token-variable-name="token" failed-validation-httpcode="401" failed-validation-error-message="Sign in first.">
+      <audiences>
+%{ for audience in audiences ~}
+        <audience>${audience}</audience>
+%{ endfor ~}
+      </audiences>
+    </validate-azure-ad-token>
+    <rate-limit-by-key calls="${questions_per_minute}" renewal-period="60" counter-key="@(((Jwt)context.Variables[&quot;token&quot;]).Claims.GetValueOrDefault(&quot;oid&quot;, &quot;unknown&quot;))" />
+  </inbound>
+  <backend>
+    <forward-request timeout="600" buffer-response="false" />
+  </backend>
+  <outbound>
+    <base />
+  </outbound>
+  <on-error>
+    <base />
+  </on-error>
+</policies>
