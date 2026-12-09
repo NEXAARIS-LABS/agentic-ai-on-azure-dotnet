@@ -141,7 +141,16 @@ The Aspire dashboard shows every resource's logs, traces and metrics, and the se
 
 ### LLM10:2026 Improper Output Handling
 
-- The page renders the answer as text, never as HTML, and citations link only to sources the search returned.
+- The page shows the answer's Markdown formatting, but never its HTML. Markdig parses the answer with HTML turned off, and the page builds only an allowed set of elements from the result: paragraphs, headings, lists, quotes, tables, code, emphasis and line breaks. Every piece of text is escaped. A link shows its text, and its address as text if it is a web address, but can't be followed. An image shows its description and is never loaded. Tests check script tags, event handlers, `javascript:` and `data:` links and images.
+- Citations are buttons that open only sources the search returned. Each one follows its own statement, which the page marks in the answer before it is parsed, with characters that are first removed from the model's text so that it can't place one itself.
+- The web app sends a Content Security Policy with every response, so a page can load only its own script, styles and images, and connect only to itself:
+
+  ```text
+  default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'
+  ```
+
+  With Entra ID, `form-action` also allows the sign-in service, which signing out goes on to. There is no inline script or style, and no external font, script, style or image. The responses also carry `X-Content-Type-Options: nosniff`, `Referrer-Policy: same-origin`, a `Permissions-Policy` that turns off the camera, microphone, location, payment and USB, and `Cross-Origin-Opener-Policy: same-origin`. The browser tests fail on any policy violation.
+- The page's name, description, footer link and example questions come from settings, and are shown as plain text. The app refuses to start with a footer address that isn't `https`, or that holds a user name or password.
 - On `local-gpu` the finished answer is checked by the guard. A flagged answer is withdrawn and replaced by the refusal. It is visible while it streams, before the check ([decision 22](adr/0022-content-safety.md)). On `small` answers aren't checked.
 - No answer is run as code, sent as SQL or passed to another system.
 

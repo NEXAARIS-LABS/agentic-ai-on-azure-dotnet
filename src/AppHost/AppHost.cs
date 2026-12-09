@@ -183,6 +183,16 @@ var web = builder.AddDotnetProject("web", "../Web/Web.csproj")
     .WaitFor(api);
 signIn.Configure(web, "web", "api");
 
+// The page's name, description, footer link and example questions, passed on only when set. An empty value is passed
+// too, so that the footer link can be removed.
+foreach (var (key, value) in builder.Configuration.GetSection("Branding").AsEnumerable())
+{
+    if (value is not null)
+    {
+        web.WithEnvironment(key.Replace(":", "__", StringComparison.Ordinal), value);
+    }
+}
+
 // Entra ID signs in over HTTPS only, at the address the setup script registered. This needs a trusted developer
 // certificate: dotnet dev-certs https --trust.
 if (signIn.IsEntra)

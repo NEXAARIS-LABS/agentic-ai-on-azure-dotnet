@@ -28,7 +28,8 @@ public sealed record VerifierVerdict(bool Checked, bool Flagged, int Attempts, I
 
 public sealed record AgentUsage(string Agent, int Calls, long InputTokens, long OutputTokens);
 
-internal sealed record ChatMessage(
+/// <summary>A message in the conversation. Stopped is true when the person stopped the answer before it finished.</summary>
+public sealed record ChatMessage(
     string Speaker,
     string Text,
     IReadOnlyList<Citation> Sources,
@@ -37,7 +38,8 @@ internal sealed record ChatMessage(
     IReadOnlyList<string> Notices,
     IReadOnlyList<AgentStep> Steps,
     VerifierVerdict? Verdict,
-    IReadOnlyList<AgentUsage> Usage);
+    IReadOnlyList<AgentUsage> Usage,
+    bool Stopped = false);
 
 /// <summary>
 /// Calls the API as the signed-in user, with a token for them on every request. The paths are relative, so that they
@@ -114,7 +116,7 @@ internal sealed class ChatApi(HttpClient http, AuthenticationStateProvider authe
         }
     }
 
-    /// <summary>How long the page waits to learn the signed-in user's role before it shows "role unknown".</summary>
+    /// <summary>How long the page waits to learn the signed-in user's role before it shows "Role unknown".</summary>
     public static readonly TimeSpan RoleTimeout = TimeSpan.FromSeconds(10);
 
     private sealed record AccountResponse(string? Role);

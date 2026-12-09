@@ -3,18 +3,24 @@
 <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="light dark" />
     <base href="/" />
     <link rel="stylesheet" href="@Assets["app.css"]" />
     <link rel="icon" href="data:," />
     <HeadOutlet />
 </head>
 <body>
-    <AccountBar />
+    <a class="skip-link" href="#main">Skip to the main content</a>
+    <SiteHeader />
     <Router AppAssembly="typeof(App).Assembly">
         <Found Context="routeData">
             <RouteView RouteData="routeData" />
         </Found>
     </Router>
+    <SiteFooter />
+    <ReconnectBanner />
+    <div id="blazor-error-ui" role="alert">Something went wrong on this page. <a href=".">Reload the page</a></div>
     <script src="@Assets["_framework/blazor.web.js"]"></script>
+    <script src="@Assets["chat.js"]"></script>
 </body>
 </html>

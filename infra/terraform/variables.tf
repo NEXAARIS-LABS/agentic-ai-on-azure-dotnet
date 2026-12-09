@@ -230,3 +230,41 @@ variable "budget_amount" {
   type        = number
   default     = 20
 }
+
+variable "branding_name" {
+  description = "The chat page's name, in its header, browser tab and sign-in page. Plain text."
+  type        = string
+  default     = "Agentic AI on Azure"
+
+  validation {
+    condition     = length(trimspace(var.branding_name)) > 0 && length(var.branding_name) <= 60
+    error_message = "branding_name must be 1 to 60 characters."
+  }
+}
+
+variable "branding_footer_text" {
+  description = "The footer link's text. Empty, with an empty branding_footer_url, for no link. The footer always says that this is a reference sample."
+  type        = string
+  default     = "Source on GitHub"
+
+  validation {
+    condition     = length(var.branding_footer_text) <= 60
+    error_message = "branding_footer_text must be at most 60 characters."
+  }
+}
+
+variable "branding_footer_url" {
+  description = "The footer link's address: an absolute https address, without a user name or password. Empty, with an empty branding_footer_text, for no link."
+  type        = string
+  default     = "https://github.com/NEXAARIS-LABS/agentic-ai-on-azure-dotnet"
+
+  validation {
+    condition     = var.branding_footer_url == "" || (length(var.branding_footer_url) <= 2048 && can(regex("^https://[^/@[:space:]]+(/[^[:space:]]*)?$", var.branding_footer_url)))
+    error_message = "branding_footer_url must be an absolute https address, without a user name or password, or empty."
+  }
+
+  validation {
+    condition     = (var.branding_footer_text == "") == (var.branding_footer_url == "")
+    error_message = "Set both branding_footer_text and branding_footer_url, for a footer link, or leave both empty, for none."
+  }
+}

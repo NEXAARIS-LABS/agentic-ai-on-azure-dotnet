@@ -1,0 +1,6 @@
+@* Blazor shows this when the page loses its connection to the server, in place of its own message, which would need an
+   inline style that the Content Security Policy blocks. Blazor sets its classes; the stylesheet shows the right line. *@
+<div id="components-reconnect-modal" role="status">
+    <p class="reconnect-retrying">The connection to the server was lost. Trying to reconnect…</p>
+    <p class="reconnect-failed">The connection to the server was lost. <a href=".">Reload the page</a> to carry on.</p>
+</div>

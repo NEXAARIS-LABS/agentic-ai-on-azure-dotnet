@@ -6,6 +6,7 @@ using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Options;
 
 namespace AgenticAi.IntegrationTests;
 
@@ -69,12 +70,133 @@ public partial class WebPageTests(WebFactory factory) : IClassFixture<WebFactory
         var page = await SignInAsync(http, "development-documents-only");
 
         Assert.Contains("Answers come only from its sample documents and its customer, hire and ticket data.", page, StringComparison.Ordinal);
-        Assert.Contains("Signed in as Development user: documents only (documents only)", page, StringComparison.Ordinal);
+        Assert.Contains("<span class=\"visually-hidden\">Signed in as </span>Development user: documents only", page, StringComparison.Ordinal);
+        Assert.Contains("<span class=\"visually-hidden\">Role: </span>Documents only", page, StringComparison.Ordinal);
         Assert.Contains("Development sign-in, not for production.", page, StringComparison.Ordinal);
+        Assert.Contains("<title>Agentic AI on Azure</title>", page, StringComparison.Ordinal);
 
         // ARIA needs "true" or "false" in lower case. Blazor writes a C# bool as "True" or "False".
         Assert.Contains("aria-busy=\"false\"", page, StringComparison.Ordinal);
         Assert.DoesNotContain("aria-busy=\"False\"", page, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Offers_document_questions_and_says_what_a_documents_only_role_cant_do()
+    {
+        using var http = factory.CreateClient();
+
+        var page = await SignInAsync(http, "development-documents-only");
+
+        Assert.Contains("Your role lets the assistant search the documents only.", page, StringComparison.Ordinal);
+        Assert.Contains("How much does it cost to hire a Kestrel for a week?", page, StringComparison.Ordinal);
+        Assert.Contains("What time does Castle Gate close in winter?", page, StringComparison.Ordinal);
+        Assert.DoesNotContain("How many support tickets are open?", page, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Offers_data_and_document_questions_to_a_role_that_may_use_the_data()
+    {
+        using var http = factory.CreateClient();
+
+        var page = await SignInAsync(http, "development-documents-and-data");
+
+        Assert.Contains("<span class=\"visually-hidden\">Role: </span>Documents and data", page, StringComparison.Ordinal);
+        Assert.Contains("How many support tickets are open?", page, StringComparison.Ordinal);
+        Assert.Contains("Which bike was hired most often in June 2026?", page, StringComparison.Ordinal);
+        Assert.Contains("How much does it cost to hire a Kestrel for a week?", page, StringComparison.Ordinal);
+        Assert.DoesNotContain("search the documents only", page, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Says_when_the_account_has_no_chat_role_and_turns_off_the_composer()
+    {
+        await using var noRole = factory.WithWebHostBuilder(host => host.ConfigureTestServices(services =>
+            services.ConfigureHttpClientDefaults(client => client.ConfigurePrimaryHttpMessageHandler(() => new AccountHandler("{\"role\":null}")))));
+        using var http = noRole.CreateClient();
+
+        var page = await SignInAsync(http, "development-documents-only");
+
+        Assert.Contains("Your account has no chat role, so the assistant can't answer for you.", page, StringComparison.Ordinal);
+        Assert.Contains("<span class=\"visually-hidden\">Role: </span>No chat role", page, StringComparison.Ordinal);
+        Assert.Matches("<textarea[^>]*disabled", page);
+        Assert.DoesNotContain("class=\"examples\"", page, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Lets_the_person_ask_when_the_role_is_unknown()
+    {
+        await using var unknown = factory.WithWebHostBuilder(host => host.ConfigureTestServices(services =>
+            services.ConfigureHttpClientDefaults(client => client.ConfigurePrimaryHttpMessageHandler(() => new AccountHandler(null)))));
+        using var http = unknown.CreateClient();
+
+        var page = await SignInAsync(http, "development-documents-only");
+
+        Assert.Contains("<span class=\"visually-hidden\">Role: </span>Role unknown", page, StringComparison.Ordinal);
+        Assert.DoesNotMatch("<textarea[^>]*disabled", page);
+        Assert.Contains("class=\"examples\"", page, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Links_to_the_source_and_says_it_is_a_sample_on_every_page()
+    {
+        using var http = factory.CreateClient();
+
+        var signIn = await http.GetStringAsync("/account/sign-in", Cancellation);
+        var chat = await SignInAsync(http, "development-documents-only");
+
+        foreach (var page in new[] { signIn, chat })
+        {
+            Assert.Contains("<a href=\"https://github.com/NEXAARIS-LABS/agentic-ai-on-azure-dotnet\">Source on GitHub</a>", page, StringComparison.Ordinal);
+            Assert.Contains("Reference sample, not for production", page, StringComparison.Ordinal);
+        }
+    }
+
+    [Fact]
+    public async Task Takes_the_name_and_footer_link_from_the_settings()
+    {
+        await using var branded = factory.WithWebHostBuilder(host => host
+            .UseSetting("Branding:Name", "Example Help Desk")
+            .UseSetting("Branding:FooterText", "")
+            .UseSetting("Branding:FooterUrl", ""));
+        using var http = branded.CreateClient();
+
+        var page = await http.GetStringAsync("/account/sign-in", Cancellation);
+
+        Assert.Contains("<title>Sign in: Example Help Desk</title>", page, StringComparison.Ordinal);
+        Assert.Contains(">Example Help Desk</a>", page, StringComparison.Ordinal);
+        Assert.DoesNotContain("Source on GitHub", page, StringComparison.Ordinal);
+        Assert.Contains("Reference sample, not for production", page, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("Branding:FooterUrl", "http://example.com/")]
+    [InlineData("Branding:FooterUrl", "javascript:alert(1)")]
+    [InlineData("Branding:FooterText", "")]
+    [InlineData("Branding:Name", "")]
+    [InlineData("Branding:Name", "A name that is far too long to fit in the header of the page at all")]
+    public void Refuses_to_start_with_branding_it_cant_show_safely(string setting, string value)
+    {
+        using var broken = factory.WithWebHostBuilder(host => host.UseSetting(setting, value));
+
+        var exception = Assert.Throws<OptionsValidationException>(() => broken.CreateClient());
+
+        Assert.Contains("Branding", exception.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Sends_a_content_security_policy_that_allows_only_the_apps_own_files()
+    {
+        using var http = factory.CreateClient();
+
+        using var response = await http.GetAsync("/account/sign-in", Cancellation);
+
+        Assert.Equal(
+            "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'",
+            Assert.Single(response.Headers.GetValues("Content-Security-Policy")));
+        Assert.Equal("nosniff", Assert.Single(response.Headers.GetValues("X-Content-Type-Options")));
+        Assert.Equal("same-origin", Assert.Single(response.Headers.GetValues("Referrer-Policy")));
+        var page = await response.Content.ReadAsStringAsync(Cancellation);
+        Assert.DoesNotMatch("<script>|<style|style=\"|https?://(?!github\\.com/NEXAARIS-LABS)", Head(page));
     }
 
     [Fact]
@@ -107,6 +229,18 @@ public partial class WebPageTests(WebFactory factory) : IClassFixture<WebFactory
         return await http.PostAsync("/account/development-sign-in", content, Cancellation);
     }
 
+    // Everything except the footer, which links to the source.
+    private static string Head(string page) => page[..page.IndexOf("<footer", StringComparison.Ordinal)];
+
     [GeneratedRegex("name=\"__RequestVerificationToken\" value=\"([^\"]+)\"")]
     private static partial Regex AntiforgeryToken();
+}
+
+/// <summary>Answers the web app's question about the user's role, or fails it, in place of the API.</summary>
+internal sealed class AccountHandler(string? body) : HttpMessageHandler
+{
+    protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) =>
+        body is null
+            ? throw new HttpRequestException("The API can't be reached.")
+            : Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(body, System.Text.Encoding.UTF8, "application/json") });
 }

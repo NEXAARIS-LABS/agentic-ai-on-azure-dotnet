@@ -68,6 +68,10 @@ locals {
         # Container Apps ends TLS in front of the app, so the sign-in addresses must come from the forwarded headers.
         ASPNETCORE_FORWARDEDHEADERS_ENABLED = "true"
         ChatApi__BaseAddress                = "${local.gateway_url}/agents/"
+        # Shown as plain text. The app checks them again when it starts.
+        Branding__Name       = var.branding_name
+        Branding__FooterText = var.branding_footer_text
+        Branding__FooterUrl  = var.branding_footer_url
       })
     }
 

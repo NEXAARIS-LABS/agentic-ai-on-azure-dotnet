@@ -1,0 +1,121 @@
+// The chat page's small helpers. The page works without them, apart from copying: Enter in the composer sends,
+// Shift+Enter starts a new line, the composer grows to about five lines, and the page follows a streaming answer
+// until the reader scrolls up, when a button offers to jump back to the latest text.
+(() => {
+  "use strict";
+
+  const nearBottom = 80;
+  let following = true;
+  let scheduled = false;
+
+  const atBottom = () => window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - nearBottom;
+
+  const grow = (composer) => {
+    composer.style.height = "auto";
+    composer.style.height = `${composer.scrollHeight + 2}px`;
+  };
+
+  const jumpButton = () => document.getElementById("jump-to-latest");
+
+  const scrollToEnd = () => window.scrollTo({ top: document.documentElement.scrollHeight, behavior: "auto" });
+
+  // Only an answer that is still arriving is followed, so opening a source or the steps never moves the page.
+  const replying = () => document.getElementById("conversation")?.getAttribute("aria-busy") === "true";
+
+  const update = () => {
+    scheduled = false;
+    const button = jumpButton();
+    if (!replying()) {
+      if (button && atBottom()) {
+        button.hidden = true;
+      }
+    } else if (following) {
+      scrollToEnd();
+      if (button) {
+        button.hidden = true;
+      }
+    } else if (button && !atBottom()) {
+      button.hidden = false;
+    }
+  };
+
+  document.addEventListener("keydown", (event) => {
+    const composer = event.target;
+    if (!(composer instanceof HTMLTextAreaElement) || composer.id !== "question") {
+      return;
+    }
+
+    if (event.key === "Enter" && !event.shiftKey && !event.isComposing) {
+      event.preventDefault();
+      if (composer.value.trim().length > 0) {
+        composer.form?.requestSubmit();
+      }
+    }
+  });
+
+  document.addEventListener("input", (event) => {
+    if (event.target instanceof HTMLTextAreaElement && event.target.id === "question") {
+      grow(event.target);
+    }
+  });
+
+  // Sending a question follows its answer.
+  document.addEventListener("submit", (event) => {
+    if (event.target instanceof HTMLFormElement && event.target.id === "composer") {
+      following = true;
+    }
+  }, true);
+
+  document.addEventListener("click", (event) => {
+    if (event.target instanceof Element && event.target.closest("#jump-to-latest")) {
+      following = true;
+      update();
+      document.getElementById("question")?.focus();
+    }
+  });
+
+  window.addEventListener("scroll", () => {
+    following = atBottom();
+    if (following) {
+      const button = jumpButton();
+      if (button) {
+        button.hidden = true;
+      }
+    }
+  }, { passive: true });
+
+  new MutationObserver(() => {
+    if (!scheduled && document.getElementById("conversation")) {
+      scheduled = true;
+      requestAnimationFrame(update);
+    }
+  }).observe(document.body, { childList: true, subtree: true, characterData: true });
+
+  window.chat = {
+    // After the page changes the composer's text: fit it to the text and put the cursor at the end.
+    composer(element) {
+      if (!(element instanceof HTMLTextAreaElement)) {
+        return;
+      }
+
+      grow(element);
+      if (!element.disabled) {
+        element.focus();
+        element.setSelectionRange(element.value.length, element.value.length);
+      }
+    },
+
+    focus(id) {
+      document.getElementById(id)?.focus();
+    },
+
+    async copy(text) {
+      try {
+        await navigator.clipboard.writeText(text);
+        return true;
+      } catch {
+        return false;
+      }
+    },
+  };
+})();

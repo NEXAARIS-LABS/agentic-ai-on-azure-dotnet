@@ -1,0 +1,43 @@
+@* One answer: any notices, the formatted answer with its sources, the verifier's verdict, the steps and tools, and a
+   button to copy it once it has finished. *@
+<article class="message assistant">
+    <h2 class="speaker">
+        <span>Assistant</span>
+        @if (Message.Stopped)
+        {
+            <span class="stopped">Stopped</span>
+        }
+    </h2>
+    <Notices Items="Message.Notices" />
+    @if (Message.Text.Length == 0 && IsReplying)
+    {
+        <p class="waiting">Looking for the answer</p>
+    }
+    else
+    {
+        <Answer Text="@Message.Text" Sources="Message.Sources" Statements="Message.Statements" />
+    }
+    @if (IsChecking)
+    {
+        <p class="status waiting">Checking sources</p>
+    }
+    <Steps Items="Message.Steps" Verdict="Message.Verdict" Usage="Message.Usage" IsOpen="IsReplying" />
+    <ToolCalls Calls="Message.Tools" />
+    @if (!IsReplying && AnswerText.PlainText(Message.Text) is { Length: > 0 } text)
+    {
+        <div class="message-actions"><CopyButton Text="@text" /></div>
+    }
+</article>
+
+@code {
+    [Parameter, EditorRequired]
+    public ChatMessage Message { get; set; } = null!;
+
+    /// <summary>True while the answer is still arriving.</summary>
+    [Parameter]
+    public bool IsReplying { get; set; }
+
+    /// <summary>True while the API checks the answer's quotes against the sources.</summary>
+    [Parameter]
+    public bool IsChecking { get; set; }
+}

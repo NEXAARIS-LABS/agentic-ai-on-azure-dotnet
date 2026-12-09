@@ -2,63 +2,110 @@
 @rendermode InteractiveServer
 @implements IDisposable
 @inject ChatApi Api
+@inject AccountRole Account
+@inject IOptions<BrandingOptions> Branding
+@inject IJSRuntime JS
 @inject ILogger<Home> Logger
 @using System.Net.ServerSentEvents
 @using System.Text.Json
 
-<PageTitle>Agentic AI on Azure</PageTitle>
+<PageTitle>@Branding.Value.Name</PageTitle>
 
-<main>
-    <h1>Agentic AI on Azure</h1>
-    <p>Ask about Ostlemere Cycle Hire, a fictional company. Answers come only from its sample documents and its customer, hire and ticket data.</p>
+<main id="main" data-interactive="@(RendererInfo.IsInteractive ? "true" : "false")">
+    <h1 class="visually-hidden">@Branding.Value.Name</h1>
 
-    <div class="messages" aria-live="polite" aria-busy="@(IsReplying ? "true" : "false")">
+    @if (_messages.Count == 0 && !IsReplying && !_interrupted)
+    {
+        <section class="welcome" aria-labelledby="welcome-heading">
+            <h2 id="welcome-heading">Ask a question</h2>
+            <p>@Branding.Value.Description</p>
+            @if (Role is RoleState.None)
+            {
+                <p class="callout" role="status">Your account has no chat role, so the assistant can't answer for you. Ask whoever runs this app to give you one of its roles, then sign out and in again.</p>
+            }
+            else
+            {
+                @if (Role is RoleState.DocumentsOnly)
+                {
+                    <p class="callout ok">Your role lets the assistant search the documents only. It can't look up customer, hire or ticket data for you.</p>
+                }
+                <p class="hint" id="examples-label">Try one of these, or write your own:</p>
+                <ul class="examples" aria-labelledby="examples-label">
+                    @foreach (var example in Branding.Value.ExamplesFor(Role is RoleState.DocumentsAndData))
+                    {
+                        <li><button type="button" @onclick="() => UseExample(example)">@example</button></li>
+                    }
+                </ul>
+            }
+        </section>
+    }
+
+    <section class="conversation" id="conversation" aria-label="Conversation" aria-busy="@(IsReplying ? "true" : "false")">
         @foreach (var message in _messages)
         {
-            <div class="message @message.Speaker"><strong>@(message.Speaker == "user" ? "You" : "Assistant")</strong><Notices Items="message.Notices" /><Steps Items="message.Steps" Verdict="message.Verdict" Usage="message.Usage" /><ToolCalls Calls="message.Tools" /><Reply Text="@message.Text" Sources="message.Sources" Statements="message.Statements" /></div>
+            @if (message.Speaker == "user")
+            {
+                <div class="message user"><h2 class="visually-hidden">You</h2>@message.Text</div>
+            }
+            else
+            {
+                <AssistantMessage Message="message" />
+            }
         }
         @if (IsReplying || _interrupted)
         {
-            <div class="message assistant"><strong>Assistant</strong><Notices Items="_notices" /><Steps Items="_steps" Verdict="_verdict" Usage="_usage" IsOpen="IsReplying" /><ToolCalls Calls="_tools" /><Reply Text="@(_reply.Length == 0 && IsReplying ? "Looking for the answer…" : _reply)" Sources="_sources" Statements="[]" /></div>
-            @if (_isChecking && IsReplying)
-            {
-                <p class="status">Checking sources…</p>
-            }
+            <AssistantMessage Message="Current" IsReplying="IsReplying" IsChecking="_isChecking && IsReplying" />
         }
-    </div>
+    </section>
 
     @if (_interrupted && _runId is not null && !IsReplying)
     {
-        <p class="error" role="alert">The reply stopped before it finished. The agents can carry on from their last completed step.</p>
-        <button type="button" class="resume" @onclick="ResumeAsync">Resume</button>
+        <div class="callout" role="alert">
+            The reply stopped before it finished. The agents can carry on from their last completed step.
+            <div class="actions"><button type="button" class="resume" @onclick="ResumeAsync">Resume</button></div>
+        </div>
     }
     else if (_error is not null)
     {
-        <p class="error" role="alert">@_error</p>
+        <p class="callout" role="alert">@_error</p>
     }
 
-    <form @onsubmit="SendAsync">
-        <label for="question">Your message</label>
-        <input id="question" @bind="_question" @bind:event="oninput" autocomplete="off" />
-        @if (IsReplying)
-        {
-            <button type="button" @onclick="Stop">Stop</button>
-        }
-        else
-        {
-            <button type="submit" disabled="@(string.IsNullOrWhiteSpace(_question) || _interrupted)">Send</button>
-        }
-    </form>
+    <p class="visually-hidden" role="status">@_announcement</p>
 
-    @if ((_messages.Count > 0 || _interrupted) && !IsReplying)
-    {
-        <button type="button" class="new-chat" @onclick="StartAgain">New chat</button>
-    }
+    <button type="button" class="jump quiet small" id="jump-to-latest" hidden>Jump to latest</button>
+
+    <div class="composer-area">
+        <form class="composer" id="composer" @onsubmit="SendAsync">
+            <label for="question" class="visually-hidden">Your message</label>
+            <textarea id="question" rows="1" placeholder="Ask a question" aria-describedby="composer-hint" disabled="@(Role is RoleState.None)" @ref="_composer" @bind="_question" @bind:event="oninput"></textarea>
+            <div class="buttons">
+                @if (IsReplying)
+                {
+                    <button type="button" @onclick="Stop">Stop</button>
+                }
+                else
+                {
+                    <button type="submit" disabled="@(string.IsNullOrWhiteSpace(_question) || _interrupted || Role is RoleState.None)">Send</button>
+                }
+                @if ((_messages.Count > 0 || _interrupted) && !IsReplying)
+                {
+                    <button type="button" class="quiet new-chat" @onclick="StartAgain">New chat</button>
+                }
+            </div>
+        </form>
+        <p class="hint" id="composer-hint">Answers can be wrong. Check the sources. Enter sends, Shift+Enter starts a new line.</p>
+    </div>
 </main>
 
 @code {
+    // The same words the API sends when the guard blocks a question.
+    private const string GuardRefusal = "This request can't be answered.";
+
     private readonly List<ChatMessage> _messages = [];
     private CancellationTokenSource? _stop;
+    private ElementReference _composer;
+    private bool _updateComposer;
+    private bool _stoppedByUser;
     private string _question = "";
     private string? _sessionId;
     private string? _runId;
@@ -66,9 +113,6 @@
     private List<Citation> _sources = [];
     private List<ToolCall> _tools = [];
     private List<string> _notices = [];
-
-    // The same words the API sends when the guard blocks a question.
-    private const string GuardRefusal = "This request can't be answered.";
     private List<AgentStep> _steps = [];
     private List<AgentUsage> _usage = [];
     private VerifierVerdict? _verdict;
@@ -76,19 +120,49 @@
     private bool _isChecking;
     private bool _interrupted;
     private string? _error;
+    private string _announcement = "";
+
+    /// <summary>
+    /// The role the API grants, read while the page is first sent and kept for when the browser connects, so the API
+    /// is asked once. Unknown if the API couldn't be asked: the person may still ask, and the API decides.
+    /// </summary>
+    [PersistentState]
+    public RoleState? Role { get; set; }
 
     private bool IsReplying => _stop is not null;
 
+    private ChatMessage Current => new("assistant", _reply, _sources, _statements, _tools, _notices, _steps, _verdict, _usage);
+
+    protected override async Task OnInitializedAsync() => Role ??= await Account.GetAsync();
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (_updateComposer)
+        {
+            _updateComposer = false;
+            await JS.InvokeVoidAsync("chat.composer", _composer);
+        }
+    }
+
+    // An example fills the composer, for the person to send or change. It doesn't send.
+    private void UseExample(string example)
+    {
+        _question = example;
+        _updateComposer = true;
+    }
+
     private async Task SendAsync()
     {
-        if (IsReplying || _interrupted || string.IsNullOrWhiteSpace(_question))
+        if (IsReplying || _interrupted || Role is RoleState.None || string.IsNullOrWhiteSpace(_question))
         {
             return;
         }
 
         var question = _question;
-        _messages.Add(new("user", question, [], [], [], [], [], null, []));
+        var asked = new ChatMessage("user", question, [], [], [], [], [], null, []);
+        _messages.Add(asked);
         _question = "";
+        _updateComposer = true;
         _runId = null;
         _reply = "";
         _sources = [];
@@ -100,6 +174,14 @@
         _statements = [];
         _error = null;
         await ReadAsync(stop => Api.StreamReplyAsync(_sessionId, question, stop));
+
+        // Nothing came back, so the question goes back in the composer to try again, unless something new is there.
+        if (_error is not null && _reply.Length == 0 && !_interrupted && _question.Length == 0)
+        {
+            _messages.Remove(asked);
+            _question = question;
+            _updateComposer = true;
+        }
     }
 
     // Carries on from the last checkpoint. The steps and sources so far stay. The answer is written again.
@@ -121,6 +203,8 @@
     {
         _interrupted = false;
         _isChecking = false;
+        _stoppedByUser = false;
+        _announcement = "Looking for the answer.";
         var finished = false;
         using var stop = new CancellationTokenSource();
         _stop = stop;
@@ -172,6 +256,7 @@
                         break;
                     case "checking":
                         _isChecking = true;
+                        _announcement = "Checking sources.";
                         break;
                     case "citations":
                         _statements = Read<List<Statement>>(item);
@@ -187,7 +272,7 @@
         }
         catch (OperationCanceledException) when (stop.IsCancellationRequested)
         {
-            // The user pressed Stop or left the page. Keep what has arrived so far.
+            // The person pressed Stop or left the page. Keep what has arrived so far.
         }
         catch (Exception exception) when (exception is HttpRequestException or IOException)
         {
@@ -198,23 +283,32 @@
         }
 
         _stop = null;
+        _isChecking = false;
         if (finished)
         {
             _messages.Add(new("assistant", _reply, _sources, _statements, _tools, _notices, _steps, _verdict, _usage));
+            _announcement = "The answer is ready.";
         }
         else if (_runId is not null)
         {
             // A multi-agent run keeps its checkpoints, so it can resume.
             _interrupted = true;
+            _announcement = "The reply stopped before it finished.";
         }
         else if (!string.IsNullOrWhiteSpace(_reply))
         {
-            _messages.Add(new("assistant", _reply, _sources, [], _tools, _notices, _steps, _verdict, _usage));
+            _messages.Add(new("assistant", _reply, _sources, [], _tools, _notices, _steps, _verdict, _usage, Stopped: _stoppedByUser));
+            _announcement = _stoppedByUser ? "Stopped." : "The reply stopped before it finished.";
+        }
+        else
+        {
+            _announcement = _stoppedByUser ? "Stopped." : "";
         }
     }
 
     private static T Read<T>(SseItem<string> item) => JsonSerializer.Deserialize<T>(item.Data, JsonSerializerOptions.Web)!;
 
+    // Starts a new conversation straight away, without asking first.
     private void StartAgain()
     {
         _messages.Clear();
@@ -222,9 +316,14 @@
         _runId = null;
         _interrupted = false;
         _error = null;
+        _announcement = "New chat started.";
     }
 
-    private void Stop() => _stop?.Cancel();
+    private void Stop()
+    {
+        _stoppedByUser = true;
+        _stop?.Cancel();
+    }
 
-    public void Dispose() => Stop();
+    public void Dispose() => _stop?.Cancel();
 }

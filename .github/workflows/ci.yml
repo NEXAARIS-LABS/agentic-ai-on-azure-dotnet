@@ -26,6 +26,9 @@ jobs:
         with:
           global-json-file: global.json
       - run: dotnet build AgenticAi.slnx --configuration Release
+      # Chromium for the browser tests of the chat page. BROWSER_TESTS below makes them fail, not skip, without it.
+      - name: Install Chromium for the browser tests
+        run: pwsh tests/IntegrationTests/bin/Release/net10.0/playwright.ps1 install --with-deps chromium
       # The prerequisites check from docs/getting-started.md, so that it keeps working on Linux too.
       - name: Doctor
         shell: pwsh
@@ -41,7 +44,9 @@ jobs:
       - run: dotnet format AgenticAi.slnx --verify-no-changes --no-restore
       # A test project that is still running after 15 minutes fails, and its log names the tests still running.
       # No memory dump is written, because a dump would hold whatever was in memory.
-      - run: >-
+      - env:
+          BROWSER_TESTS: required
+        run: >-
           dotnet test --solution AgenticAi.slnx --configuration Release --no-build
           --hangdump --hangdump-timeout 15m --hangdump-type None --results-directory TestResults
       - name: Show the tests that hung
@@ -81,6 +86,9 @@ jobs:
             terraform -chdir="$root" init -backend=false -lockfile=readonly
             terraform -chdir="$root" validate
           done
+      # The chat page's branding variables, against mocked providers. They reach no subscription.
+      - name: Terraform tests
+        run: terraform -chdir=infra/terraform test
       - name: tflint
         env:
           GITHUB_TOKEN: ${{ github.token }}

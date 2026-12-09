@@ -1,0 +1,23 @@
+@inject IJSRuntime JS
+@* Copies the answer as the model wrote it, without the page's labels, buttons or source numbers. *@
+<button type="button" class="quiet small" @onclick="CopyAsync">Copy answer</button>
+<span class="copied" role="status">@_status</span>
+
+@code {
+    private string _status = "";
+
+    [Parameter, EditorRequired]
+    public string Text { get; set; } = "";
+
+    private async Task CopyAsync()
+    {
+        try
+        {
+            _status = await JS.InvokeAsync<bool>("chat.copy", Text) ? "Copied" : "Couldn't copy. Select the text and copy it instead.";
+        }
+        catch (JSException)
+        {
+            _status = "Couldn't copy. Select the text and copy it instead.";
+        }
+    }
+}

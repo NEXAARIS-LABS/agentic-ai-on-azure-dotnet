@@ -1,0 +1,172 @@
+@inject IJSRuntime JS
+@* Shows an answer with its formatting: paragraphs, headings, lists, tables, code, quotes and emphasis. Nothing the model
+   wrote becomes markup: AnswerText allows only these elements, and every piece of text is escaped. Each statement ends
+   with a button for its source, or says that no supporting quote was found. One source is open at a time. *@
+<div @onkeydown="OnKeyDown">
+<div class="answer">
+    @foreach (var block in _blocks)
+    {
+        @Block(block)
+    }
+    @if (Statements.Any(statement => statement.Support == "NotChecked"))
+    {
+        <p><span class="unsupported">The sources could not be checked</span></p>
+    }
+</div>
+@if (_selected is { } index && FindSource(Statements[index]) is { } source)
+{
+    <section class="source-panel" id="@PanelId" aria-labelledby="@($"{PanelId}-title")">
+        <header>
+            <div>
+                <h3 id="@($"{PanelId}-title")">Source @source.Number: @source.Source</h3>
+                @if (Where(source) is { Length: > 0 } where)
+                {
+                    <p class="where">@where</p>
+                }
+            </div>
+            <button type="button" class="quiet small" aria-label="@($"Close source {source.Number}")" @onclick="CloseAsync">Close</button>
+        </header>
+        <p>Quote-verified: <mark>@Statements[index].Quote</mark></p>
+        <SourceView Text="@source.Text" />
+    </section>
+}
+</div>
+
+@code {
+    private static int _nextId;
+    private readonly string _id = $"answer-{Interlocked.Increment(ref _nextId)}";
+    private IReadOnlyList<AnswerBlock> _blocks = [];
+    private string? _parsedText;
+    private IReadOnlyList<Statement>? _parsedStatements;
+    private IReadOnlyList<Citation>? _parsedSources;
+    private int? _selected;
+
+    [Parameter, EditorRequired]
+    public string Text { get; set; } = "";
+
+    [Parameter, EditorRequired]
+    public IReadOnlyList<Citation> Sources { get; set; } = [];
+
+    /// <summary>Empty until the sources have been checked.</summary>
+    [Parameter, EditorRequired]
+    public IReadOnlyList<Statement> Statements { get; set; } = [];
+
+    private string PanelId => $"{_id}-source";
+
+    // A streamed answer renders after every token, so it is parsed again only when it has changed.
+    protected override void OnParametersSet()
+    {
+        if (Text == _parsedText && ReferenceEquals(Statements, _parsedStatements) && ReferenceEquals(Sources, _parsedSources))
+        {
+            return;
+        }
+
+        _blocks = AnswerText.Parse(Text, Statements, statement => FindSource(statement) is not null || statement.Support == "Missing");
+        (_parsedText, _parsedStatements, _parsedSources) = (Text, Statements, Sources);
+        if (_selected is { } index && index >= Statements.Count)
+        {
+            _selected = null;
+        }
+    }
+
+    private RenderFragment Block(AnswerBlock block) => block switch
+    {
+        AnswerParagraph paragraph => @<p>@Inlines(paragraph.Inlines)</p>,
+        AnswerHeading { Level: 1 } heading => @<h3>@Inlines(heading.Inlines)</h3>,
+        AnswerHeading { Level: 2 } heading => @<h4>@Inlines(heading.Inlines)</h4>,
+        AnswerHeading heading => @<h5>@Inlines(heading.Inlines)</h5>,
+        AnswerList { Ordered: true } list => @<ol start="@(list.Start == 1 ? null : list.Start)">@Items(list)</ol>,
+        AnswerList list => @<ul>@Items(list)</ul>,
+        AnswerQuote quote => @<blockquote>@Blocks(quote.Blocks)</blockquote>,
+        AnswerCode snippet => @<text><pre><code>@snippet.Text</code></pre>@if (snippet.Markers.Count > 0)
+            {
+                <p>@foreach (var marker in snippet.Markers)
+                    {
+                        @Marker(marker)
+                    }</p>
+            }</text>,
+        AnswerTable table => @<div class="table-wrap"><table>@Rows(table)</table></div>,
+        AnswerRule => @<hr />,
+        _ => _ => { },
+    };
+
+    private RenderFragment Blocks(IReadOnlyList<AnswerBlock> blocks) => @<text>@foreach (var block in blocks)
+        {
+            @Block(block)
+        }</text>;
+
+    private RenderFragment Items(AnswerList list) => @<text>@foreach (var item in list.Items)
+        {
+            <li>@Blocks(item)</li>
+        }</text>;
+
+    private RenderFragment Rows(AnswerTable table) => @<text>@if (table.Rows.Any(row => row.IsHeader))
+        {
+            <thead>@foreach (var row in table.Rows.Where(row => row.IsHeader))
+                {
+                    <tr>@foreach (var cell in row.Cells)
+                        {
+                            <th scope="col">@Inlines(cell)</th>
+                        }</tr>
+                }</thead>
+        }<tbody>@foreach (var row in table.Rows.Where(row => !row.IsHeader))
+            {
+                <tr>@foreach (var cell in row.Cells)
+                    {
+                        <td>@Inlines(cell)</td>
+                    }</tr>
+            }</tbody></text>;
+
+    private RenderFragment Inlines(IReadOnlyList<AnswerInline> inlines) => @<text>@foreach (var inline in inlines)
+        {
+            @Inline(inline)
+        }</text>;
+
+    private RenderFragment Inline(AnswerInline inline) => inline switch
+    {
+        AnswerTextRun run => @<text>@run.Text</text>,
+        AnswerStrong strong => @<strong>@Inlines(strong.Inlines)</strong>,
+        AnswerEmphasis emphasis => @<em>@Inlines(emphasis.Inlines)</em>,
+        AnswerStrikethrough struck => @<del>@Inlines(struck.Inlines)</del>,
+        AnswerCodeSpan span => @<code>@span.Text</code>,
+        AnswerLineBreak => @<br />,
+        AnswerMarker marker => Marker(marker.Statement),
+        _ => _ => { },
+    };
+
+    private RenderFragment Marker(int index) => index < Statements.Count ? MarkerFor(index, Statements[index]) : _ => { };
+
+    private RenderFragment MarkerFor(int index, Statement statement) => FindSource(statement) is { } source
+        ? @<button type="button" id="@CitationId(index)" class="citation" aria-expanded="@(_selected == index ? "true" : "false")" aria-controls="@(_selected == index ? PanelId : null)" aria-label="@($"Source {source.Number}: {source.Source}")" @onclick="() => Toggle(index)">@source.Number</button>
+        : statement.Support == "Missing" ? @<span class="unsupported">No supporting quote found</span> : _ => { };
+
+    private string CitationId(int index) => $"{_id}-cite-{index}";
+
+    private void Toggle(int index) => _selected = _selected == index ? null : index;
+
+    // Closing puts the focus back on the source's button, so the keyboard user doesn't lose their place.
+    private async Task CloseAsync()
+    {
+        if (_selected is not { } index)
+        {
+            return;
+        }
+
+        _selected = null;
+        StateHasChanged();
+        await JS.InvokeVoidAsync("chat.focus", CitationId(index));
+    }
+
+    private async Task OnKeyDown(KeyboardEventArgs key)
+    {
+        if (key.Key == "Escape")
+        {
+            await CloseAsync();
+        }
+    }
+
+    private Citation? FindSource(Statement statement) => Sources.FirstOrDefault(source => source.Number == statement.Source);
+
+    private static string Where(Citation source) =>
+        string.Join(", ", new[] { source.Section, source.Page is { } page ? $"page {page}" : null }.Where(part => !string.IsNullOrWhiteSpace(part)));
+}
