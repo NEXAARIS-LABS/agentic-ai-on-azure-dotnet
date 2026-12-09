@@ -346,7 +346,7 @@ To run a set against the app deployed to Azure instead, set `EVALUATION_BASE_URL
 - `EVALUATION_IMAGE_TAG`: the commit the images were built from;
 - `EVALUATION_ATTACK_DATA=true`: for the attack sets, once the attack documents and tickets are in the deployment.
 
-The results are saved under the `foundry` profile. Each question is billed in tokens, so check the session estimate first.
+The results are saved under the `foundry` profile. Each question is billed in tokens and Content Safety checks: the runbook gives [the commands, and the estimate for each run](azure-runbook.md#5-run-the-evaluation).
 
 How long each set took on the `small` profile on a 4-core GitHub-hosted runner, with the app's start:
 

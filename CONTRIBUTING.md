@@ -15,6 +15,7 @@ dotnet test --solution AgenticAi.slnx
 - Keep secrets out of the repo. Use [user secrets](https://learn.microsoft.com/aspnet/core/security/app-secrets) or environment variables.
 - If you add a pattern or make a design decision, update `docs/patterns.md` or add an ADR to `docs/adr`.
 - Write documentation in British English.
+- Write public documentation for any reader, in a neutral voice. Every step is a command the reader runs, with what they should see and what to do if they don't. Never refer to an assistant, a conversation or "me", and never send the reader to an assistant for help: readers use different tools, or none. Script help and output follow the same rule. The **Documentation voice** check in CI fails on first-person and conversation phrases; [the check](.github/scripts/Test-DocumentationVoice.ps1) lists them.
 
 ## The evaluation gate
 
