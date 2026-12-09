@@ -1,12 +1,13 @@
 #Requires -Version 7.2
 <#
 .SYNOPSIS
-Offline tests of setup.ps1, teardown.ps1 and Common.ps1. They change nothing in any tenant.
+Offline tests of setup.ps1, teardown.ps1, Common.ps1 and Azure.ps1. They change nothing in any tenant.
 
 .DESCRIPTION
 The scripts run as they are, from a copy in a temporary folder with a made-up tenant.local.json, so the real one is
-never read. Stand-ins replace the Azure CLI, Microsoft Graph and dotnet user-secrets: Graph is a list in memory. Each
-case starts with no, one or several app registrations already in that list. Exits with 1 if any check fails.
+never read. Stand-ins replace the Azure CLI, Terraform, Microsoft Graph and dotnet user-secrets: Graph is a list in
+memory, and Terraform's state holds made-up outputs. Each case starts with no, one or several app registrations already
+in that list. Exits with 1 if any check fails.
 
 .EXAMPLE
 pwsh infra/entra/tests/Test-EntraScripts.ps1
@@ -21,20 +22,39 @@ $ErrorActionPreference = 'Stop'
 $source = Split-Path $PSScriptRoot -Parent
 $work = Join-Path ([IO.Path]::GetTempPath()) "entra-tests-$([guid]::NewGuid().ToString('n'))"
 $scripts = Join-Path $work 'infra/entra'
-New-Item -ItemType Directory -Path $scripts | Out-Null
-foreach ($file in 'Common.ps1', 'setup.ps1', 'teardown.ps1', 'apps.json') {
+$deploy = Join-Path $work 'infra/deploy'
+$workload = Join-Path $work 'infra/terraform'
+foreach ($folder in $scripts, $deploy, $workload) { New-Item -ItemType Directory -Path $folder | Out-Null }
+foreach ($file in 'Common.ps1', 'Azure.ps1', 'setup.ps1', 'teardown.ps1', 'apps.json') {
     Copy-Item (Join-Path $source $file) $scripts
 }
+Copy-Item (Join-Path $source '../deploy/Guard.ps1') $deploy
+'resource_group_name = "made-up"' | Set-Content (Join-Path $workload 'backend.hcl')
 
 # Made-up ids, so a check can show that none of them is printed.
 $tenant = '11111111-1111-1111-1111-111111111111'
 $otherTenant = '22222222-2222-2222-2222-222222222222'
-@{ tenantId = $tenant } | ConvertTo-Json | Set-Content (Join-Path $scripts 'tenant.local.json')
+$subscription = '44444444-4444-4444-4444-444444444444'
+$otherSubscription = '55555555-5555-5555-5555-555555555555'
+@{ tenantId = $tenant; subscriptionId = $subscription } | ConvertTo-Json | Set-Content (Join-Path $scripts 'tenant.local.json')
+# The deployment, as Terraform's state gives it to setup.ps1 -Azure.
+$webHost = 'ca-agenticai-demo-web.blue-sky-1a2b.uksouth.azurecontainerapps.io'
+$identities = @{
+    web = 'aaaaaaaa-0000-0000-0000-000000000001'; api = 'aaaaaaaa-0000-0000-0000-000000000002'
+    mcp = 'aaaaaaaa-0000-0000-0000-000000000003'; dab = 'aaaaaaaa-0000-0000-0000-000000000004'
+}
 $manifest = Get-Content (Join-Path $source 'apps.json') -Raw | ConvertFrom-Json
 
-function Reset-Fake([object[]] $Apps = @(), [string] $SignedIn = $tenant, [int] $PageSize = 100, [string[]] $NotYetSeen = @()) {
+function Reset-Fake([object[]] $Apps = @(), [string] $SignedIn = $tenant, [int] $PageSize = 100, [string[]] $NotYetSeen = @(), [string] $Default = $subscription) {
     $global:EntraFake = @{
         Tenant      = $SignedIn
+        Default     = $Default
+        Ids         = @{ Tenant = $tenant; Subscription = $subscription; OtherTenant = $otherTenant }
+        # Terraform's outputs, or $null when nothing is deployed; managed identities' names, by object id.
+        Outputs     = $null
+        Identities  = @{}
+        Credentials = [Collections.Generic.List[object]]::new()
+        TfCalls     = [Collections.Generic.List[string]]::new()
         Apps        = [Collections.Generic.List[object]]::new()
         Principals  = [Collections.Generic.List[object]]::new()
         Passwords   = [Collections.Generic.List[object]]::new()
@@ -48,17 +68,27 @@ function Reset-Fake([object[]] $Apps = @(), [string] $SignedIn = $tenant, [int] 
         NotYetSeen  = [Collections.Generic.List[string]]::new([string[]]$NotYetSeen)
     }
     foreach ($app in $Apps) { $global:EntraFake.Apps.Add($app) }
+    foreach ($name in 'ARM_SUBSCRIPTION_ID', 'ARM_TENANT_ID', 'TF_VAR_subscription_id', 'TF_VAR_location') {
+        Remove-Item "env:$name" -ErrorAction SilentlyContinue
+    }
 }
 
 function New-FakeApp([string] $Name, [string[]] $Tags = @($manifest.tag)) {
     [pscustomobject]@{ id = [guid]::NewGuid().ToString(); appId = [guid]::NewGuid().ToString(); displayName = $Name; tags = $Tags }
 }
 
-# The Azure CLI: the signed-in tenant, a Graph token and the signed-in user.
+# The Azure CLI: the signed-in tenant, the default subscription, a Graph token and the signed-in user.
 function global:az {
     $global:LASTEXITCODE = 0
+    $fake = $global:EntraFake
     $line = $args -join ' '
-    if ($line -like 'account show*') { return $global:EntraFake.Tenant }
+    if ($line -like 'account show --query id*') { return $fake.Default }
+    if ($line -like 'account show --subscription*') {
+        $named = $args[[array]::IndexOf($args, '--subscription') + 1]
+        $owner = if ($named -eq $fake.Ids.Subscription) { $fake.Ids.Tenant } else { $fake.Ids.OtherTenant }
+        return (@{ id = $named; tenantId = $owner; name = 'Visual Studio Enterprise Subscription'; state = 'Enabled' } | ConvertTo-Json -Compress)
+    }
+    if ($line -like 'account show*') { return $fake.Tenant }
     if ($line -like 'account get-access-token*') {
         $global:EntraFake.TokenCalls++
         $expires = [DateTimeOffset]::UtcNow.AddHours(1).ToUnixTimeSeconds()
@@ -66,6 +96,21 @@ function global:az {
     }
     if ($line -like 'ad signed-in-user show*') { return '33333333-3333-3333-3333-333333333333' }
     throw "The az stand-in doesn't know: $line"
+}
+
+# Terraform: init, and the workload's outputs from its state.
+function global:terraform {
+    $global:LASTEXITCODE = 0
+    $fake = $global:EntraFake
+    $call = @($args | ForEach-Object { "$_" })
+    $fake.TfCalls.Add($call -join ' ')
+    $command = @($call | Where-Object { $_ -notlike '-chdir=*' })[0]
+    if ($command -eq 'init') { return 'Terraform has been successfully initialized!' }
+    if ($command -eq 'output') {
+        if ($null -eq $fake.Outputs) { return '{}' }
+        return ($fake.Outputs | ConvertTo-Json -Depth 6)
+    }
+    throw "The terraform stand-in doesn't know: $($call -join ' ')"
 }
 
 # dotnet user-secrets: records what would be set or removed.
@@ -109,11 +154,61 @@ function global:Invoke-RestMethod {
             $fake.Apps.Add($app)
             return $app
         }
-        '^PATCH /applications/([^/]+)$' { return $null }
+        '^GET /applications/([^/?]+)\?\$select=web$' {
+            $id = $Matches[1]
+            return (@($fake.Apps | Where-Object id -eq $id)[0] | Select-Object web)
+        }
+        '^PATCH /applications/([^/]+)$' {
+            $id = $Matches[1]
+            $app = @($fake.Apps | Where-Object id -eq $id)[0]
+            foreach ($name in 'appRoles', 'web') {
+                if ($sent.PSObject.Properties[$name]) { $app | Add-Member -Force -NotePropertyName $name -NotePropertyValue $sent.$name }
+            }
+            return $null
+        }
+        '^GET /applications/([^/]+)/federatedIdentityCredentials$' {
+            $id = $Matches[1]
+            return [pscustomobject]@{ value = @($fake.Credentials | Where-Object application -eq $id) }
+        }
+        '^POST /applications/([^/]+)/federatedIdentityCredentials$' {
+            $id = $Matches[1]
+            if (@($fake.Credentials | Where-Object { $_.application -eq $id -and $_.name -eq $sent.name }).Count -gt 0) {
+                throw [Microsoft.PowerShell.Commands.HttpResponseException]::new('Name taken', [Net.Http.HttpResponseMessage]::new(409))
+            }
+            $credential = [pscustomobject]@{
+                id = [guid]::NewGuid().ToString(); application = $id; name = $sent.name; issuer = $sent.issuer
+                subject = $sent.subject; audiences = @($sent.audiences)
+            }
+            $fake.Credentials.Add($credential)
+            return $credential
+        }
+        '^DELETE /applications/([^/]+)/federatedIdentityCredentials/([^/]+)$' {
+            $id = $Matches[1]
+            $name = $Matches[2]
+            $fake.Credentials.RemoveAll({ param($c) $c.application -eq $id -and $c.name -eq $name }) | Out-Null
+            return $null
+        }
         '^POST /servicePrincipals$' {
-            $principal = [pscustomobject]@{ id = [guid]::NewGuid().ToString(); appId = $sent.appId }
+            $app = @($fake.Apps | Where-Object appId -eq $sent.appId)[0]
+            $roles = if ($app -and $app.PSObject.Properties['appRoles']) { @($app.appRoles) } else { @() }
+            $principal = [pscustomobject]@{ id = [guid]::NewGuid().ToString(); appId = $sent.appId; displayName = $app.displayName; appRoles = $roles }
             $fake.Principals.Add($principal)
             return $principal
+        }
+        '^GET /servicePrincipals\(appId=''([^'']+)''\)$' {
+            $appId = $Matches[1]
+            $principal = $fake.Principals | Where-Object appId -eq $appId | Select-Object -First 1
+            if (-not $principal) { throw [Microsoft.PowerShell.Commands.HttpResponseException]::new('Not found', [Net.Http.HttpResponseMessage]::new(404)) }
+            return $principal
+        }
+        '^GET /servicePrincipals/([^/]+)/appRoleAssignedTo$' {
+            $id = $Matches[1]
+            return [pscustomobject]@{ value = @($fake.Assignments | Where-Object resourceId -eq $id) }
+        }
+        '^DELETE /servicePrincipals/([^/]+)/appRoleAssignedTo/([^/]+)$' {
+            $id = $Matches[2]
+            $fake.Assignments.RemoveAll({ param($a) $a.id -eq $id }) | Out-Null
+            return $null
         }
         '^POST /applications/([^/]+)/addPassword$' {
             $secret = "made-up-secret-$($fake.Passwords.Count)"
@@ -121,8 +216,17 @@ function global:Invoke-RestMethod {
             return [pscustomobject]@{ secretText = $secret }
         }
         '^POST /servicePrincipals/([^/]+)/appRoleAssignedTo$' {
-            $fake.Assignments.Add($sent)
-            return $sent
+            # Graph names the principal: an app's service principal, a managed identity or a user.
+            $app = $fake.Principals | Where-Object id -eq $sent.principalId | Select-Object -First 1
+            $type, $name = if ($app) { 'ServicePrincipal', $app.displayName }
+            elseif ($fake.Identities.ContainsKey($sent.principalId)) { 'ServicePrincipal', $fake.Identities[$sent.principalId] }
+            else { 'User', 'Someone' }
+            $assignment = [pscustomobject]@{
+                id = [guid]::NewGuid().ToString(); principalId = $sent.principalId; resourceId = $sent.resourceId
+                appRoleId = $sent.appRoleId; principalType = $type; principalDisplayName = $name
+            }
+            $fake.Assignments.Add($assignment)
+            return $assignment
         }
         '^DELETE /applications/([^/]+)$' {
             $id = $Matches[1]
@@ -165,7 +269,8 @@ function Get-Changes { @($global:EntraFake.Requests | Where-Object Method -ne 'G
 
 # No id from the fake tenant, and no secret, may appear in what a script prints.
 function Test-NothingPrinted([string] $Text) {
-    $ids = @($tenant) + @($global:EntraFake.Apps | ForEach-Object { $_.appId; $_.id }) + @($global:EntraFake.Passwords)
+    $ids = @($tenant, $subscription, $webHost) + @($identities.Values) + @($global:EntraFake.Apps | ForEach-Object { $_.appId; $_.id }) +
+    @($global:EntraFake.Principals.id) + @($global:EntraFake.Passwords)
     -not ($ids | Where-Object { $_ -and $Text.Contains($_) })
 }
 
@@ -278,6 +383,180 @@ try {
         $run.Error -like "*isn't the one in tenant.local.json*" -and $global:EntraFake.Requests.Count -eq 0 -and $global:EntraFake.Removed.Count -eq 0
     }
 
+    Write-Host 'setup.ps1 -Azure'
+
+    # The app registrations from a local setup.ps1, and a deployment made with their client ids.
+    function Initialize-Deployed([hashtable] $Principals = $identities, [switch] $OtherClientIds, [string] $Web = "https://$webHost") {
+        Reset-Fake
+        $local = Invoke-Script 'setup.ps1'
+        if ($local.Error) { throw "The local setup failed: $($local.Error)" }
+        $fake = $global:EntraFake
+        $clientIds = @{}
+        foreach ($key in 'web', 'api', 'mcp', 'dab') {
+            $clientIds[$key] = if ($OtherClientIds) { [guid]::NewGuid().ToString() } else { @($fake.Apps | Where-Object displayName -eq "agenticai-$key")[0].appId }
+        }
+        Set-Deployment -Principals $Principals -ClientIds $clientIds -Web $Web
+        $fake.Requests.Clear()
+    }
+
+    function Set-Deployment([hashtable] $Principals, [hashtable] $ClientIds, [string] $Web) {
+        $fake = $global:EntraFake
+        $fake.Outputs = @{
+            addresses              = @{ value = @{ web = $Web; chat = 'https://apim.azure-api.net/agents' } }
+            identity_principal_ids = @{ value = $Principals }
+            entra_client_ids       = @{ value = $ClientIds }
+        }
+        foreach ($key in $Principals.Keys) { $fake.Identities[$Principals[$key]] = "id-agenticai-demo-uksouth-001-$key" }
+    }
+
+    function Get-App([string] $Key) { @($global:EntraFake.Apps | Where-Object displayName -eq "agenticai-$Key")[0] }
+    function Get-Principal([string] $Key) { @($global:EntraFake.Principals | Where-Object appId -eq (Get-App $Key).appId)[0] }
+    function Get-RoleId([string] $Key, [string] $Role) { "$(@((Get-Principal $Key).appRoles | Where-Object value -eq $Role)[0].id)" }
+    function Test-Holds([string] $Identity, [string] $Resource, [string] $Role) {
+        @($global:EntraFake.Assignments | Where-Object {
+                $_.principalId -eq $identities[$Identity] -and $_.resourceId -eq (Get-Principal $Resource).id -and $_.appRoleId -eq (Get-RoleId $Resource $Role)
+            }).Count -eq 1
+    }
+    $localUris = @($manifest.apps | Where-Object key -eq 'web')[0].redirectUris
+    $azureUris = @($manifest.azure.signInPaths | ForEach-Object { "https://$webHost$_" })
+
+    Initialize-Deployed
+    $run = Invoke-Script 'setup.ps1' @{ Azure = $true; WhatIf = $true }
+    Test-Case 'a dry run changes nothing' { $null -eq $run.Error -and (Get-Changes).Count -eq 0 }
+
+    Initialize-Deployed
+    $run = Invoke-Script 'setup.ps1' @{ Azure = $true }
+    $fake = $global:EntraFake
+    $web = Get-App 'web'
+    Test-Case 'a run finishes and says how to undo it' { $null -eq $run.Error -and $run.Output -like '*teardown.ps1 -Azure*' }
+    Test-Case 'it adds the deployed sign-in and sign-out addresses beside the local ones' {
+        $uris = @($web.web.redirectUris)
+        $uris.Count -eq ($localUris.Count + $azureUris.Count) -and -not (@($localUris) + $azureUris | Where-Object { $uris -notcontains $_ })
+    }
+    Test-Case 'it keeps the logout address' { $web.web.logoutUrl -eq @($manifest.apps | Where-Object key -eq 'web')[0].logoutUrl }
+    Test-Case 'it adds one federated credential, trusting the web app''s managed identity' {
+        $credentials = @($fake.Credentials)
+        $credentials.Count -eq 1 -and $credentials[0].application -eq $web.id -and $credentials[0].subject -eq $identities.web -and
+        $credentials[0].issuer -eq "https://login.microsoftonline.com/$tenant/v2.0" -and
+        @($credentials[0].audiences).Count -eq 1 -and $credentials[0].audiences[0] -eq 'api://AzureADTokenExchange'
+    }
+    Test-Case 'it gives the API''s managed identity Tools.Call on the MCP server' { Test-Holds -Identity 'api' -Resource 'mcp' -Role 'Tools.Call' }
+    Test-Case 'it gives the MCP server''s managed identity Data.Read on Data API builder' { Test-Holds -Identity 'mcp' -Resource 'dab' -Role 'Data.Read' }
+    Test-Case 'it gives the managed identities nothing else' {
+        @($fake.Assignments | Where-Object { $identities.Values -contains $_.principalId }).Count -eq 2
+    }
+    Test-Case 'it creates no app registration, secret or user-secret' {
+        $fake.Apps.Count -eq 6 -and @(Get-Changes | Where-Object { $_.Path -eq '/applications' -or $_.Path -like '*addPassword' }).Count -eq 0
+    }
+    Test-Case 'it reads the state and changes nothing in Azure' {
+        @($fake.TfCalls | Where-Object { $_ -match ' (plan|apply|destroy|import|state rm)\b' }).Count -eq 0 -and
+        @($fake.TfCalls | Where-Object { $_ -match ' output -json' }).Count -eq 1
+    }
+    Test-Case 'it prints no tenant, subscription, client or object id, and no address' { Test-NothingPrinted $run.Output }
+
+    $fake.Requests.Clear()
+    $run = Invoke-Script 'setup.ps1' @{ Azure = $true }
+    Test-Case 'a second run changes nothing' { $null -eq $run.Error -and (Get-Changes).Count -eq 0 }
+
+    $redeployed = $identities.Clone()
+    $redeployed.web = 'aaaaaaaa-0000-0000-0000-000000000009'
+    $fake.Outputs.identity_principal_ids.value = $redeployed
+    $fake.Requests.Clear()
+    $run = Invoke-Script 'setup.ps1' @{ Azure = $true }
+    Test-Case 'after a redeploy it replaces the federated credential with one for the new managed identity' {
+        $null -eq $run.Error -and @($fake.Credentials).Count -eq 1 -and $fake.Credentials[0].subject -eq $redeployed.web -and
+        @(Get-Changes | Where-Object { $_.Method -eq 'DELETE' -and $_.Path -like '*/federatedIdentityCredentials/azure-web-app' }).Count -eq 1
+    }
+
+    Initialize-Deployed -OtherClientIds
+    $run = Invoke-Script 'setup.ps1' @{ Azure = $true }
+    Test-Case 'it refuses a deployment made with other app registrations, and changes nothing' {
+        $run.Error -like '*deploy again. Nothing was changed.*' -and (Get-Changes).Count -eq 0 -and (Test-NothingPrinted "$($run.Error)")
+    }
+
+    Initialize-Deployed -Web 'http://not-secure.example'
+    $run = Invoke-Script 'setup.ps1' @{ Azure = $true }
+    Test-Case 'it refuses a web address that isn''t https, and changes nothing' {
+        $run.Error -like "*isn't an https address. Nothing was changed.*" -and (Get-Changes).Count -eq 0
+    }
+
+    Initialize-Deployed
+    $global:EntraFake.Outputs = $null
+    $run = Invoke-Script 'setup.ps1' @{ Azure = $true }
+    Test-Case 'it refuses when nothing is deployed, before calling Graph' {
+        $run.Error -like '*has not been deployed*Nothing was changed.*' -and $global:EntraFake.Requests.Count -eq 0
+    }
+
+    Reset-Fake
+    Set-Deployment -Principals $identities -ClientIds @{ web = $tenant; api = $tenant; mcp = $tenant; dab = $tenant } -Web "https://$webHost"
+    $run = Invoke-Script 'setup.ps1' @{ Azure = $true }
+    Test-Case 'it refuses when setup.ps1 hasn''t made the app registrations, and changes nothing' {
+        $run.Error -like "*wasn't found*Nothing was changed.*" -and (Get-Changes).Count -eq 0
+    }
+
+    Reset-Fake -SignedIn $otherTenant
+    $global:EntraFake.Outputs = @{}
+    $run = Invoke-Script 'setup.ps1' @{ Azure = $true }
+    Test-Case 'it refuses another tenant before reading the state or calling Graph' {
+        $run.Error -like "*isn't the one in tenant.local.json*" -and $global:EntraFake.Requests.Count -eq 0 -and $global:EntraFake.TfCalls.Count -eq 0
+    }
+
+    Reset-Fake -Default $otherSubscription
+    $run = Invoke-Script 'setup.ps1' @{ Azure = $true }
+    Test-Case 'it refuses another default subscription before reading the state' {
+        $run.Error -like "*default subscription isn't the one in tenant.local.json*" -and $global:EntraFake.TfCalls.Count -eq 0 -and
+        -not "$($run.Output)$($run.Error)".Contains($otherSubscription)
+    }
+
+    Write-Host 'teardown.ps1 -Azure'
+
+    Initialize-Deployed
+    Invoke-Script 'setup.ps1' @{ Azure = $true } | Out-Null
+    $fake = $global:EntraFake
+    $fake.Requests.Clear()
+    $fake.TfCalls.Clear()
+    $run = Invoke-Script 'teardown.ps1' @{ Azure = $true; WhatIf = $true }
+    Test-Case 'a dry run removes nothing' { $null -eq $run.Error -and (Get-Changes).Count -eq 0 }
+
+    $run = Invoke-Script 'teardown.ps1' @{ Azure = $true }
+    $web = Get-App 'web'
+    Test-Case 'a run removes the deployed addresses and keeps the local ones' {
+        $null -eq $run.Error -and @($web.web.redirectUris).Count -eq $localUris.Count -and
+        -not ($localUris | Where-Object { @($web.web.redirectUris) -notcontains $_ }) -and
+        $web.web.logoutUrl -eq @($manifest.apps | Where-Object key -eq 'web')[0].logoutUrl
+    }
+    Test-Case 'it removes the federated credential' { $fake.Credentials.Count -eq 0 }
+    Test-Case 'it removes the managed identities'' app roles and keeps every local one' {
+        @($fake.Assignments | Where-Object { $identities.Values -contains $_.principalId }).Count -eq 0 -and
+        $fake.Assignments.Count -eq @($manifest.assignments).Count
+    }
+    Test-Case 'it keeps the app registrations and the user-secrets, and needs no Terraform' {
+        $fake.Apps.Count -eq 6 -and $fake.Removed.Count -eq 0 -and $fake.TfCalls.Count -eq 0
+    }
+    Test-Case 'it prints no id or address' { Test-NothingPrinted $run.Output }
+
+    $fake.Requests.Clear()
+    $run = Invoke-Script 'teardown.ps1' @{ Azure = $true }
+    Test-Case 'with nothing left to remove it changes nothing' { $null -eq $run.Error -and (Get-Changes).Count -eq 0 }
+
+    Reset-Fake
+    $run = Invoke-Script 'teardown.ps1' @{ Azure = $true }
+    Test-Case 'with no app registrations it changes nothing and says so' {
+        $null -eq $run.Error -and (Get-Changes).Count -eq 0 -and $run.Output -like '*No app registrations from setup.ps1 were found.*'
+    }
+
+    Reset-Fake
+    $run = Invoke-Script 'teardown.ps1' @{ Azure = $true; Purge = $true }
+    Test-Case 'it refuses -Purge with -Azure before calling Graph' {
+        $run.Error -like '*Use one or the other. Nothing was changed.*' -and $global:EntraFake.Requests.Count -eq 0
+    }
+
+    Reset-Fake -SignedIn $otherTenant
+    $run = Invoke-Script 'teardown.ps1' @{ Azure = $true }
+    Test-Case 'it refuses another tenant before calling Graph' {
+        $run.Error -like "*isn't the one in tenant.local.json*" -and $global:EntraFake.Requests.Count -eq 0
+    }
+
     Write-Host 'Common.ps1'
 
     Reset-Fake
@@ -294,8 +573,9 @@ try {
 }
 finally {
     Remove-Item -Recurse -Force $work
-    Remove-Item function:global:az, function:global:dotnet, function:global:Invoke-RestMethod -ErrorAction SilentlyContinue
+    Remove-Item function:global:az, function:global:terraform, function:global:dotnet, function:global:Invoke-RestMethod -ErrorAction SilentlyContinue
     Remove-Variable EntraFake -Scope Global -ErrorAction SilentlyContinue
+    foreach ($name in 'ARM_SUBSCRIPTION_ID', 'ARM_TENANT_ID', 'TF_VAR_subscription_id') { Remove-Item "env:$name" -ErrorAction SilentlyContinue }
 }
 
 Write-Host ''

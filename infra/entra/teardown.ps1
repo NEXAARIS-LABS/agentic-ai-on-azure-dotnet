@@ -9,18 +9,36 @@ only app registrations that carry the tag in apps.json and whose names start wit
 registration deletes its service principal, secrets and role assignments too. Entra ID keeps deleted app
 registrations for 30 days; -Purge removes them at once.
 
+With -Azure it removes only what setup.ps1 -Azure added, and keeps the app registrations and the user-secrets: the
+deployed redirect URIs, the web app's federated credential, and the app roles held by this workload's managed
+identities. It needs no Terraform state, so it works before or after the deployment is torn down.
+
 .EXAMPLE
 pwsh infra/entra/teardown.ps1
 
 .EXAMPLE
 pwsh infra/entra/teardown.ps1 -Purge
+
+.EXAMPLE
+pwsh infra/entra/teardown.ps1 -Azure
 #>
 [CmdletBinding(SupportsShouldProcess)]
 param(
-    [switch] $Purge
+    [switch] $Purge,
+
+    # Remove only what setup.ps1 -Azure added.
+    [switch] $Azure
 )
 
 . (Join-Path $PSScriptRoot 'Common.ps1')
+
+if ($Azure) {
+    if ($Purge) { throw '-Purge deletes app registrations, and -Azure keeps them. Use one or the other. Nothing was changed.' }
+    . (Join-Path $PSScriptRoot 'Azure.ps1')
+    Assert-AllowedTenant | Out-Null
+    Remove-AzureSignIn -WhatIf:$WhatIfPreference
+    return
+}
 
 Assert-AllowedTenant | Out-Null
 

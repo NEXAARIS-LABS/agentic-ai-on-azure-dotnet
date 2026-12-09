@@ -66,6 +66,8 @@ The only cloud objects allowed are Entra app registrations in the owner's tenant
 
 [`infra/entra/setup.ps1`](../../infra/entra/setup.ps1) creates six app registrations from [a manifest](../../infra/entra/apps.json) that holds no ids: `web`, `api`, `mcp`, `dab` and two test clients, one with each chat role. It also creates their service principals, client secrets, the role assignments in the table above, and one for the person running it. It reads the only tenant it may change from `infra/entra/tenant.local.json`, which git ignores, and stops if the Azure CLI is signed in anywhere else. It writes the ids and secrets to the AppHost's user-secrets and prints none of them. [`teardown.ps1`](../../infra/entra/teardown.ps1) makes the same check and removes everything it made.
 
+In Azure no service uses a client secret. After a deploy, `setup.ps1 -Azure` changes the same app registrations: it adds the web app's deployed redirect URIs, a federated credential that lets the web app's managed identity sign it in, and the `Tools.Call` and `Data.Read` roles for the API's and the MCP server's managed identities. It reads the address and the object ids from the Terraform state at run time. `teardown.ps1 -Azure` removes exactly those, and keeps the app registrations.
+
 ## Consequences
 
 - A fresh clone still runs with one command and no tenant, and the development users show what each role sees.

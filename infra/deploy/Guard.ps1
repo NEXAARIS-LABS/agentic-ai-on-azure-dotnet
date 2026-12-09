@@ -320,6 +320,7 @@ function Get-WorkloadResourceGroup([string] $DeployProfile) {
 
 function Write-TeardownCommands {
     Write-Host 'When you have finished, tear everything down:'
+    Write-Host '  pwsh infra/entra/teardown.ps1 -Azure    # removes the Entra changes for the deployed app'
     Write-Host '  pwsh infra/deploy/teardown.ps1          # makes and shows the destroy plan'
     Write-Host '  pwsh infra/deploy/teardown.ps1 -Apply   # destroys exactly that plan'
     Write-Host '  pwsh infra/deploy/leftovers.ps1         # checks by tag that nothing is left'
