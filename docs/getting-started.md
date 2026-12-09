@@ -29,7 +29,7 @@ Contents:
 | [.NET SDK](https://dotnet.microsoft.com/download/dotnet/10.0) | 10.0.404 or a later 10.0 SDK, as `global.json` asks | Building and running everything | `dotnet --list-sdks` |
 | [Docker Desktop](https://docs.docker.com/get-started/get-docker/), or Docker Engine on Linux | Tested with 29.10 | Ollama, SQL Server, PostgreSQL, Data API builder and the storage and Cosmos DB emulators, which run in containers | `docker version` shows both a Client and a Server section |
 | [Git](https://git-scm.com/downloads) | Any recent version | Cloning | `git --version` |
-| [PowerShell](https://learn.microsoft.com/powershell/scripting/install/installing-powershell) | 7.2 or later | The doctor and the Entra ID scripts | `pwsh --version` |
+| [PowerShell](https://learn.microsoft.com/powershell/scripting/install/installing-powershell) | 7.2 or later, on every platform. Windows PowerShell 5.1 can't run the scripts | The doctor, the Entra ID scripts and the deploy scripts | `pwsh --version` |
 | [Azure CLI](https://learn.microsoft.com/cli/azure/install-azure-cli) | Tested with 2.85 | Entra ID mode only | `az --version` |
 
 ### When a tool is installed but "not recognised"
