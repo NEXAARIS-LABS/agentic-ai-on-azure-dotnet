@@ -129,14 +129,13 @@ To stop the app, press **Ctrl+C** in its terminal. The containers stop with it.
 
 The dashboard shows every part of the app while it runs on your computer: what is running, its logs, its traces and its metrics. It is a page served by the AppHost at `http://localhost:15300`, and it stops when the app stops.
 
-**Open it.** When the app starts, the terminal prints three lines:
-- **AppHost:** the project that started.
-- **Dashboard:** a link such as `http://localhost:15300/login?t=…`. Open it. The part after `t=` is a login token, made for this run, which signs your browser in. If the dashboard asks for a token, paste that part into the box.
-- **Logs:** the AppHost's own log file, in `.aspire/logs` in your user folder. Read it if the app doesn't start.
+**Open it.** When the app starts with `dotnet run --project src/AppHost`, the terminal logs `Login to the dashboard at http://localhost:15300/login?t=…`, and the same link again as **Login URL** under **Aspire Dashboard**. Open it. The part after `t=` is a login token, made for this run, which signs your browser in. If the dashboard asks for a token, paste that part into the box. If the app doesn't start, the reason is in the same terminal.
+
+With the Aspire CLI, `aspire run`, the terminal shows a short summary instead: **AppHost**, the project; **Dashboard**, the same link with its token; and **Logs**, the AppHost's log file in `.aspire/logs` in your user folder.
 
 While the app runs, treat the token like a password: anyone who has it, and can reach your computer's port, can read the dashboard.
 
-**The pages.** The list of resources on the left of every page narrows it to one resource. **All resources** shows everything again.
+**The pages.** On **Console logs**, **Structured logs**, **Traces** and **Metrics**, the list of resources on the left narrows the page to one resource, and **All resources** shows everything again. The **Resources** page is one full-width list, without it.
 
 | Page | What it shows | Use it to |
 |---|---|---|
@@ -158,14 +157,14 @@ While the app runs, treat the token like a password: anyone who has it, and can 
    - **mcp** runs `tools/call list_orders`, which reads the rows from Data API builder (**dab**);
    - `guard` checks the rows before the model sees them, and the model writes the answer.
 
-   On a new conversation, the two red 404s from **cosmos** are expected: the API looks the conversation up before it exists.
-4. Select a step to see its details. A model call shows the model, the prompt's name and version, and the input and output tokens it used. The text of the question and the answer is never recorded: the model's telemetry has sensitive data turned off.
+   Red 404s from **cosmos** can be expected. Before it answers, the API reads the user's request count for this minute and token total for today, and Cosmos DB answers 404 for a record that hasn't been written yet.
+4. Select a step to see its details. A model call shows the model, the prompt's name and version, and the input and output tokens it used. The model spans don't carry the text of the question or the answer, because the model's telemetry has sensitive data turned off. That is about telemetry only: the API still saves each question and answer in Cosmos DB, as the conversation's history.
 
 ![The trace of one question in the Aspire dashboard: web, api, Cosmos DB, the MCP server, Ollama and Data API builder, in one waterfall](images/aspire-dashboard-trace.png)
 
 *One question on the `small` profile, the first after the app started, on the processor: 39 steps in 2 minutes 11 seconds. Everything in it comes from the synthetic sample data.*
 
-**Token usage.** Open **Metrics**, pick **api** in the list on the left, then the meter **AgenticAi.Models**, then `gen_ai.client.token.usage`. The graph shows the tokens each model call used over time. **Filters** below it split them by `gen_ai.token.type`, input or output, by operation, chat or embeddings, and by model. **Table** shows the numbers.
+**Token usage.** Open **Metrics**, pick **api** in the list on the left, then the meter **AgenticAi.Models**, then `gen_ai.client.token.usage`. It is a histogram, so the graph shows percentiles of the tokens per call over time, such as the median, not each call. **Filters** below it split them by `gen_ai.token.type`, input or output, by operation, chat or embeddings, and by model. **Table** shows the same values as numbers. For the input and output tokens of one call, open its model span in **Traces**, as in step 4 above.
 
 **Keep it on your computer.** The dashboard listens on `localhost` only and asks for the token. It shows logs, traces and settings, so never forward its port, put it behind a tunnel, or turn its login off. [Security](security.md#the-aspire-dashboard) says the same for Azure.
 

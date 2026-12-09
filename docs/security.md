@@ -78,7 +78,7 @@ In Azure the same port, `IContentGuard`, is served by Azure AI Content Safety, w
 
 The Aspire dashboard shows every resource's logs, traces and metrics, and the settings each app was started with. Those settings can include connection strings and other values that must stay private. **It must never be exposed publicly.**
 - **On your computer,** it starts with the app, listens on `localhost` only, and asks for a login token that is made for each run. Don't forward its port, put it behind a tunnel, or turn its login off.
-- **In Azure, it isn't deployed.** The apps send their telemetry to Application Insights, signed in with each service's managed identity, and the Terraform builds no dashboard. Never run it as a container app with public ingress, or put it behind the gateway.
+- **In Azure, it isn't deployed.** The .NET apps and jobs, and API Management, send their telemetry to Application Insights, signed in with their managed identities. Data API builder doesn't send any. The Container Apps environment sends the containers' console and system logs to Log Analytics. The Terraform builds no dashboard. Never run it as a container app with public ingress, or put it behind the gateway.
 - **Container Apps' built-in Aspire dashboard** isn't turned on for the environment. Microsoft's page says that anyone with Contributor or Owner on the environment can open it.
 
 ## OWASP Top 10 for LLM Applications, 2026
