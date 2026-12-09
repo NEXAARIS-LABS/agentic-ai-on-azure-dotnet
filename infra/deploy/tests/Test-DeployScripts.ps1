@@ -30,6 +30,8 @@ foreach ($file in 'Common.ps1', 'apps.json') { Copy-Item (Join-Path $repo "infra
 foreach ($file in 'Guard.ps1', 'deploy.ps1', 'teardown.ps1', 'bootstrap-state.ps1', 'preflight.ps1', 'leftovers.ps1') {
     Copy-Item (Join-Path $repo "infra/deploy/$file") $deploy
 }
+# A made-up global.json, so the .NET SDK checks don't depend on the repository's.
+'{ "sdk": { "version": "10.0.404", "rollForward": "latestFeature" } }' | Set-Content (Join-Path $work 'global.json')
 
 # Made-up ids, so a check can show that none of them is printed.
 $tenant = '11111111-1111-1111-1111-111111111111'
@@ -70,6 +72,10 @@ function Reset-Fake {
         [object[]] $SearchServices = @(),
         [object[]] $Accounts = @(),
         [bool] $StateExists = $false,
+        # What the tools print for their versions. $null means the tool isn't installed.
+        [object] $AzVersion = '2.85.0',
+        [AllowNull()] [string[]] $Sdks = @('10.0.405 [/usr/share/dotnet/sdk]', '11.0.100 [/usr/share/dotnet/sdk]'),
+        [object] $GitVersion = 'git version 2.56.0',
         # Calls that fail: Azure CLI calls matching these patterns, and Terraform commands with these names.
         [string[]] $AzFail = @(),
         [string[]] $TfFail = @()
@@ -78,7 +84,7 @@ function Reset-Fake {
         Tenant = $SignedIn; Default = $Default; Name = $Name; State = $State; Offer = $Offer; Spending = $Spending
         Deployed = $Deployed; Groups = $Groups; Resources = $Resources; DeletedAccounts = $DeletedAccounts
         DeletedGateways = $DeletedGateways; DeletedVaults = $DeletedVaults; Cosmos = $Cosmos; StateExists = $StateExists; SearchServices = $SearchServices; Accounts = $Accounts
-        AzFail = $AzFail; TfFail = $TfFail
+        AzFail = $AzFail; TfFail = $TfFail; AzVersion = $AzVersion; Sdks = $Sdks; GitVersion = $GitVersion
         # The stand-ins read the made-up ids from here: PowerShell looks a variable up through its callers' scopes,
         # so a name like $tenant would find the scripts' own variables and parameters first.
         Printed = $secretsInOutput
@@ -100,6 +106,30 @@ function global:Get-PlanKey([string] $Folder, [string] $File) { "$(Split-Path $F
 
 function ConvertTo-FakeJson($Value) { ConvertTo-Json -InputObject $Value -Depth 8 -Compress -AsArray:($Value -is [array]) }
 
+# What PowerShell throws for a command that isn't installed.
+function global:New-NotInstalled([string] $Tool) {
+    [Management.Automation.CommandNotFoundException]::new("The term '$Tool' is not recognized as a name of a cmdlet, function, script file, or executable program.")
+}
+
+# The .NET SDK's list of SDKs.
+function global:dotnet {
+    $global:LASTEXITCODE = 0
+    if ($null -eq $global:DeployFake.Sdks) { throw (New-NotInstalled 'dotnet') }
+    if ("$args" -eq '--list-sdks') { return $global:DeployFake.Sdks }
+    throw "The dotnet stand-in doesn't know: dotnet $args"
+}
+
+# Git's version. Anything else goes to the real Git, which the last check uses.
+function global:git {
+    $global:LASTEXITCODE = 0
+    if ("$args" -eq '--version') {
+        if ($null -eq $global:DeployFake.GitVersion) { throw (New-NotInstalled 'git') }
+        return $global:DeployFake.GitVersion
+    }
+    $real = Get-Command git -CommandType Application -ErrorAction Stop | Select-Object -First 1
+    & $real @args
+}
+
 # The Azure CLI.
 function global:az {
     $global:LASTEXITCODE = 0
@@ -107,6 +137,8 @@ function global:az {
     $call = @($args | ForEach-Object { "$_" })
     $fake.AzCalls.Add($call)
     $line = $call -join ' '
+    if ($null -eq $fake.AzVersion) { throw (New-NotInstalled 'az') }
+    if ($line -eq 'version --output json') { return ConvertTo-FakeJson @{ 'azure-cli' = $fake.AzVersion; 'azure-cli-core' = $fake.AzVersion; extensions = @{} } }
     if (@($fake.AzFail | Where-Object { $line -like $_ }).Count -gt 0) { $global:LASTEXITCODE = 1; return }
     $named = if ($call -contains '--subscription') { $call[[array]::IndexOf($call, '--subscription') + 1] } else { $null }
 
@@ -270,6 +302,7 @@ function Test-SubscriptionNamed {
     $bad = @($global:DeployFake.AzCalls | Where-Object {
             $line = $_ -join ' '
             if ($line -like 'account show --query *') { return $false }
+            if ($line -eq 'version --output json') { return $false }
             if ($line -like 'ad *') { return $false }
             if ($line -like 'rest *') { return -not $line.Contains("/subscriptions/$subscription") }
             $index = [array]::IndexOf($_, '--subscription')
@@ -584,6 +617,40 @@ try {
         $run.Exit -eq 1 -and $run.Output -like '*FAIL*Soft-deleted API Management*could not be read*' -and (Test-NothingPrinted $run.Text)
     }
 
+    Test-Case 'it shows each tool''s version and the version needed, and says Docker isn''t checked' {
+        Reset-Fake
+        $run = Invoke-Script 'preflight.ps1'
+        $run.Output -like '*PASS  Azure CLI : 2.85.0 (2.85.0 or later needed)*' -and
+        $run.Output -like '*PASS  .NET SDK : 10.0.405 (10.0.404 or a later 10.0 SDK needed, as global.json asks)*' -and
+        $run.Output -like '*PASS  Git : 2.56.0 (2.0 or later needed)*' -and
+        $run.Output -like '*INFO  Docker : not checked: the session doesn''t need it*' -and (Test-NothingPrinted $run.Text)
+    }
+
+    $tools = @(
+        @{ Name = 'Azure CLI'; Newer = @{ AzVersion = '2.94.1' }; Old = @{ AzVersion = '2.80.0' }; Missing = @{ AzVersion = $null }
+            Passed = '*PASS  Azure CLI : 2.94.1 (2.85.0 or later needed)*'; TooOld = '*FAIL  Azure CLI : 2.80.0 found; 2.85.0 or later is needed. Update it*'; NotFound = '*FAIL  Azure CLI : not found; 2.85.0 or later is needed*' },
+        @{ Name = '.NET SDK'; Newer = @{ Sdks = @('10.0.500 [/usr/share/dotnet/sdk]') }; Old = @{ Sdks = @('10.0.100 [/usr/share/dotnet/sdk]', '11.0.100 [/usr/share/dotnet/sdk]') }; Missing = @{ Sdks = $null }
+            Passed = '*PASS  .NET SDK : 10.0.500 (10.0.404 or a later 10.0 SDK needed*'; TooOld = '*FAIL  .NET SDK : 11.0.100, 10.0.100 found; 10.0.404 or a later 10.0 SDK is needed*'; NotFound = '*FAIL  .NET SDK : not found; 10.0.404 or a later 10.0 SDK is needed*' },
+        @{ Name = 'Git'; Newer = @{ GitVersion = 'git version 2.97.1.windows.1' }; Old = @{ GitVersion = 'git version 1.9.5' }; Missing = @{ GitVersion = $null }
+            Passed = '*PASS  Git : 2.97.1 (2.0 or later needed)*'; TooOld = '*FAIL  Git : 1.9.5 found; 2.0 or later is needed*'; NotFound = '*FAIL  Git : not found; 2.0 or later is needed*' }
+    )
+    foreach ($tool in $tools) {
+        $setup = $tool.Newer
+        Reset-Fake @setup
+        $run = Invoke-Script 'preflight.ps1'
+        Test-Case "$($tool.Name): present and new enough passes, with both versions" { $run.Exit -eq 0 -and $run.Output -like $tool.Passed -and (Test-NothingPrinted $run.Text) }
+
+        $setup = $tool.Old
+        Reset-Fake @setup
+        $run = Invoke-Script 'preflight.ps1'
+        Test-Case "$($tool.Name): present but too old fails, with both versions" { $run.Exit -eq 1 -and $run.Output -like $tool.TooOld -and (Test-NothingPrinted $run.Text) }
+
+        $setup = $tool.Missing
+        Reset-Fake @setup
+        $run = Invoke-Script 'preflight.ps1'
+        Test-Case "$($tool.Name): missing fails, with the version needed" { $run.Exit -eq 1 -and $run.Output -like $tool.NotFound -and (Test-NothingPrinted $run.Text) }
+    }
+
     Reset-Fake -Default $otherSubscription
     $run = Invoke-Script 'preflight.ps1'
     Test-Case 'it fails, and checks nothing more, when the default subscription is another one' {
@@ -673,7 +740,7 @@ try {
         $example.tenantId -eq '00000000-0000-0000-0000-000000000000' -and $example.subscriptionId -eq '00000000-0000-0000-0000-000000000000'
     }
 
-    if (-not (Get-Command git -ErrorAction SilentlyContinue)) {
+    if (-not (Get-Command git -CommandType Application -ErrorAction SilentlyContinue)) {
         Write-Host 'skip  git ignores the pin file, backend.hcl and saved plans : git is not on PATH'
     }
     else {
@@ -689,7 +756,7 @@ try {
 }
 finally {
     Remove-Item -Recurse -Force $work
-    Remove-Item function:global:az, function:global:terraform, function:global:Get-PlanKey -ErrorAction SilentlyContinue
+    Remove-Item function:global:az, function:global:terraform, function:global:Get-PlanKey, function:global:dotnet, function:global:git, function:global:New-NotInstalled -ErrorAction SilentlyContinue
     Remove-Variable DeployFake -Scope Global -ErrorAction SilentlyContinue
     foreach ($name in 'ARM_SUBSCRIPTION_ID', 'ARM_TENANT_ID', 'TF_VAR_subscription_id') {
         Remove-Item "env:$name" -ErrorAction SilentlyContinue

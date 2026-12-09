@@ -6,7 +6,9 @@ profile, and prints PASS, WARN, FAIL or INFO for each check.
 
 .DESCRIPTION
 It reads only. It checks:
-- the tools, and the same tenant and subscription guard as deploy.ps1, which also checks that the subscription is a
+- the tools the session needs, each with the version found and the version needed: Terraform, the Azure CLI, the
+  .NET SDK and Git. Not Docker, which the session doesn't need;
+- the same tenant and subscription guard as deploy.ps1, which also checks that the subscription is a
   Visual Studio one (its offer) with its spending limit on;
 - that you are an Owner of it, which creating role assignments and the policy definition needs;
 - that each resource provider is registered and offers its resource type in UK South;
@@ -47,17 +49,62 @@ function Test-InWorkload($Resource) {
     "$($Resource.id)" -match "/resourceGroups/rg-$($script:Workload)-[a-z]+-$($script:Location)-\d{3}/"
 }
 
+# What a tool prints, or Found = $false if it isn't installed. The tool is called rather than looked for, so a missing
+# one is told apart the way PowerShell reports it.
+function Invoke-Tool([string] $Tool, [string[]] $Arguments) {
+    try { return [pscustomobject]@{ Found = $true; Lines = @(& $Tool @Arguments 2>$null | ForEach-Object { "$_" }) } }
+    catch [Management.Automation.CommandNotFoundException] { return [pscustomobject]@{ Found = $false; Lines = @() } }
+}
+
+# PASS or FAIL for one tool, with the version found and the version needed.
+function Write-ToolCheck([string] $Name, $Run, [version] $Found, [version] $Needed, [string] $Fix) {
+    if (-not $Run.Found) { Write-Check FAIL $Name "not found; $Needed or later is needed. $Fix"; return }
+    if ($null -eq $Found) { Write-Check FAIL $Name "its version could not be read; $Needed or later is needed"; return }
+    if ($Found -ge $Needed) { Write-Check PASS $Name "$Found ($Needed or later needed)" }
+    else { Write-Check FAIL $Name "$Found found; $Needed or later is needed. $Fix" }
+}
+
+function ConvertTo-Version([string] $Text) {
+    $parsed = $null
+    if ([version]::TryParse($Text, [ref]$parsed)) { return $parsed }
+    return $null
+}
+
 Write-Host 'Tools'
 $terraform = Get-Command terraform -ErrorAction SilentlyContinue
 if (-not $terraform) {
-    Write-Check FAIL 'Terraform' 'not found: winget install Hashicorp.Terraform'
+    Write-Check FAIL 'Terraform' 'not found; 1.17 or later 1.x is needed. winget install Hashicorp.Terraform'
 }
 else {
     $version = ((& terraform version -json 2>$null) | Out-String | ConvertFrom-Json).terraform_version
     $parsed = $null
-    if ([version]::TryParse("$version", [ref]$parsed) -and $parsed.Major -eq 1 -and $parsed.Minor -ge 17) { Write-Check PASS 'Terraform' $version }
+    if ([version]::TryParse("$version", [ref]$parsed) -and $parsed.Major -eq 1 -and $parsed.Minor -ge 17) { Write-Check PASS 'Terraform' "$version (1.17 or later 1.x needed)" }
     else { Write-Check FAIL 'Terraform' "$version found; 1.17 or later 1.x is needed" }
 }
+
+# The version the Entra ID scripts were run with against a real tenant. Nothing older has been tried.
+$az = Invoke-Tool az @('version', '--output', 'json')
+$azVersion = if ($az.Found) { try { ConvertTo-Version (($az.Lines -join "`n") | ConvertFrom-Json).'azure-cli' } catch { $null } }
+Write-ToolCheck 'Azure CLI' $az $azVersion ([version]'2.85.0') 'Update it with az upgrade, or install it: https://learn.microsoft.com/cli/azure/install-azure-cli'
+
+# global.json names the SDK, and its rollForward allows a later SDK of the same major and minor version, not a newer
+# major one. dotnet user-secrets needs it: the variables (runbook step 6) and verify.ps1 read the AppHost's secrets.
+$wanted = [version]((Get-Content (Join-Path $script:DeployRoot 'global.json') -Raw | ConvertFrom-Json).sdk.version)
+$dotnet = Invoke-Tool dotnet @('--list-sdks')
+$sdks = @($dotnet.Lines | ForEach-Object { ($_ -split ' ')[0] } | Where-Object { $_ -match '^\d+\.\d+\.\d+$' } | ForEach-Object { [version]$_ } | Sort-Object -Descending)
+$usable = @($sdks | Where-Object { $_.Major -eq $wanted.Major -and $_.Minor -eq $wanted.Minor -and $_ -ge $wanted })
+$sdkNeeded = "$wanted or a later $($wanted.Major).$($wanted.Minor) SDK is needed, as global.json asks"
+if (-not $dotnet.Found) { Write-Check FAIL '.NET SDK' "not found; $sdkNeeded. Install the .NET $($wanted.Major) SDK" }
+elseif ($usable.Count -gt 0) { Write-Check PASS '.NET SDK' "$($usable[0]) ($($sdkNeeded -replace ' is needed', ' needed'))" }
+elseif ($sdks.Count -eq 0) { Write-Check FAIL '.NET SDK' "no SDK found; $sdkNeeded. Install the .NET $($wanted.Major) SDK" }
+else { Write-Check FAIL '.NET SDK' "$($sdks -join ', ') found; $sdkNeeded. Install the .NET $($wanted.Major) SDK" }
+
+# The session uses Git only for git pull and git check-ignore, which every Git 2 has.
+$git = Invoke-Tool git @('--version')
+$gitVersion = if (($git.Lines -join ' ') -match 'git version (\d+\.\d+(?:\.\d+)?)') { ConvertTo-Version $Matches[1] }
+Write-ToolCheck 'Git' $git $gitVersion ([version]'2.0') 'Install or update it: https://git-scm.com/downloads'
+
+Write-Check INFO 'Docker' 'not checked: the session doesn''t need it. Terraform and these scripts run without it, and GitHub Actions builds the images'
 
 Write-Host ''
 Write-Host 'Tenant and subscription'
