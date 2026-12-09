@@ -51,6 +51,29 @@ In Azure the same port, `IContentGuard`, is served by Azure AI Content Safety, w
 
 [Decision 21](adr/0021-sign-in-and-roles.md) explains why each hop trusts a service identity rather than passing the user's token on.
 
+## Network exposure in the demo profile
+
+**This is a compromise of the demo profile.** It has no virtual network, so its services keep their public network endpoints, and Azure SQL lets in every Azure service. That keeps a session cheap and quick to deploy and tear down.
+
+**What still protects each service:** keys and local sign-in are turned off everywhere, so every service refuses a caller without an Entra ID identity and a role.
+
+**The secure profile** turns public network access off on the services that have that setting. It documents the virtual network, private endpoints and private DNS it would need, but it is validate-only, so none of them is built ([decision 27](adr/0027-deployment-and-region.md)).
+
+| Service | Reachable over the network from | What still stops a caller | The secure profile, as built |
+|---|---|---|---|
+| Azure SQL | **Any Azure service, in any tenant, not only this deployment.** The firewall rule `AllowAllWindowsAzureIps` (`0.0.0.0`) lets in all of Azure's shared addresses, because Container Apps without a virtual network connects from them. It doesn't let in the internet beyond Azure | Entra ID sign-in only, with no SQL logins. Only the migrator's identity, which is the administrator, and Data API builder's identity have users in the database | Public access off, and no firewall rule |
+| Storage | The internet | Shared keys off, no anonymous blob access, and Entra ID roles only | Public access off |
+| Key Vault | The internet. The network rules allow everything, and trusted Azure services aren't let through as an exception | Azure role-based access only, with no access policies | Public access off, and the network rules deny |
+| Cosmos DB | The internet | Keys off, and Entra ID data roles only | Public access off |
+| AI Search | The internet | Keys off, and Entra ID roles only | Public access off |
+| Foundry | The internet | Keys off. Only the gateway's identity has a role ([decision 28](adr/0028-gateway-tier.md)) | Public access off |
+| Content Safety | The internet | Keys off, and Entra ID roles only | Public access off |
+| Document Intelligence | The internet | Keys off, and Entra ID roles only | Public access off |
+| Log Analytics and Application Insights | The internet, to send and query telemetry | Local authentication off, so Entra ID only | Unchanged: the profile's setting doesn't cover them |
+| API Management | The internet, by design: it is the front door | Each API checks the caller's Entra ID token, and limits each caller | Unchanged |
+| Container Apps: the web app and the API | The internet, through external ingress | The web app needs an Entra ID sign-in. The API needs a token for it, checks roles and keeps its own limits. It has public ingress because API Management Basic v2 can't reach into an environment without a virtual network | Unchanged: closing the API's ingress needs the virtual network that isn't built |
+| Container Apps: the MCP server and Data API builder | Only inside the Container Apps environment, through internal ingress | The MCP server accepts only the API's token, and Data API builder only the MCP server's | Unchanged |
+
 ## OWASP Top 10 for LLM Applications, 2026
 
 ### LLM01:2026 Prompt Injection

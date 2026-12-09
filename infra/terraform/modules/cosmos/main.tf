@@ -56,7 +56,7 @@ variable "data_contributors" {
 resource "azurerm_cosmosdb_account" "main" {
   # checkov:skip=CKV_AZURE_99: The demo profile allows public access, with Entra ID still required. The secure profile turns it off.
   # checkov:skip=CKV_AZURE_100: Customer-managed keys are out of scope. Microsoft-managed keys encrypt the data at rest.
-  # checkov:skip=CKV2_AZURE_57: Private endpoints come in stage 6.
+  # checkov:skip=CKV2_AZURE_57: Private endpoints are documented for the secure profile, not built.
   # checkov:skip=CKV_AZURE_140: A false positive. Checkov looks for local_authentication_disabled, which azurerm 5 renamed to local_authentication_enabled. It is false here.
   name                = var.account_name
   resource_group_name = var.resource_group_name

@@ -1,8 +1,9 @@
 # The apps and jobs, from the images that .github/workflows/images.yml publishes. Every app scales to zero. The web
 # app and the API have external ingress: the web app for people, the API so that API Management Basic v2, which has
 # no way into an environment without a virtual network, can reach it. The web app calls the API through the gateway's
-# chat API, as any other caller does. The API still needs a user's token, and keeps its own limits. The MCP server and Data API builder are reachable only inside the environment. The secure profile
-# closes the API's public ingress.
+# chat API, as any other caller does. The API still needs a user's token, and keeps its own limits. The MCP server and
+# Data API builder are reachable only inside the environment. Closing the API's public ingress needs the virtual
+# network that the secure profile documents but doesn't build, so both profiles have it.
 locals {
   app_names = { for app in ["web", "api", "mcp", "dab"] : app => "${module.naming.container_app}-${app}" }
   job_names = { for job in ["indexer", "migrator"] : job => "${module.naming.container_app_job}-${job}" }

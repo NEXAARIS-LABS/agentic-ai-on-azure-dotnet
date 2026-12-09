@@ -50,21 +50,23 @@ variable "container" {
 resource "azurerm_storage_account" "main" {
   # checkov:skip=CKV_AZURE_33: The account has no queues.
   # checkov:skip=CKV2_AZURE_1: Microsoft-managed keys are enough for these documents.
-  # checkov:skip=CKV2_AZURE_33: Private endpoints come in stage 6.
+  # checkov:skip=CKV2_AZURE_33: Private endpoints are documented for the secure profile, not built.
+  # checkov:skip=CKV_AZURE_59: The demo profile allows public network access, with shared keys off and an Entra ID role required. The secure profile turns it off.
   name                = var.name
   resource_group_name = var.resource_group_name
   location            = var.location
   tags                = var.tags
 
-  account_tier                      = "Standard"
-  account_replication_type          = var.replication
-  shared_access_key_enabled         = false
-  allow_nested_items_to_be_public   = false
-  default_to_oauth_authentication   = true
-  local_user_enabled                = false
-  https_traffic_only_enabled        = true
-  min_tls_version                   = "TLS1_2"
-  public_network_access_enabled     = var.public_network_access
+  account_tier                    = "Standard"
+  account_replication_type        = var.replication
+  shared_access_key_enabled       = false
+  allow_nested_items_to_be_public = false
+  default_to_oauth_authentication = true
+  local_user_enabled              = false
+  https_traffic_only_enabled      = true
+  min_tls_version                 = "TLS1_2"
+  # azurerm 5.x deprecates public_network_access_enabled for storage accounts in favour of this setting.
+  public_network_access             = var.public_network_access ? "Enabled" : "Disabled"
   infrastructure_encryption_enabled = true
 
   blob_properties {

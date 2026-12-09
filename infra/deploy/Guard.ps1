@@ -230,9 +230,28 @@ function Invoke-Terraform {
     if ($Command -in 'init', 'plan', 'apply') { $call += '-input=false' }
     $call += $Arguments
 
-    & terraform @call 2>&1 | ForEach-Object { "$_" } | Write-Safe
+    Use-Utf8Output { & terraform @call 2>&1 | ForEach-Object { "$_" } | Write-Safe }
     if ($LASTEXITCODE -ne 0) {
         throw "terraform $Command failed in the $Part configuration. Its output above says why."
+    }
+}
+
+# Terraform writes UTF-8, such as the line it draws under a heading. PowerShell reads a program's output in the
+# console's encoding, which on Windows is often an older code page that turns those characters into others, so the
+# output is read as UTF-8 while the block runs, and the console's encoding is put back afterwards.
+function Use-Utf8Output([scriptblock] $Block) {
+    $previous = [Console]::OutputEncoding
+    $changed = $false
+    try {
+        [Console]::OutputEncoding = [Text.UTF8Encoding]::new($false)
+        $changed = $true
+    }
+    catch {
+        Write-Verbose "The console's encoding can't be changed here, so it stays $($previous.WebName)."
+    }
+    try { . $Block }
+    finally {
+        if ($changed) { [Console]::OutputEncoding = $previous }
     }
 }
 
@@ -244,7 +263,7 @@ function Get-TerraformFolder([string] $Part) {
 # The saved plan, as JSON, without printing it.
 function Get-PlanJson([string] $Part, [string] $PlanFile) {
     $folder = Get-TerraformFolder $Part
-    $json = & terraform "-chdir=$folder" show -json $PlanFile 2>$null
+    $json = Use-Utf8Output { & terraform "-chdir=$folder" show -json $PlanFile 2>$null }
     if ($LASTEXITCODE -ne 0 -or -not $json) {
         throw "Terraform couldn't read the saved plan $PlanFile. Make a new one."
     }
@@ -327,10 +346,15 @@ function Write-TeardownCommands {
 }
 
 # What a deploy prints when it ends, whether it finished or stopped part-way: the time, so the hours API Management has
-# been billed can be counted, the cost warning and the exact commands to tear down.
-function Write-SessionEnd([ValidateSet('finished', 'stopped')] [string] $Outcome) {
+# been billed can be counted, the cost warning and the exact commands to tear down. A plan only ends with the time,
+# because it deploys nothing.
+function Write-SessionEnd([ValidateSet('finished', 'stopped', 'planned')] [string] $Outcome) {
     $now = [DateTimeOffset]::Now
     Write-Host ''
+    if ($Outcome -eq 'planned') {
+        Write-Host ("Plan finished at {0:HH:mm} on {0:d MMMM yyyy} (UTC{0:zzz}). Nothing was deployed." -f $now)
+        return
+    }
     Write-Host ("Deploy {0} at {1:HH:mm} on {1:d MMMM yyyy} (UTC{1:zzz})." -f $Outcome, $now)
     Write-CostWarning
     Write-TeardownCommands

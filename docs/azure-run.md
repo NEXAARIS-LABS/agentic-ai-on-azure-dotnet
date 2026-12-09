@@ -2,6 +2,25 @@
 
 Nothing has been deployed yet. This page will hold the evidence from the first session on Azure: what was deployed, what it cost according to Cost Management, and the result of each check. Every id, domain and name will be hidden. The steps are in the README's [Deploy to Azure](../README.md#deploy-to-azure) section.
 
+## Rehearsal: runbook steps 1 to 9, 9 December 2026
+
+These steps create nothing billed by the hour. The only thing they leave in Azure is the Terraform state storage, kept for the session. The maintainer ran them. All passed, and the scripts hid every id, domain and name in their output.
+
+| Step | Result | Time |
+|---|---|---|
+| 1. The test clients' secrets | Passed | Not recorded |
+| 2. The images | Published from commit `f811c50`. All six pull without credentials, and an inspection found no secrets, tenant ids or client ids in them | Not recorded |
+| 3 to 5. Sign in, select and pin the subscription | Passed | Not recorded |
+| 6. The variables | Passed | Not recorded |
+| 7. The preflight | PASS for every check | Not recorded |
+| 8. The state storage | Created | Not recorded |
+| 9. The plan | 80 to create, 0 to change, 0 to replace, 0 to delete | About as long as the 3 to 5 minutes estimated. Not timed exactly |
+
+**Found in the rehearsal, and fixed:**
+- **The plan's ending:** a plan ended with "Deploy finished", the cost warning and the teardown commands, although nothing had been deployed. It now ends with "Plan finished". Only an apply prints "Deploy finished", the warning and the teardown commands.
+- **Terraform's separator line** was garbled in a Windows console. PowerShell read Terraform's UTF-8 output in the console's older code page. The scripts now read Terraform's output as UTF-8.
+- **The storage account's network setting:** it used `public_network_access_enabled`, which azurerm 5.x deprecates for storage accounts, and now uses `public_network_access`.
+
 ## Must confirm on Azure
 
 The documentation and the offline tests can't settle these. Each is checked in the first session. If a check fails, the session stops there and the maintainer decides what to change. No setting is loosened to get past it.

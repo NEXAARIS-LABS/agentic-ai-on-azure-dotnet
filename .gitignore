@@ -18,6 +18,9 @@ secrets.json
 *.tfplan
 backend.hcl
 *.auto.tfvars
+# Terraform writes these when it crashes, and they can hold values from the run.
+crash.log
+crash.*.log
 
 # Tools
 .claude/
