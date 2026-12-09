@@ -51,16 +51,16 @@ Steps 1 to 9 cost nothing, or pennies, so you can run them on an earlier day to 
 - **On the day itself:** start again at step 3, in a new window, set the variables (step 6) again, and **run step 9 again before step 10.** `deploy.ps1 -Apply` applies the last saved plan as it stands, with the image tag and settings it was made with.
 - **If the rehearsal stops at a FAIL,** paste its output. Nothing billed has been created, so there is nothing to tear down apart from the state storage.
 
-**The tools, and what checks them.** The preflight (step 7) checks only some of them. `pwsh infra/doctor.ps1` checks PowerShell, the .NET SDK, Git and Docker.
+**The tools, and what checks them.** The preflight (step 7) checks every tool the session needs, and prints PASS or FAIL with the version it found and the version needed. It doesn't check Docker, because the session doesn't need it, and it says so.
 
-| Tool | Version | Does the preflight check it? | Check it yourself |
+| Tool | Version needed | What the preflight checks | Check it yourself |
 |---|---|---|---|
-| PowerShell | 7.2 or later | Yes, in effect: every script, the preflight included, refuses to start on an older version | `pwsh --version` |
-| Terraform | 1.17 or a later 1.x, as `required_version = "~> 1.17"` in the Terraform asks | Yes: it fails and shows the version it found | `terraform version` |
-| Azure CLI | No minimum is set. The Entra ID scripts were tested with 2.85 | Partly: that it is installed and signed in to the pinned tenant and subscription. Not its version | `az version` |
-| .NET SDK | 10.0.404 or a later 10.0 SDK, as `global.json` asks | No. `dotnet user-secrets` needs it in steps 1 and 6, and so does `verify.ps1` | `dotnet --list-sdks` |
-| Git | Any recent version | No. Needed for `git pull` and for step 5's check that git ignores the file | `git --version` |
-| Docker | Not needed for the session. Terraform and the scripts run without it, and GitHub Actions builds the images | No | – |
+| PowerShell | 7.2 or later | Every script, the preflight included, refuses to start on an older version | `pwsh --version` |
+| Terraform | 1.17 or a later 1.x, as `required_version = "~> 1.17"` in the Terraform asks | Its version, and that it is installed | `terraform version` |
+| Azure CLI | 2.85 or later: the version the Entra ID scripts ran with against a real tenant. Nothing older has been tried | Its version, and that it is installed and signed in to the pinned tenant and subscription | `az version` |
+| .NET SDK | 10.0.404 or a later 10.0 SDK, as `global.json` asks. A newer major version, such as 11, doesn't count | Its version, and that it is installed. `dotnet user-secrets` needs it in steps 1 and 6, and so does `verify.ps1` | `dotnet --list-sdks` |
+| Git | 2.0 or later. The session uses only `git pull` and `git check-ignore`, which every Git 2 has | Its version, and that it is installed | `git --version` |
+| Docker | Not needed for the session. Terraform and the scripts run without it, and GitHub Actions builds the images | Nothing: it prints "Docker : not checked" with the reason | – |
 
 ## 1. Sign in and check
 
