@@ -18,6 +18,7 @@ The documentation and the offline tests can't settle these. Each is checked in t
 | The migrator keeps an Entra user who already exists in the database, instead of failing on it. | A second run of the migrator job succeeds. | Stop and report the error. |
 | The web app signs in through its federated credential, with no client secret. | Sign-in in the browser succeeds after `setup.ps1 -Azure`. | Stop and report Entra ID's error code. Don't add a client secret. |
 | `session.ps1` finds a failed job's log lines in `ContainerAppConsoleLogs` by the execution's name. The table's reference doesn't say which column names a job's replica. | A failed job shows its last lines, or `-LogsOnly` does a few minutes later. | Read the log in the portal instead, and report which column held the name. |
+| The gateway's own request is in the same trace as the API's, through W3C trace context. Microsoft's page on API Management and Application Insights says it logs a request for every incoming call, but not what role name it gives it, so `verify.ps1` counts any request in the trace that comes from none of the apps as the gateway's. | The trace check shows at least one gateway request. | Report the services the check found. Don't change the gateway's diagnostic settings without asking. |
 | The API's and the MCP server's managed identities get tokens that carry their app roles. | A data question is answered, from the API through the MCP server to Data API builder. | Stop and report the error. Don't loosen the role checks. |
 
 ## Not checked directly on Azure

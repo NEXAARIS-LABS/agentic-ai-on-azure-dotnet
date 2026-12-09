@@ -116,13 +116,19 @@ The rate-limit check in step 15 leaves the documents and data test client thrott
 ```powershell
 $rg = terraform -chdir=infra/terraform output -raw resource_group_name
 az policy state summarize --resource-group $rg --query "results.{nonCompliantResources:nonCompliantResources, nonCompliantPolicies:nonCompliantPolicies}" --output json
-# A storage account with public blob access, which the policy must refuse. Prints True if it was refused.
+# A storage account that breaks only the public blob access policy: it has every mandatory tag, a UK region and no
+# shared keys, so no other policy refuses it. Prints True only if the refusal names that policy. The error itself holds
+# ids, so it stays in $refusal and isn't printed.
 $name = "stdeny$(Get-Random -Minimum 100000 -Maximum 999999)"
-az storage account create --name $name --resource-group $rg --location uksouth --sku Standard_LRS --allow-blob-public-access true --allow-shared-key-access false --only-show-errors 2>&1 |
-    Select-String -Pattern 'RequestDisallowedByPolicy' -Quiet
+$refusal = az storage account create --name $name --resource-group $rg --location uksouth --sku Standard_LRS `
+    --allow-blob-public-access true --allow-shared-key-access false `
+    --tags app=agenticai env=demo criticality=low costcenter=demo opsteam=demo --only-show-errors 2>&1 | Out-String
+$refusal -match 'RequestDisallowedByPolicy' -and $refusal -match '4fa4b6c0-31ca-4c0d-b10d-24b96f62a751|deny-public-blob-access'
 ```
 
-A new deployment's compliance can take up to 30 minutes to appear. If the counts are empty, run `az policy state trigger-scan --resource-group $rg` and try again later. If the deny test prints `False` instead of `True`, the account may have been created: delete it at once with **[Azure]** `az storage account delete --name $name --resource-group $rg --yes`, so that it can't block the teardown, and tell me.
+`4fa4b6c0-31ca-4c0d-b10d-24b96f62a751` is the id of Azure's built-in policy "Storage account public access should be disallowed", the same for everyone, and `deny-public-blob-access` is its name in `infra/policy/main.tf`.
+
+A new deployment's compliance can take up to 30 minutes to appear. If the counts are empty, run `az policy state trigger-scan --resource-group $rg` and try again later. If the deny test prints `False` instead of `True`, run `[bool](az storage account show --name $name --resource-group $rg --query name --output tsv 2>$null)`. If that prints `True`, the account was created: delete it at once with **[Azure]** `az storage account delete --name $name --resource-group $rg --yes`, so that it can't block the teardown. Either way, tell me, and don't print `$refusal`: it holds the subscription id.
 
 ## 5. The evaluation, on your go
 

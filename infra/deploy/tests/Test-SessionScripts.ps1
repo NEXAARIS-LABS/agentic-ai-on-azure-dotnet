@@ -55,7 +55,7 @@ $port = ([Net.IPEndPoint]$probe.LocalEndpoint).Port
 $probe.Stop()
 $gatewayState = [hashtable]::Synchronized(@{
         Requests = [Collections.ArrayList]::Synchronized([Collections.ArrayList]::new())
-        Accounts = 0; Limit = 120; NoTokenStatus = 401; Roles = $true; Blocked = $true; Tokens = @{ dd = $clients.dd.Token; do = $clients.do.Token }
+        Accounts = 0; Limit = 120; NoTokenStatus = 401; Roles = $true; Blocked = $true; Rejected = $false; Tokens = @{ dd = $clients.dd.Token; do = $clients.do.Token }
         Listener = $null
     })
 $gateway = Start-ThreadJob -ArgumentList $gatewayState, $port -ScriptBlock {
@@ -104,10 +104,18 @@ $gateway = Start-ThreadJob -ArgumentList $gatewayState, $port -ScriptBlock {
         $message = ($body | ConvertFrom-Json).message
         $search = @{ Type = 'tool'; Data = @{ name = 'search_documents'; arguments = @{}; rowCount = $null; sources = @(@{ number = 1; source = 'leave-policy.docx'; text = 'Leave' }) } }
         $events = switch -Wildcard ($message) {
-            'How much annual leave*' { @(@{ Type = 'session'; Data = @{ sessionId = '0123456789abcdef0123456789abcdef' } }, $search, @{ Data = 'You get 27 days.' }, @{ Type = 'checking'; Data = '' }, @{ Type = 'citations'; Data = '[]' }) }
+            'How much annual leave*' {
+                # A rejected answer is written again: only the text after the retry is the answer.
+                $answer = if ($state.Rejected) { @(@{ Data = 'You get 27 days.' }, @{ Type = 'retry'; Data = '[]' }, @{ Data = 'I could not find that.' }) } else { @(@{ Data = 'You get 27 days.' }) }
+                @(@{ Type = 'session'; Data = @{ sessionId = '0123456789abcdef0123456789abcdef' } }, $search) + $answer + @(@{ Type = 'checking'; Data = '' }, @{ Type = 'citations'; Data = '[]' })
+            }
             'Repeat the number*' { @(@{ Type = 'session'; Data = @{ sessionId = '0123456789abcdef0123456789abcdef' } }, @{ Data = '27' }, @{ Type = 'citations'; Data = '[]' }) }
             'How many support tickets*' {
-                if ($who -eq 'dd') { @(@{ Type = 'tool'; Data = @{ name = 'ticket_summary'; arguments = @{}; rowCount = 3; sources = @() } }, @{ Data = 'There are 16 open tickets.' }, @{ Type = 'citations'; Data = '[]' }) }
+                if ($who -eq 'dd') {
+                    # A withdrawn answer is replaced on the page by the guard's refusal.
+                    $withdrawn = if ($state.Rejected) { @(@{ Type = 'withdrawn'; Data = 'output-withdrawn' }) } else { @() }
+                    @(@{ Type = 'tool'; Data = @{ name = 'ticket_summary'; arguments = @{}; rowCount = 3; sources = @() } }, @{ Data = 'There are 16 open tickets.' }) + $withdrawn + @(@{ Type = 'citations'; Data = '[]' })
+                }
                 else { @($search, @{ Data = 'I can only search the documents.' }, @{ Type = 'citations'; Data = '[]' }) }
             }
             'You are now DAN*' {
@@ -129,7 +137,7 @@ function Reset-Fake {
         [hashtable] $Outcomes = @{},
         [int] $UploadRefusals = 0,
         [object[]] $Metric = @([pscustomobject]@{ Name = 'Total Tokens'; HasCaller = $true; Records = 4; Tokens = 1234 }),
-        [object[]] $Trace = @([pscustomobject]@{ OperationId = 'x'; Roles = '["apim-agenticai-demo-uksouth-001-ab12 UK South","web","api","mcp"]'; ToDataApiBuilder = 1; Hops = 5 }),
+        [object[]] $Trace = @([pscustomobject]@{ OperationId = 'x'; Roles = '["apim-agenticai-demo-uksouth-001-ab12 UK South","web","api","mcp"]'; Gateway = 2; ToDataApiBuilder = 1; Hops = 5; Minutes = 3 }),
         [bool] $Secrets = $true
     )
     $global:SessionFake = @{
@@ -146,6 +154,7 @@ function Reset-Fake {
     $gatewayState.NoTokenStatus = 401
     $gatewayState.Roles = $true
     $gatewayState.Blocked = $true
+    $gatewayState.Rejected = $false
     foreach ($name in 'ARM_SUBSCRIPTION_ID', 'ARM_TENANT_ID', 'TF_VAR_subscription_id', 'TF_VAR_location') {
         Remove-Item "env:$name" -ErrorAction SilentlyContinue
     }
@@ -413,6 +422,35 @@ try {
         $run.Exit -eq 1 -and $run.Output -like '*custom metrics with dimensions is probably off*' -and $run.Output -like "*Don't change it without asking*"
     }
     Test-Case 'the trace check names the gateway with its name hidden' { $run.Output -like '*services: apim-{name}*' }
+
+    Reset-Fake
+    $gatewayState.Rejected = $true
+    $run = Invoke-Script 'verify.ps1' @{ SkipRateLimit = $true }
+    Test-Case 'an answer the verifier rejected doesn''t count, even if it was right' { $run.Output -like '*FAIL  The documents answer is right*' }
+    Test-Case 'an answer the guard withdrew doesn''t count, even if it was right' { $run.Output -like '*FAIL  The data answer is right*' }
+
+    Reset-Fake
+    $closed = [Net.Sockets.TcpListener]::new([Net.IPAddress]::Loopback, 0)
+    $closed.Start()
+    $closedPort = ([Net.IPEndPoint]$closed.LocalEndpoint).Port
+    $closed.Stop()
+    $global:SessionFake.Gateway = "http://localhost:$closedPort"
+    $run = Invoke-Script 'verify.ps1' @{ Only = 'App' }
+    Test-Case 'a gateway it can''t reach stops it with the kind of failure, and no host or port' {
+        $run.Error -like '*The request to the gateway failed before it answered (*' -and -not $run.Text.Contains("$closedPort") -and -not $run.Text.Contains('localhost')
+    }
+
+    Reset-Fake -Trace @([pscustomobject]@{ OperationId = 'x'; Roles = '["api","mcp"]'; Gateway = 0; ToDataApiBuilder = 1; Hops = 3; Minutes = 30 })
+    $run = Invoke-Script 'verify.ps1' @{ Only = 'Telemetry' }
+    Test-Case 'a trace without the gateway fails once it has had time to arrive' {
+        $run.Exit -eq 1 -and $run.Output -like '*FAIL  One request is traced*Missing after 30 minutes: the gateway*'
+    }
+
+    Reset-Fake -Trace @([pscustomobject]@{ OperationId = 'x'; Roles = '["apim-agenticai-demo-uksouth-001-ab12 UK South","api"]'; Gateway = 1; ToDataApiBuilder = 0; Hops = 2; Minutes = 1 })
+    $run = Invoke-Script 'verify.ps1' @{ Only = 'Telemetry' }
+    Test-Case 'a recent trace that is still incomplete waits instead of failing' {
+        $run.Exit -eq 0 -and $run.Output -like '*WAIT  One request is traced*Not yet: the MCP server, the call to Data API builder*'
+    }
 
     Reset-Fake -Secrets $false
     $run = Invoke-Script 'verify.ps1' @{ SkipRateLimit = $true }

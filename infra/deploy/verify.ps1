@@ -113,7 +113,24 @@ function Send-Request {
         }
         finally { $response.Dispose() }
     }
+    catch {
+        throw (Get-TransportFailure $_.Exception)
+    }
     finally { $request.Dispose() }
+}
+
+# What went wrong on the way to the gateway, by kind only. The exception's own text names the host and port, so it is
+# never shown.
+function Get-TransportFailure([Exception] $Exception) {
+    for ($inner = $Exception; $inner; $inner = $inner.InnerException) {
+        if ($inner -is [Net.Http.HttpRequestException]) {
+            return "The request to the gateway failed before it answered ($($inner.HttpRequestError)). Check the network, then run verify.ps1 again."
+        }
+        if ($inner -is [TimeoutException] -or $inner -is [Threading.Tasks.TaskCanceledException]) {
+            return 'The gateway gave no answer within four minutes. Run verify.ps1 again; if it happens twice, stop and paste this output.'
+        }
+    }
+    return "The request to the gateway failed before it answered ($($Exception.GetType().Name))."
 }
 
 # Splits a reply of server-sent events into its events. Text has no event name, so it is "message".
@@ -138,11 +155,23 @@ function Invoke-Question([string] $Token, [string] $Question, [string] $SessionI
     $response = Send-Request -Method POST -Url "$($script:Chat)chat" -Token $Token -Json @{ message = $Question; sessionId = $SessionId }
     $events = if ($response.Status -eq 200) { @(ConvertFrom-Sse $response.Body) } else { @() }
     $session = @($events | Where-Object Type -eq 'session' | ForEach-Object { ($_.Data | ConvertFrom-Json).sessionId }) | Select-Object -First 1
+    # Read in order, as the page does: a retry means the verifier rejected the answer and a new one follows, and a
+    # withdrawal means the guard blocked the finished answer. Either way the text so far is no longer the answer.
+    $text = [Text.StringBuilder]::new()
+    $notices = [Collections.Generic.List[string]]::new()
+    foreach ($item in $events) {
+        switch ($item.Type) {
+            'message' { [void]$text.Append($item.Data) }
+            'retry' { [void]$text.Clear() }
+            'withdrawn' { [void]$text.Clear(); $notices.Add("$($item.Data)") }
+            'notice' { $notices.Add("$($item.Data)") }
+        }
+    }
     return [pscustomobject]@{
         Status    = $response.Status
-        Text      = -join @($events | Where-Object Type -eq 'message' | ForEach-Object Data)
+        Text      = $text.ToString()
         Tools     = @($events | Where-Object Type -eq 'tool' | ForEach-Object { $_.Data | ConvertFrom-Json })
-        Notices   = @($events | Where-Object Type -eq 'notice' | ForEach-Object Data)
+        Notices   = @($notices)
         SessionId = $session
     }
 }
@@ -273,23 +302,47 @@ AppMetrics
         Add-Result 'The gateway records the tokens each caller used' FAIL 'recorded without the Caller dimension: custom metrics with dimensions is probably off in Application Insights (docs/azure-run.md). Don''t change it without asking'
     }
 
+    # Type is the name of the table each row came from. The gateway's requests are the ones from no app of ours: the
+    # role name API Management gives them isn't documented (docs/azure-run.md), so they aren't matched by name.
     $trace = @(Invoke-LogQuery -WorkspaceId $workspace -Query @'
+let apps = dynamic(["web", "api", "mcp", "indexer", "migrator"]);
 let calls = AppRequests | where AppRoleName == "api" | distinct OperationId;
 union AppRequests, AppDependencies
 | where OperationId in (calls)
-| summarize Roles = make_set(AppRoleName), ToDataApiBuilder = countif(Type == "AppDependencies" and Target contains "-dab.") by OperationId
-| extend Hops = array_length(Roles) + iff(ToDataApiBuilder > 0, 1, 0)
-| top 1 by Hops desc
+| summarize Roles = make_set(AppRoleName),
+    Gateway = countif(Type == "AppRequests" and AppRoleName !in (apps)),
+    ToDataApiBuilder = countif(Type == "AppDependencies" and Target contains "-dab."),
+    Latest = max(TimeGenerated)
+    by OperationId
+| extend Hops = array_length(Roles) + iff(ToDataApiBuilder > 0, 1, 0), Minutes = datetime_diff("minute", now(), Latest)
+| top 1 by Hops desc, Latest desc
 '@)
+    $check = 'One request is traced across the gateway, the API, the MCP server and Data API builder'
     if ($trace.Count -eq 0) {
-        Add-Result 'One request is traced across the services' WAIT 'no trace yet: traces arrive a few minutes late. Run verify.ps1 -Only Telemetry in five minutes'
+        Add-Result $check WAIT 'no trace yet: traces arrive a few minutes late. Run verify.ps1 -Only Telemetry in five minutes'
         return
     }
-    $roles = @($trace[0].Roles | ForEach-Object { "$_" })
-    if ($trace[0].Roles -is [string]) { $roles = @($trace[0].Roles | ConvertFrom-Json) }
-    $complete = $roles -contains 'api' -and $roles -contains 'mcp' -and [int]$trace[0].ToDataApiBuilder -gt 0
-    $web = if ($roles -contains 'web') { 'the web app is in it' } else { 'the web app is not: ask a question in the browser, then run -Only Telemetry' }
-    Add-Result 'One request is traced across the services' ($(if ($complete) { 'PASS' } else { 'FAIL' })) "services: $($roles -join ', '), calls to Data API builder: $($trace[0].ToDataApiBuilder); $web"
+    $best = $trace[0]
+    $roles = @($best.Roles | ForEach-Object { "$_" })
+    if ($best.Roles -is [string]) { $roles = @($best.Roles | ConvertFrom-Json) }
+    $missing = @(
+        if ([int]$best.Gateway -eq 0) { 'the gateway' }
+        if ($roles -notcontains 'api') { 'the API' }
+        if ($roles -notcontains 'mcp') { 'the MCP server' }
+        if ([int]$best.ToDataApiBuilder -eq 0) { 'the call to Data API builder' }
+    )
+    $web = if ($roles -contains 'web') { 'the web app is in it too' } else { 'the web app is not: ask a question in the browser, then run -Only Telemetry' }
+    $found = "services: $($roles -join ', '), gateway requests: $($best.Gateway), calls to Data API builder: $($best.ToDataApiBuilder)"
+    if ($missing.Count -eq 0) {
+        Add-Result $check PASS "$found; $web"
+    }
+    elseif ([int]$best.Minutes -lt 10) {
+        # The rest of a recent request may still be on its way: telemetry can take several minutes to arrive.
+        Add-Result $check WAIT "$found. Not yet: $($missing -join ', '). Run verify.ps1 -Only Telemetry in five minutes"
+    }
+    else {
+        Add-Result $check FAIL "$found. Missing after $($best.Minutes) minutes: $($missing -join ', ')"
+    }
 }
 
 Assert-Terraform
