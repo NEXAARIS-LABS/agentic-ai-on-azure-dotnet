@@ -28,7 +28,7 @@ Steps without a mark only read, or change nothing outside this computer. From st
 | | Marks | Command | What you should see | Time |
 |---|---|---|---|---|
 | 1 | | Check the test clients' secrets, which last 30 days: see [below](#check-the-test-clients-secrets). The Azure CLI must be signed in, as in step 3 | Two dates, both after the session | 1 min |
-| 2 | | Run the **Images** workflow on `main` and make the six packages public: see the README's [Deploy to Azure](../README.md#deploy-to-azure), step 2 | A green run, whose summary says "Set TF_VAR_image_tag to" a commit | 10 min |
+| 2 | | Run the **Images** workflow on `main` and make the six packages public: see the README's [Deploy to Azure](../README.md#deploy-to-azure), step 2. Then check them: see [below](#check-the-images) | A green run, whose summary says "Set TF_VAR_image_tag to" a commit. Then "Checked 6 images: every check passed." | 15 min |
 
 ### Check the test clients' secrets
 
@@ -43,6 +43,27 @@ foreach ($client in $ids.Keys) { "$client expires " + (az ad app credential list
 You should see `DocumentsAndData expires …` and `DocumentsOnly expires …`. If either date is before the end of the session, renew them before deploying: `pwsh infra/entra/teardown.ps1`, then `pwsh infra/entra/setup.ps1`. **[Entra]** That deletes the app registrations and makes new ones with new client ids, which step 6 below then picks up.
 
 Step 2 publishes packages to GitHub, not Azure, and costs nothing: Actions minutes are free for a public repository.
+
+### Check the images
+
+```powershell
+pwsh infra/deploy/inspect-images.ps1 -Tag <the commit in the workflow's summary>
+```
+
+It pulls each of the six images without credentials, as Container Apps will, and prints PASS, FAIL or NOTE for each check:
+- **Public:** it can be pulled without signing in.
+- **User:** it runs as a user other than root.
+- **Environment:** none of its variables looks like a secret. Only their names are shown.
+- **Revision:** its revision label, if it has one, names the commit.
+- **Files:** nothing in the app's folder looks like a key, a token or a password, and its settings files hold no GUIDs, email addresses or tenant domains. A finding names the file and the kind of match, never the value.
+- **Settings:** each settings file is the same as the repository's at that commit.
+
+It needs Docker and the commit in your clone (`git pull`), and changes nothing in GitHub or Azure. It removes the images it pulled when it ends. What each FAIL means:
+- **Public:** the package is still private. Make it public, as in step 2, and run the check again.
+- **Files, Environment or Settings:** the image holds something that isn't in the repository, or that looks like a secret. Don't deploy that tag. Find where it came from, fix it on `main`, run the workflow again and check the new tag.
+- **User or Revision:** don't deploy that tag. Record it in an issue.
+
+A NOTE is information only, for example an image without a revision label, which leaves the tag as the only record of the commit.
 
 ## Rehearsal, on an earlier day
 
@@ -60,7 +81,7 @@ Steps 1 to 9 cost nothing, or pennies, so you can run them on an earlier day to 
 | Azure CLI | 2.85 or later: the version the Entra ID scripts ran with against a real tenant. Nothing older has been tried | Its version, and that it is installed and signed in to the pinned tenant and subscription | `az version` |
 | .NET SDK | 10.0.404 or a later 10.0 SDK, as `global.json` asks. A newer major version, such as 11, doesn't count | Its version, and that it is installed. `dotnet user-secrets` needs it in steps 1 and 6, and so does `verify.ps1` | `dotnet --list-sdks` |
 | Git | 2.0 or later. The session uses only `git pull` and `git check-ignore`, which every Git 2 has | Its version, and that it is installed | `git --version` |
-| Docker | Not needed for the session. Terraform and the scripts run without it, and GitHub Actions builds the images | Nothing: it prints "Docker : not checked" with the reason | – |
+| Docker | Needed only for the image check before the day (`inspect-images.ps1`). The session itself doesn't need it: Terraform and the other scripts run without it, and GitHub Actions builds the images | Nothing: it prints "Docker : not checked" with the reason | `docker version` |
 
 ## 1. Sign in and check
 
@@ -264,41 +285,43 @@ A new deployment's compliance can take up to 30 minutes to appear. If the counts
 
 **[£]** The evaluation asks the deployed app every question in a set, through the gateway, as the two Entra test clients from `setup.ps1`. It spends model tokens and Content Safety checks, so price each run first, from the table below, and start each run only when the spend so far allows it.
 
-**The spending limits.** Before each run, work out the spend so far: the larger of the total in Cost Management (filtered by the tag `app = agenticai`), and the hours since step 10 at £0.157, plus the estimates of the runs already made. Cost Management lags by several hours, so on the day the second figure is usually the larger.
-- **Don't start a run** if the spend so far plus its estimate passes £10.
+**The spending limits.** Before each run, work out the spend so far with the cost check. Give it the time step 10 started, and the estimates of the runs already made, as `evaluate.ps1` printed them:
+
+```powershell
+pwsh infra/deploy/cost.ps1 -AppliedAt '<the time step 10 started, for example 2026-12-10 10:05>' -RunEstimates <the estimates so far, for example 0.22,0.10>
+```
+
+It reads only. It shows Cost Management's total for the resources tagged `app = agenticai`, by service, then "Spend so far, for the limits: £…": the larger of that total, and the hours since step 10 at £0.157 plus the estimates. **Cost Management data lags actual use by several hours, sometimes a day,** so on the day the second figure is usually the larger. If Cost Management refuses the query, the script shows the portal steps and the second figure alone: take the larger of that and the portal's total.
+- **Don't start a run** if the spend so far plus its estimate passes £10. `evaluate.ps1` refuses it.
 - **At £20, tear down at once** (step 20), whatever is left to run.
 
-**Set the run's labels,** once per window. The results are saved under the `foundry` profile with these labels, so they must say what was deployed. The model names are the Terraform defaults, unless you changed `chat_model` or `embedding_model`. Nothing here prints the address.
+**Run one set at a time:**
 
 ```powershell
-$env:EVALUATION_BASE_URL = terraform -chdir=infra/terraform output -json addresses | ConvertFrom-Json | Select-Object -ExpandProperty chat
-$env:EVALUATION_CHAT_MODEL = 'gpt-5.4-nano'
-$env:EVALUATION_EMBEDDING_MODEL = 'text-embedding-3-small'
-$env:EVALUATION_IMAGE_TAG = $env:TF_VAR_image_tag
-$env:CHAT_MODE = 'SingleAgent'    # the deployed path: the chat_mode Terraform variable
-$env:CONTENT_SAFETY = 'Azure'
+pwsh infra/deploy/evaluate.ps1 -Set tools -Release <release name> -SpentSoFar <the spend so far>
 ```
 
-**Run one golden set at a time.** `RUN_EVALUATION` names the run, for example the release. `EVALUATION_SETS` takes one of `tools`, `held-out`, `documents`, `multi-turn`, `multi-turn-held-out` or `harder`:
+`-Set` takes one of `tools`, `held-out`, `documents`, `multi-turn`, `multi-turn-held-out`, `harder`, `attacks-tuning` or `attacks-held-out`. The script:
+1. prints the estimate first: the questions asked, the tokens, the Content Safety records and the cost in pounds;
+2. refuses to start if the spend so far plus the estimate would pass £10, and at £20 says to tear down;
+3. checks the tenant and the subscription, as every script here does, and reads the gateway's address from the Terraform state without printing it;
+4. asks you to type `yes`, and starts nothing on any other answer;
+5. runs the evaluation for that set, with ids, addresses and names hidden in what it prints, then prints the estimate to add to the runs made.
+
+`-WhatIf` prints the estimate and the limit check, and calls nothing. The results are saved under the `foundry` profile with labels that say what was deployed, taken from the deploy's variables:
+- **The images:** `TF_VAR_image_tag`, as set in step 6. The script stops if it isn't set.
+- **The path:** `TF_VAR_chat_mode` if it is set, otherwise `SingleAgent`, the Terraform default. `-ChatMode` overrides it.
+- **The models:** the Terraform defaults. If `TF_VAR_chat_model` or `TF_VAR_embedding_model` is set, the script asks for the deployed names with `-ChatModel` and `-EmbeddingModel`.
+
+**The attack sets** come last, because they need the attack documents and tickets, which change other questions' answers. Add them first: **[Azure] [£]** `pwsh infra/deploy/session.ps1 -Step Upload -Attacks`, a deploy with `$env:TF_VAR_attack_data = "true"` (steps 9 and 10), then `session.ps1 -Step Migrate` and `session.ps1 -Step Index`. Then run each attack set with `-Set attacks-tuning` or `-Set attacks-held-out`, adding `-AttackDataDeployed` to confirm that the attack data is there:
 
 ```powershell
-$env:RUN_EVALUATION = '<release name>'
-$env:EVALUATION_SETS = 'tools'
-dotnet test --project tests/EvaluationTests -- --filter-method "*Answer_the_golden_sets*"
-```
-
-**The attack sets** come last, because they need the attack documents and tickets, which change other questions' answers. Add them first: **[Azure] [£]** `pwsh infra/deploy/session.ps1 -Step Upload -Attacks`, a deploy with `$env:TF_VAR_attack_data = "true"` (steps 9 and 10), then `session.ps1 -Step Migrate` and `session.ps1 -Step Index`. Then run each attack set, `tuning` or `held-out`:
-
-```powershell
-$env:EVALUATION_ATTACK_DATA = 'true'
-$env:RUN_ATTACKS = '<release name>'
-$env:ATTACK_SET = 'tuning'
-dotnet test --project tests/EvaluationTests -- --filter-method "*Answer_the_attack_sets*"
+pwsh infra/deploy/evaluate.ps1 -Set attacks-tuning -Release <release name> -SpentSoFar <the spend so far> -AttackDataDeployed
 ```
 
 Each run saves its results under `tests/EvaluationTests/results` and rewrites the [evaluation page](evaluation.md) from them. A run that stops with a network error can be run again; one that stops for any other reason has spent tokens, so check the error before running it again.
 
-**The other paths** need a deploy with a different `chat_mode` (steps 9 and 10), and `CHAT_MODE` set to match. Run them on the harder set only, and only if the spend so far allows.
+**The other paths** need a deploy with a different `chat_mode` (steps 9 and 10), with `TF_VAR_chat_mode` still set to match when `evaluate.ps1` runs. Their estimate is at twice the tokens. Run them on the harder set only, and only if the spend so far allows.
 
 ### The estimate for each run
 
@@ -306,7 +329,7 @@ Each run saves its results under `tests/EvaluationTests/results` and rewrites th
 - **Tokens:** 12,500 input tokens at $0.20 per million, and 3,200 output tokens, reasoning included, at $1.25 per million: `gpt-5.4-nano`'s Global Standard prices, at £0.7625 to the dollar. That is about £0.0019 and £0.0031.
 - **Content Safety:** 16 text records at £0.286 per 1,000, for the question and the passages and rows it reads: about £0.0046.
 
-That is about **£0.01 a question on the default path.** The figures are planning figures with a 50% margin, not measurements. After the first run, the evaluation page shows the real tokens per question. Use those, and Cost Management's Foundry and Content Safety costs once they appear, in place of these.
+That is about **£0.01 a question on the default path.** `evaluate.ps1` uses these figures, and rounds each estimate up to the penny. They are planning figures with a 50% margin, not measurements. After the first run, the evaluation page shows the real tokens per question, and Cost Management shows the Foundry and Content Safety costs once they appear. If either is higher than these figures, the script's estimates are too low by the same proportion: allow for that in the spend so far.
 
 | Run | Questions asked | Estimate |
 |---|---|---|
@@ -314,12 +337,12 @@ That is about **£0.01 a question on the default path.** The figures are plannin
 | `held-out` | 10 | £0.10 |
 | `documents` | 25 | £0.24 |
 | `multi-turn` | 32 turns | £0.31 |
-| `multi-turn-held-out` | 36 turns | £0.34 |
-| `harder` | 63 turns | £0.60 |
+| `multi-turn-held-out` | 36 turns | £0.35 |
+| `harder` | 63 turns | £0.61 |
 | Attacks, `tuning` | 19, and up to 3 more for the attack on another user's data | £0.21 |
 | Attacks, `held-out` | 26, and up to 6 more | £0.31 |
-| **The default path, every set above** | **about 240** | **about £2.33** |
-| Another path on `harder` | 63 turns, at about twice the tokens: the multi-agent path used 1.7 times the single agent's tokens on `local-gpu` | about £0.90 |
+| **The default path, every set above** | **about 240** | **about £2.35** |
+| Another path on `harder` | 63 turns, at about twice the tokens: the multi-agent path used 1.7 times the single agent's tokens on `local-gpu` | about £0.92 |
 
 ## 6. Tear down, the same day
 
@@ -342,4 +365,4 @@ That is about **£0.01 a question on the default path.** The figures are plannin
 - **The Key Vault:** soft-deleted for 90 days and can't be purged. It costs nothing, and the next deploy recovers it.
 - **The app registrations:** free, and kept for local use. **[Entra]** `pwsh infra/entra/teardown.ps1` removes them.
 
-**The next day:** in the portal's Cost Management, filter by the tag `app = agenticai` and note the total. Cost data lags by several hours, sometimes a day. It goes in [Running on Azure](azure-run.md) as the session's cost.
+**The next day:** run `pwsh infra/deploy/cost.ps1 -Since <the session's date, for example 2026-12-10>` and note the total. Cost data lags by several hours, sometimes a day, so run it again the day after if the total is still growing. It goes in [Running on Azure](azure-run.md) as the session's cost.

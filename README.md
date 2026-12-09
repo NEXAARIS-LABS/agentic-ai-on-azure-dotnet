@@ -163,6 +163,7 @@ This follows Microsoft's documentation but has not been tested against a live de
 - **The gateway's token limit:** set per caller at API Management.
 - **The daily caps:** on Log Analytics and Application Insights ingestion.
 - **Teardown the same day:** API Management's charge is by the hour, whatever the traffic.
+- **The evaluation's own check:** `infra/deploy/evaluate.ps1` prices each run before it starts, and refuses one that would take the spend past £10. It counts the spend from API Management's hours and the estimates of earlier runs, not from Cost Management.
 
 **Where the data goes.** The model deployments are Global Standard. The Foundry resource is in UK South, but Global Standard may process prompts and replies in any Azure region, outside the UK included. There is no UK data zone, and regional Standard in the UK isn't offered for these models. The documents, customers, orders and tickets in this repository are synthetic, written for it. Don't send real personal data to this deployment.
 
