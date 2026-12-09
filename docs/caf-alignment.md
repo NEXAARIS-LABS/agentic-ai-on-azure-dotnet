@@ -23,7 +23,7 @@ The [list of tag names](../infra/terraform/modules/tags/mandatory-tags.json) is 
 ## Resource organisation
 
 - Each profile has its own resource group and its own Terraform state.
-- **demo** is for free and consumption tiers, apart from API Management Basic v2 and Content Safety S0. It uses the free tiers of AI Search, Document Intelligence, Cosmos DB and Azure SQL, and a consumption-only Container Apps environment, all in UK South ([decision 27](adr/0027-deployment-and-region.md)). **secure** is for private endpoints and a virtual network. It uses paid tiers and turns off public access. It is validate-only: the virtual network, private endpoints and private DNS are documented, not built.
+- **demo** is for free and consumption tiers, apart from API Management Basic v2 and Content Safety S0. It uses the free tiers of AI Search, Document Intelligence, Cosmos DB and Azure SQL, and a consumption-only Container Apps environment, all in UK South ([decision 27](adr/0027-deployment-and-region.md)). **secure** is meant for private endpoints and a virtual network, but they aren't built. It uses paid tiers and turns off public access. It is validate-only: the virtual network, private endpoints and private DNS are documented, not built in Terraform, and never deployed ([issue 58](https://github.com/NEXAARIS-LABS/agentic-ai-on-azure-dotnet/issues/58)).
 - Policy is a separate Terraform configuration with its own state. It is assigned to the workload's resource group, so it can be tried with rights over that group alone. **A real landing zone assigns these policies at management group level**, where every subscription inherits them and a workload team can't remove them. The rules about resource groups themselves, their tags and their regions, only work there, so they are left out of the resource group assignment.
 
 ## Access
@@ -54,7 +54,7 @@ The [policy initiative](../infra/policy/main.tf) uses Azure's built-in definitio
 | Key vaults use the RBAC permission model | Deny |
 | Key vaults have deletion protection | Deny |
 | Azure AI services, including Document Intelligence and Content Safety, have key access disabled | Deny |
-| SQL servers do not allow public network access | Audit, until stage 6 adds private endpoints |
+| SQL servers do not allow public network access | Audit, because the demo profile allows public access. Private endpoints are documented, not built ([issue 58](https://github.com/NEXAARIS-LABS/agentic-ai-on-azure-dotnet/issues/58)) |
 | Selected resource types have diagnostic settings | Audit |
 
 ## Monitoring and cost

@@ -60,7 +60,7 @@ variable "users" {
 resource "azurerm_cognitive_account" "main" {
   # checkov:skip=CKV_AZURE_238: The account only serves the two deployments and calls no other service, so it needs no identity.
   # checkov:skip=CKV2_AZURE_22: Customer-managed keys are documented, not deployed (see docs/caf-alignment.md).
-  # checkov:skip=CKV_AZURE_247: Private endpoints belong to the secure profile, which is validate-only.
+  # checkov:skip=CKV_AZURE_247: Private endpoints are documented for the secure profile, not built.
   name                = var.name
   resource_group_name = var.resource_group_name
   location            = var.location

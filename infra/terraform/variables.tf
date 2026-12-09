@@ -10,7 +10,7 @@ variable "subscription_id" {
 }
 
 variable "profile" {
-  description = "Deployment profile: demo (free and consumption tiers) or secure (private networking)."
+  description = "Deployment profile: demo (free and consumption tiers) or secure (paid tiers and no public network access, validate-only: its private networking is not built)."
   type        = string
 
   validation {
