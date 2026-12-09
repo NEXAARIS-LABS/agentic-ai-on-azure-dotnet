@@ -70,6 +70,10 @@ jobs:
       - name: Session script tests
         shell: pwsh
         run: ./infra/deploy/tests/Test-SessionScripts.ps1
+      # The evaluation, cost and image scripts, against stand-ins for the Azure CLI, Terraform, dotnet and Docker.
+      - name: Reader script tests
+        shell: pwsh
+        run: ./infra/deploy/tests/Test-ReaderScripts.ps1
       - run: terraform fmt -check -recursive -diff infra
       - name: Validate
         run: |
