@@ -70,7 +70,8 @@ param(
     [ValidateSet('SingleAgent', 'SingleAgentVerified', 'MultiAgent')]
     [string] $ChatMode,
 
-    # The deployed models' names, for the run's labels. By default, the Terraform defaults.
+    # The deployed models' names, for the run's labels. By default, the Terraform defaults. The estimate knows only
+    # gpt-5.4-nano's prices, so the script refuses another chat model rather than price it wrongly.
     [string] $ChatModel,
     [string] $EmbeddingModel,
 
@@ -138,6 +139,18 @@ if ($ChatMode -notin 'SingleAgent', 'SingleAgentVerified', 'MultiAgent') {
     throw "TF_VAR_chat_mode must be SingleAgent, SingleAgentVerified or MultiAgent. Nothing was run."
 }
 
+# The model is settled before the estimate, because the estimate is priced for it. Asked for even with -WhatIf.
+foreach ($pair in @(@('ChatModel', 'TF_VAR_chat_model'), @('EmbeddingModel', 'TF_VAR_embedding_model'))) {
+    if ((Get-Item "env:$($pair[1])" -ErrorAction SilentlyContinue) -and -not $PSBoundParameters.ContainsKey($pair[0])) {
+        throw "$($pair[1]) is set, so the deployed model may not be the Terraform default. Give its name with -$($pair[0]), so the estimate and the results say what was deployed. Nothing was run."
+    }
+}
+if (-not $ChatModel) { $ChatModel = $script:TerraformChatModel }
+if (-not $EmbeddingModel) { $EmbeddingModel = $script:TerraformEmbeddingModel }
+if ($ChatModel -cne $script:TerraformChatModel) {
+    throw "The estimate is priced for $($script:TerraformChatModel) only, so it can't price $ChatModel. Add that model's prices to evaluate.ps1, from the Azure Retail Prices API, before running it. Nothing was run."
+}
+
 $definition = $sets[$Set]
 $questions = Get-QuestionCount $definition
 $factor = if ($ChatMode -eq 'SingleAgent') { 1 } else { $script:OtherPathTokenFactor }
@@ -149,7 +162,7 @@ $safetyPounds = $records * $script:PoundsPerThousandRecords / 1000
 $estimate = Get-PennyCeiling ($tokenPounds + $safetyPounds)
 
 Write-Host ''
-Write-Host "Estimate for the $Set set on the $ChatMode path:"
+Write-Host "Estimate for the $Set set on the $ChatMode path, with $($ChatModel):"
 Write-Host ("  Questions asked:          {0:N0}" -f $questions)
 Write-Host ("  Input tokens:             {0:N0}" -f $inputTokens)
 Write-Host ("  Output tokens:            {0:N0}, reasoning included" -f $outputTokens)
@@ -181,13 +194,6 @@ if ($definition.ContainsKey('Attack') -and -not $AttackDataDeployed) {
 if ($env:CHAT_VARIANT) {
     throw "CHAT_VARIANT can't be used against a deployed app, whose settings a run can't change. Remove it: Remove-Item env:CHAT_VARIANT. Nothing was run."
 }
-foreach ($pair in @(@('ChatModel', 'TF_VAR_chat_model'), @('EmbeddingModel', 'TF_VAR_embedding_model'))) {
-    if ((Get-Item "env:$($pair[1])" -ErrorAction SilentlyContinue) -and -not $PSBoundParameters.ContainsKey($pair[0])) {
-        throw "$($pair[1]) is set, so the deployed model may not be the Terraform default. Give its name with -$($pair[0]), so the results say what was deployed. Nothing was run."
-    }
-}
-if (-not $ChatModel) { $ChatModel = $script:TerraformChatModel }
-if (-not $EmbeddingModel) { $EmbeddingModel = $script:TerraformEmbeddingModel }
 $imageTag = "$env:TF_VAR_image_tag"
 if ($imageTag -notmatch '^[0-9a-f]{7,40}$') {
     throw 'Set TF_VAR_image_tag to the commit the deployed images were built from, as for the deploy (runbook step 6), so the results say what was deployed. Nothing was run.'

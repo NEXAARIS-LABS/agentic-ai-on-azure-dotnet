@@ -83,7 +83,7 @@ function New-FakeImage([string] $Name) {
         'Program.dll'      = 'MZ binary'
         "$Name.deps.json"  = '{ "runtimeTarget": { "name": "net10.0" }, "id": "0a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d" }'
         # A schema's example, with placeholders where the secrets would go.
-        'tool.schema.json' = '{ "description": "Example: host:6380,password=...,ssl=True or Server=x;Password=<password>;" }'
+        'tool.schema.json' = '{ "description": "Example: host:6380,password=...,ssl=True or Server=x;Password=<password>; or Pwd=*** " }'
     }
     $source = @{ web = 'src/Web/appsettings.json'; api = 'src/ApiService/appsettings.json'; mcp = 'src/McpServer/appsettings.json'; indexer = 'src/Indexer/appsettings.json'; dab = 'src/AppHost/entra/dab-config.json' }
     if ($source.ContainsKey($Name)) {
@@ -195,7 +195,14 @@ function global:docker {
     if ($call[0] -ne '--config') { $fake.ConfigWasEmpty = $false; throw 'docker was called without --config' }
     $config = $call[1]
     $fake.DockerConfigs.Add($config)
-    if (-not (Test-Path $config) -or @(Get-ChildItem -Force $config).Count -gt 0) { $fake.ConfigWasEmpty = $false }
+    # The configuration must hold no credentials, and must name an entry so that Docker looks for no credential helper.
+    $file = Join-Path $config 'config.json'
+    $settings = if (Test-Path $file) { Get-Content $file -Raw | ConvertFrom-Json } else { $null }
+    $onlyFile = (Test-Path $config) -and @(Get-ChildItem -Force $config).Count -eq 1
+    $entries = @(if ($settings -and $settings.PSObject.Properties['auths']) { $settings.auths.PSObject.Properties })
+    $noCredentials = $entries.Count -ge 1 -and @($entries | Where-Object { @($_.Value.PSObject.Properties).Count -gt 0 }).Count -eq 0 -and
+        @($settings.PSObject.Properties.Name | Where-Object { $_ -in 'credsStore', 'credHelpers' }).Count -eq 0
+    if (-not $onlyFile -or -not $noCredentials -or $env:DOCKER_AUTH_CONFIG) { $fake.ConfigWasEmpty = $false }
     $rest = @($call | Select-Object -Skip 2)
     $fake.DockerCalls.Add($rest -join ' ')
     $imageName = { param($Reference) ($Reference -split '/')[-1].Split(':')[0] }
@@ -391,6 +398,16 @@ try {
     $run = Invoke-Script 'evaluate.ps1' @{ Set = 'tools'; Release = 'v1.0.0'; SpentSoFar = 1 }
     Test-Case 'evaluate: with TF_VAR_chat_model set it asks for the model''s name' { $run.Error -like '*-ChatModel*' -and $global:ReaderFake.TestRuns.Count -eq 0 }
 
+    Reset-Fake
+    $run = Invoke-Script 'evaluate.ps1' @{ Set = 'tools'; Release = 'v1.0.0'; SpentSoFar = 1; ChatModel = 'gpt-5.4'; WhatIf = $true }
+    Test-Case 'evaluate: another chat model is refused before the estimate, even with -WhatIf, because it can''t be priced' {
+        $run.Error -like '*priced for gpt-5.4-nano only*' -and $run.Output -notlike '*Estimate for*' -and $global:ReaderFake.AzCalls.Count -eq 0
+    }
+    Reset-Fake
+    $env:TF_VAR_chat_model = '{ name = "other" }'
+    $run = Invoke-Script 'evaluate.ps1' @{ Set = 'tools'; Release = 'v1.0.0'; SpentSoFar = 1; WhatIf = $true }
+    Test-Case 'evaluate: with TF_VAR_chat_model set, even -WhatIf asks for the model before pricing' { $run.Error -like '*-ChatModel*' -and $run.Output -notlike '*Estimate for*' }
+
     Reset-Fake -TestExit 1
     $run = Invoke-Script 'evaluate.ps1' @{ Set = 'tools'; Release = 'v1.0.0'; SpentSoFar = 1 }
     Test-Case 'evaluate: a failed run exits with 1, says tokens were spent, and still puts the settings back' {
@@ -487,14 +504,22 @@ try {
 
     # --- inspect-images.ps1 ---------------------------------------------------------------------------------------
     Reset-Fake
+    # Made-up credentials, built here so that no secret-shaped text is committed.
+    $madeUpAuth = [Convert]::ToBase64String([Text.Encoding]::ASCII.GetBytes('made-up:token'))
+    $env:DOCKER_AUTH_CONFIG = (@{ auths = @{ 'ghcr.io' = @{ auth = $madeUpAuth } } } | ConvertTo-Json -Compress -Depth 4)
     $run = if ($gitAvailable) { Invoke-Script 'inspect-images.ps1' @{ Tag = $commit } }
+    $authAfter = $env:DOCKER_AUTH_CONFIG
+    Remove-Item env:DOCKER_AUTH_CONFIG
     Test-Case 'images: healthy images pass every check, and the script exits with 0' -SkipBecause $skipGit {
         $run.Exit -eq 0 -and $run.Output -like '*Checked 6 images: every check passed.*' -and $run.Output -notlike '*FAIL*' -and
         (Get-Line $run.Output 'PASS*Public: pulled without credentials.').Count -eq 6 -and
         (Get-Line $run.Output 'PASS*Settings: * is the same as *').Count -eq 5 -and (Get-Line $run.Output 'PASS*migrator*Settings: the image has no settings file.').Count -eq 1
     }
-    Test-Case 'images: every Docker call uses an empty configuration folder, so no credentials' -SkipBecause $skipGit {
+    Test-Case 'images: every Docker call uses a configuration with no credentials, no credential helper and no DOCKER_AUTH_CONFIG' -SkipBecause $skipGit {
         $global:ReaderFake.ConfigWasEmpty -and $global:ReaderFake.DockerConfigs.Count -gt 0 -and @($global:ReaderFake.DockerConfigs | Select-Object -Unique).Count -eq 1
+    }
+    Test-Case 'images: DOCKER_AUTH_CONFIG is hidden from Docker while it runs, and put back afterwards' -SkipBecause $skipGit {
+        $global:ReaderFake.ConfigWasEmpty -and $authAfter -like '*ghcr.io*'
     }
     Test-Case 'images: a GUID in a file that isn''t a settings file is not reported' -SkipBecause $skipGit { $run.Output -notlike '*deps.json holds*' }
     Test-Case 'images: a placeholder password in a schema''s example is not reported' -SkipBecause $skipGit { $run.Output -notlike '*tool.schema.json holds*' }
@@ -514,6 +539,7 @@ try {
     Reset-Fake
     $global:ReaderFake.Images.api.Files['appsettings.json'] = "{ ""Storage"": ""DefaultEndpointsProtocol=https;$storageKey"", ""TenantId"": ""$tenant"" }"
     $global:ReaderFake.Images.mcp.Files['appsettings.Production.json'] = "{ ""Sql"": ""Server=x;User Id=sa;Password=$madeUpPassword"" }"
+    $global:ReaderFake.Images.web.Files['notes.txt'] = 'Server=x;' + 'Pass' + 'word=xxx' + 'ActualSecret123;'
     $global:ReaderFake.Images.indexer.Files['certs/signing.pfx'] = 'binary'
     $global:ReaderFake.Images.web.Files['appsettings.json'] = '{ "AllowedHosts": "changed" }'
     $run = if ($gitAvailable) { Invoke-Script 'inspect-images.ps1' @{ Tag = $commit } }
@@ -525,6 +551,7 @@ try {
         (Get-Line $run.Output 'FAIL*mcp*appsettings.Production.json is not in the repository at that commit*').Count -eq 1 -and
         (Get-Line $run.Output 'FAIL*mcp*holds a password in a connection string*').Count -eq 1
     }
+    Test-Case 'images: a password that only starts like a placeholder is still found' -SkipBecause $skipGit { (Get-Line $run.Output 'FAIL*web*app/notes.txt holds a password in a connection string*').Count -eq 1 }
     Test-Case 'images: a certificate file fails' -SkipBecause $skipGit { (Get-Line $run.Output 'FAIL*indexer*app/certs/signing.pfx is a kind of file that holds keys*').Count -eq 1 }
     Test-Case 'images: a settings file that differs from the repository fails' -SkipBecause $skipGit {
         (Get-Line $run.Output 'FAIL*web*Settings: appsettings.json differs from src/Web/appsettings.json*').Count -eq 1 -and $run.Exit -eq 1
@@ -533,13 +560,18 @@ try {
     Reset-Fake
     $global:ReaderFake.Images.api.Config.Env += "Storage__Key=$storageKey"
     $global:ReaderFake.Images.mcp.Config.User = ''
+    $global:ReaderFake.Images.web.Config.User = '0:1654'
+    $global:ReaderFake.Images.migrator.Config.User = 'root:app'
     $global:ReaderFake.Images.indexer.Config.Labels = @{ 'org.opencontainers.image.revision' = '0000000000000000000000000000000000000000' }
     $global:ReaderFake.Images.dab.Config.Labels = $null
     $run = if ($gitAvailable) { Invoke-Script 'inspect-images.ps1' @{ Tag = $commit } }
     Test-Case 'images: a secret in the environment fails, naming the variable, never the value' -SkipBecause $skipGit {
         (Get-Line $run.Output 'FAIL*api*Environment: these look like secrets: Storage__Key.').Count -eq 1 -and (Test-NothingPrinted $run.Text)
     }
-    Test-Case 'images: an image that runs as root fails' -SkipBecause $skipGit { (Get-Line $run.Output 'FAIL*mcp*User: runs as root.').Count -eq 1 }
+    Test-Case 'images: an image that runs as root fails, whatever its group' -SkipBecause $skipGit {
+        foreach ($image in 'mcp', 'web', 'migrator') { if ((Get-Line $run.Output "FAIL*$image*User: runs as root.").Count -ne 1) { return $false } }
+        (Get-Line $run.Output 'PASS*dab*User: runs as app, not root.').Count -eq 1
+    }
     Test-Case 'images: a revision label naming another commit fails, and a missing one is a note' -SkipBecause $skipGit {
         (Get-Line $run.Output 'FAIL*indexer*Revision: the label names another commit*').Count -eq 1 -and (Get-Line $run.Output 'NOTE*dab*Revision: no org.opencontainers.image.revision label*').Count -eq 1
     }

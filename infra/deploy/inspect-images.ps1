@@ -62,8 +62,9 @@ $script:SecretPatterns = [ordered]@{
     'a storage account key'                 = '(?i)AccountKey\s*=\s*[A-Za-z0-9+/=]{20,}'
     'a shared access signature'             = '(?i)(?:SharedAccessSignature\s*=|[?&]sig=[A-Za-z0-9%+/=]{20,})'
     'a shared access key'                   = '(?i)SharedAccessKey\s*=\s*[A-Za-z0-9+/=]{20,}'
-    # Not a placeholder such as password=... or password=<value>, which schemas and samples use.
-    'a password in a connection string'     = '(?i)(?:Password|Pwd)\s*=\s*(?!\.{3}|\*{3}|x{3})[^;"''\s{}$<>]{3,}'
+    # Not a placeholder such as password=... or password=<value>, which schemas and samples use: the whole value must
+    # be the placeholder, so password=xxxSecret is still found.
+    'a password in a connection string'     = '(?i)(?:Password|Pwd)\s*=\s*(?!(?:\.{3,}|\*{3,}|x{3,})(?:[;,"''\s]|$))[^;"''\s{}$<>]{3,}'
     'a client secret'                       = '(?i)client_?secret"?\s*[:=]\s*"?[A-Za-z0-9~._-]{8,}'
     'a token (JWT)'                         = 'eyJ[A-Za-z0-9_-]{10,}\.eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}'
     'a GitHub token'                        = '(?:gh[pousr]_[A-Za-z0-9]{36}|github_pat_[A-Za-z0-9_]{40,})'
@@ -105,7 +106,13 @@ function Get-NormalText([string] $Text) { ($Text -replace "^`u{FEFF}", '' -repla
 $empty = Join-Path ([IO.Path]::GetTempPath()) "inspect-images-$([guid]::NewGuid().ToString('n'))"
 $config = Join-Path $empty 'docker-config'
 New-Item -ItemType Directory -Path $config -Force | Out-Null
-# Docker reads only this folder for credentials, and it is empty.
+# Docker reads only this folder's config.json for credentials. A config with no credentials at all would make it look
+# for the platform's credential helper, such as wincred on Windows, which may hold a sign-in to the registry. One
+# entry for a host that doesn't exist stops that: no credential store or helper is used, and the registry is asked
+# anonymously. DOCKER_AUTH_CONFIG, which Docker reads as credentials too, is removed while the script runs.
+'{ "auths": { "no-credentials.invalid": {} } }' | Set-Content -Path (Join-Path $config 'config.json') -Encoding utf8NoBOM
+$authConfig = $env:DOCKER_AUTH_CONFIG
+Remove-Item env:DOCKER_AUTH_CONFIG -ErrorAction SilentlyContinue
 function Invoke-Docker { & docker --config $config @args 2>&1 | ForEach-Object { "$_" } }
 
 Write-Host "Inspecting $($Image.Count) images tagged with the commit $($Tag.Substring(0, 12)), pulled without credentials."
@@ -135,7 +142,9 @@ try {
             $settings = (Invoke-Docker image inspect $reference --format '{{json .Config}}') -join "`n" | ConvertFrom-Json
 
             $user = if ($settings.PSObject.Properties['User']) { "$($settings.User)" } else { '' }
-            if (-not $user -or $user -in 'root', '0', '0:0') { Write-Check FAIL $name 'User: runs as root.' }
+            # USER is user[:group]. Only the user decides root: 0:1654 and root:app run as root too, and so does 00.
+            $userPart = ($user -split ':', 2)[0].Trim()
+            if (-not $userPart -or $userPart -eq 'root' -or $userPart -match '^0+$') { Write-Check FAIL $name 'User: runs as root.' }
             else { Write-Check PASS $name "User: runs as $user, not root." }
 
             $variables = @(if ($settings.PSObject.Properties['Env']) { $settings.Env })
@@ -204,6 +213,7 @@ try {
 }
 finally {
     Remove-Item -LiteralPath $empty -Recurse -Force -ErrorAction SilentlyContinue
+    if ($null -ne $authConfig) { $env:DOCKER_AUTH_CONFIG = $authConfig }
 }
 
 Write-Host ''

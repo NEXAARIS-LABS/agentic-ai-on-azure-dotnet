@@ -311,7 +311,7 @@ pwsh infra/deploy/evaluate.ps1 -Set tools -Release <release name> -SpentSoFar <t
 `-WhatIf` prints the estimate and the limit check, and calls nothing. The results are saved under the `foundry` profile with labels that say what was deployed, taken from the deploy's variables:
 - **The images:** `TF_VAR_image_tag`, as set in step 6. The script stops if it isn't set.
 - **The path:** `TF_VAR_chat_mode` if it is set, otherwise `SingleAgent`, the Terraform default. `-ChatMode` overrides it.
-- **The models:** the Terraform defaults. If `TF_VAR_chat_model` or `TF_VAR_embedding_model` is set, the script asks for the deployed names with `-ChatModel` and `-EmbeddingModel`.
+- **The models:** the Terraform defaults. If `TF_VAR_chat_model` or `TF_VAR_embedding_model` is set, the script asks for the deployed names with `-ChatModel` and `-EmbeddingModel`. The estimate is priced for `gpt-5.4-nano` only, so the script refuses another chat model, even with `-WhatIf`, until its prices are added to the script.
 
 **The attack sets** come last, because they need the attack documents and tickets, which change other questions' answers. Add them first: **[Azure] [£]** `pwsh infra/deploy/session.ps1 -Step Upload -Attacks`, a deploy with `$env:TF_VAR_attack_data = "true"` (steps 9 and 10), then `session.ps1 -Step Migrate` and `session.ps1 -Step Index`. Then run each attack set with `-Set attacks-tuning` or `-Set attacks-held-out`, adding `-AttackDataDeployed` to confirm that the attack data is there:
 
