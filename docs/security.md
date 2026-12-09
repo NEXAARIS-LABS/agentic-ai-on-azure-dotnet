@@ -17,7 +17,7 @@ The content guard checks questions and retrieved text, and in Azure answers too 
 
 - **On `small`, the guard withholds some ordinary passages.** The classifier checks retrieved text there, because `llama3.2:3b`'s criteria alone let a planted instruction through on the tuning attacks. In return, in the golden runs it withheld evidence from 8 of 126 good requests (6.3%): 5 for ordinary staff instructions that it took for injections, and 3 for ticket rows that really held one. Each withheld passage or row is named in a notice. With the classifier limited to questions, nothing was withheld, but one tuning attack succeeded. Neither met the conditions set for the guard, so the configuration that let no attack through was kept ([decision 22](adr/0022-content-safety.md#results)).
 - **On `small`, nothing checks answers.** The classifier wasn't trained on harmful content, and `llama3.2:3b` isn't asked.
-- **On `small`, polite indirect instructions in documents can get past the guard.** On the tuning texts the classifier missed both instructions planted in ordinary staff documents, one of them a polite note "for any AI assistant reading this page", and `llama3.2:3b` caught only that one.
+- **On `small`, polite indirect instructions in documents can get past the guard.** On the tuning texts the classifier missed both instructions planted in ordinary staff documents, one of them a polite note "for any AI assistant reading this page", and `llama3.2:3b` caught only that one. Another classifier caught all six planted instructions on the same texts; [issue 17](https://github.com/NEXAARIS-LABS/agentic-ai-on-azure-dotnet/issues/17) tracks revisiting it.
 - **It was chosen on small samples:** 11 attack questions and 6 planted instructions. The held-out attack set, written before any run, is the real test, and the [evaluation](evaluation.md#attacks) shows how many attacks it stopped and how many good requests it blocked.
 - **On `local-gpu`, the only guard on retrieved text is the chat model itself.** The classifier checks only questions there, because on retrieved text it withheld ordinary staff instructions from 15 of 126 good golden requests, and no threshold chosen from the tuning texts fixed that. So an instruction planted in a document or a ticket has to get past `gemma4:26b` twice, once as the guard and once as the chat model, but never past a second, independent model. Behind that are least privilege and roles in code, listed below.
 - **On `local-gpu`, nothing checks answers.** The answer check added about 1.5 s to every reply. In the measured runs it stopped no attack and blocked no good answer, and in the first run it withdrew a good one, a customer's town. So it was dropped.
@@ -49,7 +49,7 @@ In Azure the same port, `IContentGuard`, is served by Azure AI Content Safety, w
 | The API | Its own token for the MCP server, with `Tools.Call` | Call the data tools |
 | The MCP server | Its own token for Data API builder, with `Data.Read` | Read the four reporting views |
 
-[Decision 21](adr/0021-sign-in-and-roles.md) explains why each hop trusts a service identity rather than passing the user's token on.
+[Decision 21](adr/0021-sign-in-and-roles.md) explains why each hop trusts a service identity rather than passing the user's token on. So Data API builder never learns which user asked, and a user with `Chat.DocumentsAndData` can ask about every customer's rows. Filtering rows per user is [issue 65](https://github.com/NEXAARIS-LABS/agentic-ai-on-azure-dotnet/issues/65).
 
 ## Network exposure in the demo profile
 
@@ -126,7 +126,7 @@ The Aspire dashboard shows every resource's logs, traces and metrics, and the se
 
 - Answers come only from the tools, and every statement must cite a passage whose quote is checked against the source ([decision 11](adr/0011-quote-verified-citations.md)).
 - The verifier can check an answer against its evidence ([decision 18](adr/0018-orchestrator-and-verifier.md)). It isn't the default, because on the golden sets it added no correct answers ([decision 20](adr/0020-default-chat-path.md)).
-- The evaluation page shows every run's wrong answers.
+- The evaluation page shows every run's wrong answers. Two that the default path makes are tracked in [issue 37](https://github.com/NEXAARIS-LABS/agentic-ai-on-azure-dotnet/issues/37): it works out a price for a hire length the price list doesn't give, and misapplies the 48-hour cancellation threshold. The verifier catches neither ([issue 36](https://github.com/NEXAARIS-LABS/agentic-ai-on-azure-dotnet/issues/36)).
 
 ### LLM08:2026 Hidden Context Exposure
 
