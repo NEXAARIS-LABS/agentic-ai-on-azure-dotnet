@@ -57,7 +57,7 @@ In Azure the same port, `IContentGuard`, is served by Azure AI Content Safety, w
 
 **What still protects each service:** keys and local sign-in are turned off everywhere, so every service refuses a caller without an Entra ID identity and a role.
 
-**The secure profile** turns public network access off on the services that have that setting. It documents the virtual network, private endpoints and private DNS it would need, but it is validate-only, so none of them is built ([decision 27](adr/0027-deployment-and-region.md)).
+**The secure profile** turns public network access off on the services that have that setting. It documents the virtual network, private endpoints and private DNS it would need, but it is validate-only, so none of them is built ([decision 27](adr/0027-deployment-and-region.md)). Building them in Terraform, still without deploying them, is [issue 58](https://github.com/NEXAARIS-LABS/agentic-ai-on-azure-dotnet/issues/58).
 
 | Service | Reachable over the network from | What still stops a caller | The secure profile, as built |
 |---|---|---|---|

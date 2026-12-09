@@ -31,7 +31,7 @@ A conversation is read from one partition, newest turns first, at most 20, and t
 
 - Follow-up questions work on both paths, and a stopped multi-agent run resumes from its last checkpoint. The single agent has no checkpoints.
 - The [data tests](../../tests/DataTests/CosmosMemoryTests.cs) run the adapters against the emulator in CI. They cover the item expiry, a run that resumes from a Cosmos DB checkpoint, one user's turns kept from another, and two instances sharing a run's lease.
-- The memory is not encrypted with a customer-managed key, and the account is reachable over the internet in the demo profile, with Entra ID still required. Private endpoints come in stage 6.
+- The memory is not encrypted with a customer-managed key, and the account is reachable over the internet in the demo profile, with Entra ID still required. Private endpoints are documented for the secure profile, not built ([issue 58](https://github.com/NEXAARIS-LABS/agentic-ai-on-azure-dotnet/issues/58)).
 - When the preview package becomes stable, it could replace the store.
 - The lease works across instances, so Container Apps can scale the API out in stage 6. Until version 0.6.0 it was kept in the API's memory and only worked with one instance ([issue 13](https://github.com/NEXAARIS-LABS/agentic-ai-on-azure-dotnet/issues/13)).
 - Two users can write turns under the same session id, each seeing only their own. Session ids are random, so that only happens if one is shared.

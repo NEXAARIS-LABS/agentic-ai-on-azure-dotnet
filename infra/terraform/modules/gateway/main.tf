@@ -110,7 +110,7 @@ variable "application_insights" {
 }
 
 resource "azurerm_api_management" "main" {
-  # checkov:skip=CKV_AZURE_107: The public endpoint is the way in for the demo profile. The secure profile is validate-only.
+  # checkov:skip=CKV_AZURE_107: The public endpoint is the way in. Neither profile builds a virtual network: the secure profile documents one, and is validate-only.
   # checkov:skip=CKV_AZURE_174: As above.
   name                = var.name
   resource_group_name = var.resource_group_name

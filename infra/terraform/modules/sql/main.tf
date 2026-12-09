@@ -67,7 +67,7 @@ variable "log_analytics_workspace_id" {
 
 # tflint-ignore: azurerm_resources_missing_prevent_destroy # The data is synthetic, and the migrator creates it again.
 resource "azurerm_mssql_server" "main" {
-  # checkov:skip=CKV2_AZURE_45: Private endpoints belong to the secure profile, which is validate-only.
+  # checkov:skip=CKV2_AZURE_45: Private endpoints are documented for the secure profile, not built.
   # checkov:skip=CKV_AZURE_23: Auditing is on, to Log Analytics, through azurerm_mssql_server_extended_auditing_policy, which Checkov doesn't follow.
   # checkov:skip=CKV_AZURE_24: As above. Log Analytics keeps the events for 30 days, the most that costs nothing extra.
   # checkov:skip=CKV2_AZURE_2: The express vulnerability assessment is on, which needs no storage account.
