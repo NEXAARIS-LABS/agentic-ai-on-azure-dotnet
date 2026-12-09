@@ -8,7 +8,9 @@ A working .NET reference implementation of an agentic AI system on Azure, built 
 
 ## Run it locally
 
-You need the [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0), Git and [Docker Desktop](https://docs.docker.com/get-started/get-docker/), which runs the model and the database, with about 16 GB of memory and 25 GB of free disk. The first start downloads about 18 GB of container images and models, so allow half an hour. `./infra/doctor.ps1` (PowerShell 7) checks the tools, Docker, the memory, the disk and the ports, and prints pass or fail for each.
+You need the [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0), Git and [Docker Desktop](https://docs.docker.com/get-started/get-docker/), which runs the model and the database, with about 16 GB of memory and 25 GB of free disk. The first start downloads about 18 GB of container images and models, so allow half an hour. `./infra/doctor.ps1` checks the tools, Docker, the memory, the disk and the ports, and prints pass or fail for each.
+
+**Every script in `infra` needs [PowerShell 7](https://learn.microsoft.com/powershell/scripting/install/installing-powershell), version 7.2 or later, on every platform:** Windows, macOS and Linux. That covers the doctor, the Entra ID setup and the deploy scripts. Windows PowerShell 5.1, the version built into Windows, can't run them. Start it with `pwsh`.
 
 [Run it locally](docs/getting-started.md) is the full guide: the prerequisites and the PATH problem, the two model profiles and Ollama modes, the Entra ID sign-in step by step, every setting and port, the errors people have hit with their fixes, and how long the tests and evaluations take.
 
@@ -163,6 +165,8 @@ This follows Microsoft's documentation but has not been tested against a live de
 - **Teardown the same day:** API Management's charge is by the hour, whatever the traffic.
 
 **Where the data goes.** The model deployments are Global Standard. The Foundry resource is in UK South, but Global Standard may process prompts and replies in any Azure region, outside the UK included. There is no UK data zone, and regional Standard in the UK isn't offered for these models. The documents, customers, orders and tickets in this repository are synthetic, written for it. Don't send real personal data to this deployment.
+
+**Terraform defines every Azure resource.** The PowerShell 7 scripts in `infra/deploy` do only what Terraform can't or shouldn't: they guard the tenant, the subscription and the spending limit, check before a deploy, run the jobs, verify, collect evidence and clean up ([decision 29](docs/adr/0029-terraform-and-powershell.md)). The one exception for now is the Terraform state storage, which `bootstrap-state.ps1` creates itself. It moves into Terraform after the first Azure session ([issue 55](https://github.com/NEXAARIS-LABS/agentic-ai-on-azure-dotnet/issues/55)).
 
 The scripts in `infra/deploy` have been tested only against stand-ins for the Azure CLI and Terraform. Nothing has been deployed with them yet: stage 6 adds the rest of the deployment.
 
