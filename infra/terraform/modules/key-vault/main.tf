@@ -46,7 +46,7 @@ data "azurerm_client_config" "current" {}
 
 # tflint-ignore: azurerm_resources_missing_prevent_destroy # Purge protection keeps a deleted vault and its secrets for 90 days.
 resource "azurerm_key_vault" "main" {
-  # checkov:skip=CKV2_AZURE_32: Private endpoints come in stage 6. Until then the secure profile turns public access off.
+  # checkov:skip=CKV2_AZURE_32: Private endpoints are documented for the secure profile, not built. The secure profile turns public access off.
   # checkov:skip=CKV_AZURE_189: The demo profile allows public access, with an Entra ID role still required. The secure profile turns it off.
   name                = var.name
   resource_group_name = var.resource_group_name

@@ -85,7 +85,7 @@ locals {
       id         = "6300012e-e9a4-4649-b41f-a85f5c43be91"
       parameters = { effect = { value = "Deny" } }
     }
-    # Audit, not deny, because the demo profile allows public access until stage 6 adds private endpoints.
+    # Audit, not deny, because the demo profile allows public access. Private endpoints are documented for the secure profile, not built.
     audit-sql-public-network-access = {
       id         = "1b8ca024-1d5c-4dec-8995-b1a932b41780"
       parameters = { effect = { value = "Audit" } }

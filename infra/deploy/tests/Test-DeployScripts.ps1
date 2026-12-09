@@ -205,7 +205,7 @@ function global:terraform {
     $call = @($args | ForEach-Object { "$_" })
     $folder = if ($call[0] -like '-chdir=*') { $call[0].Substring(7) } else { $null }
     $rest = if ($folder) { @($call | Select-Object -Skip 1) } else { $call }
-    $fake.TfCalls.Add([pscustomobject]@{ Folder = $folder; Args = $rest; Subscription = $env:ARM_SUBSCRIPTION_ID; Variable = $env:TF_VAR_subscription_id })
+    $fake.TfCalls.Add([pscustomobject]@{ Folder = $folder; Args = $rest; Subscription = $env:ARM_SUBSCRIPTION_ID; Variable = $env:TF_VAR_subscription_id; CodePage = [Console]::OutputEncoding.CodePage })
     if ($fake.TfFail -contains $rest[0]) { $global:LASTEXITCODE = 1; return 'Error: a made-up failure' }
 
     switch ($rest[0]) {
@@ -366,10 +366,11 @@ try {
         $plan = $calls | Where-Object { $_.Args[0] -eq 'plan' }
         $plan.Args -contains '-out=demo.tfplan' -and $plan.Args -contains '-var-file=profiles/demo.tfvars' -and $plan.Args -contains '-input=false'
     }
-    Test-Case 'it starts and ends with the cost warning, and ends with the teardown commands' {
+    Test-Case 'a plan ends with "Plan finished" and the time, with no cost warning or teardown commands, as nothing was deployed' {
         $text = $run.Output
-        ([regex]::Matches($text, "about $($pound)3\.76 a day")).Count -ge 2 -and $text.IndexOf("$($pound)3.76") -lt $text.IndexOf('Saved the plan') -and
-        $text.TrimEnd().EndsWith('# checks by tag that nothing is left') -and $text -like '*pwsh infra/deploy/teardown.ps1 -Apply*'
+        $text -match 'Plan finished at \d{2}:\d{2} on \d{1,2} \w+ \d{4} \(UTC[+-]\d{2}:\d{2}\)\. Nothing was deployed\.' -and
+        $text -notlike '*Deploy finished*' -and $text -notlike "*about $($pound)3.76 a day*" -and $text -notlike '*tear everything down*' -and
+        $text -like "*Applying it creates API Management, which costs about $($pound)0.157 an hour until the teardown.*"
     }
     Test-Case 'it hides every id, host name, user name, IP address and resource name that Terraform prints' {
         (Test-NothingPrinted $run.Text) -and $run.Output -like '*{id}*' -and $run.Output -like '*{host}.azurecontainerapps.io*' -and
@@ -377,9 +378,18 @@ try {
     }
     Test-Case 'every Azure CLI call names the pinned subscription' { Test-SubscriptionNamed }
 
-    Test-Case 'it ends with the time it finished, the cost warning and the teardown commands' {
-        $run.Output -match 'Deploy finished at \d{2}:\d{2} on \d{1,2} \w+ \d{4} \(UTC[+-]\d{2}:\d{2}\)\.' -and
-        $run.Output.IndexOf('Deploy finished at') -lt $run.Output.LastIndexOf("$($pound)3.76")
+    Test-Case 'Terraform''s output is read as UTF-8, and the console''s own encoding is put back afterwards' {
+        $before = [Console]::OutputEncoding
+        try {
+            # An encoding other than UTF-8, as a Windows console often has, so the test means something on any system.
+            [Console]::OutputEncoding = [Text.Encoding]::ASCII
+            Reset-Fake
+            Invoke-Script 'deploy.ps1' | Out-Null
+            $codePages = @($global:DeployFake.TfCalls | Where-Object { $_.Args[0] -in 'plan', 'show' } | ForEach-Object CodePage | Sort-Object -Unique)
+            $after = [Console]::OutputEncoding.CodePage
+            $codePages.Count -eq 1 -and $codePages[0] -eq 65001 -and $after -eq [Text.Encoding]::ASCII.CodePage
+        }
+        finally { [Console]::OutputEncoding = $before }
     }
 
     $elsewhere = '/subscriptions/x/resourceGroups/rg-other/providers'
@@ -417,8 +427,12 @@ try {
         @($global:DeployFake.TfCalls | Where-Object { $_.Args[0] -eq 'plan' }).Count -eq 0 -and
         -not (Test-Path (Join-Path $workload 'demo.tfplan'))
     }
-    Test-Case '-Apply ends with the cost warning and the teardown commands, and prints no ids' {
-        $run.Output -like "*about $($pound)3.76 a day*" -and $run.Output -like '*pwsh infra/deploy/teardown.ps1*' -and (Test-NothingPrinted $run.Text)
+    Test-Case '-Apply starts and ends with the cost warning, and ends with "Deploy finished", the time and the teardown commands' {
+        $text = $run.Output
+        ([regex]::Matches($text, "about $($pound)3\.76 a day")).Count -ge 2 -and $text.IndexOf("$($pound)3.76") -lt $text.IndexOf('Apply complete') -and
+        $text -match 'Deploy finished at \d{2}:\d{2} on \d{1,2} \w+ \d{4} \(UTC[+-]\d{2}:\d{2}\)\.' -and
+        $text.IndexOf('Deploy finished at') -lt $text.LastIndexOf("$($pound)3.76") -and $text -notlike '*Plan finished*' -and
+        $text.TrimEnd().EndsWith('# checks by tag that nothing is left') -and $text -like '*pwsh infra/deploy/teardown.ps1 -Apply*' -and (Test-NothingPrinted $run.Text)
     }
 
     Reset-Fake

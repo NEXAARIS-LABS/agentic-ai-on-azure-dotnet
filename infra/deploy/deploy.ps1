@@ -7,8 +7,9 @@ Plans, then applies, the demo profile in the one subscription named in infra/ent
 COST: API Management Basic v2 costs about GBP 3.76 a day (GBP 0.157 an hour) for as long as it exists, with or without
 traffic. Tear down after each session with teardown.ps1.
 
-Without -Apply it makes a plan, saves it and shows it, and changes nothing. With -Apply it applies exactly that saved
-plan, and nothing else, after checking that it was made for the pinned subscription.
+Without -Apply it makes a plan, saves it and shows it, changes nothing, and ends with "Plan finished". With -Apply it
+applies exactly that saved plan, and nothing else, after checking that it was made for the pinned subscription. Only
+an apply starts and ends with the cost warning, and ends with "Deploy finished" and the teardown commands.
 
 Before Terraform runs, it stops if the Azure CLI's tenant or default subscription differs from tenant.local.json, if
 the file has no subscriptionId, or if the subscription isn't a Visual Studio Enterprise one. It never switches the
@@ -45,7 +46,8 @@ param(
 
 . (Join-Path $PSScriptRoot 'Guard.ps1')
 
-Write-CostWarning
+# Only an apply creates anything, so only an apply starts with the cost.
+if ($Apply) { Write-CostWarning }
 
 if ($DeployProfile -eq 'secure') {
     throw 'The secure profile is validate-only: it needs a virtual network and private endpoints that this repository documents but does not deploy. Nothing was changed.'
@@ -90,6 +92,9 @@ if (-not $Apply) {
     Write-Host "Saved the plan: $($summary.create) to create, $($summary.update) to change, $($summary.replace) to replace, $($summary.delete) to delete. Nothing has been changed yet."
     $applyCommand = if ($Part -eq 'policy') { 'pwsh infra/deploy/deploy.ps1 -Part policy -Apply' } else { 'pwsh infra/deploy/deploy.ps1 -Apply' }
     Write-Host "Read the plan above. To apply exactly this plan: $applyCommand"
+    if ($Part -eq 'workload') {
+        Write-Host "Applying it creates API Management, which costs about $([char]0xA3)0.157 an hour until the teardown."
+    }
 }
 else {
     if (-not (Test-Path $planPath)) {
@@ -125,4 +130,4 @@ else {
     }
 }
 
-Write-SessionEnd finished
+Write-SessionEnd $(if ($Apply) { 'finished' } else { 'planned' })

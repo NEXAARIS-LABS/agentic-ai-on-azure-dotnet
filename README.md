@@ -168,6 +168,8 @@ This follows Microsoft's documentation but has not been tested against a live de
 
 **Terraform defines every Azure resource.** The PowerShell 7 scripts in `infra/deploy` do only what Terraform can't or shouldn't: they guard the tenant, the subscription and the spending limit, check before a deploy, run the jobs, verify, collect evidence and clean up ([decision 29](docs/adr/0029-terraform-and-powershell.md)). The one exception for now is the Terraform state storage, which `bootstrap-state.ps1` creates itself. It moves into Terraform after the first Azure session ([issue 55](https://github.com/NEXAARIS-LABS/agentic-ai-on-azure-dotnet/issues/55)).
 
+**What can be reached over the network.** This is a compromise of the demo profile. It has no virtual network, so its services keep their public endpoints. The Azure SQL firewall rule `AllowAllWindowsAzureIps` lets in any Azure service, in any tenant, not only this deployment. Keys and local sign-in are turned off everywhere, so every caller still needs an Entra ID identity with a role. The secure profile turns public network access off. The private endpoints it needs are documented, not built, because it is validate-only. The [security page](docs/security.md#network-exposure-in-the-demo-profile) lists each service.
+
 The scripts in `infra/deploy` have been tested only against stand-ins for the Azure CLI and Terraform. Nothing has been deployed with them yet: stage 6 adds the rest of the deployment.
 
 They deploy to one subscription only, which must be a Visual Studio Enterprise subscription: its spending limit stops the services instead of running up a bill. Each script refuses before changing anything if:
