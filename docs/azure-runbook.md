@@ -361,7 +361,7 @@ That is about **£0.01 a question on the default path.** `evaluate.ps1` uses the
 - run step 23 again, until it says "None." under resources.
 
 **What may be left, and what it costs:**
-- **The state storage:** pennies a month. It keeps the state between sessions. To remove it: **[Azure]** `pwsh infra/deploy/bootstrap-state.ps1 -Remove`.
+- **The state storage:** pennies a month. It keeps the state between sessions. To remove it: **[Azure]** `pwsh infra/deploy/bootstrap-state.ps1 -Remove`. The script creates it itself, not Terraform; moving it into Terraform after the first session is [issue 55](https://github.com/NEXAARIS-LABS/agentic-ai-on-azure-dotnet/issues/55).
 - **The Key Vault:** soft-deleted for 90 days and can't be purged. It costs nothing, and the next deploy recovers it.
 - **The app registrations:** free, and kept for local use. **[Entra]** `pwsh infra/entra/teardown.ps1` removes them.
 

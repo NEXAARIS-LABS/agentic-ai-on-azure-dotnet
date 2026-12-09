@@ -184,6 +184,8 @@ They deploy to one subscription only, which must be a Visual Studio Enterprise s
 - the CLI's default subscription is a different one (the scripts never switch it for you);
 - the subscription isn't enabled, or isn't a Visual Studio Enterprise subscription.
 
+Deploying to another kind of subscription, with an explicit override and a typed acknowledgement of the cost, is [issue 66](https://github.com/NEXAARIS-LABS/agentic-ai-on-azure-dotnet/issues/66).
+
 Deploy and preflight also refuse if the subscription already uses one of the free tiers the demo profile needs, because each allows one per subscription and Azure would refuse it part-way through an apply. To check each yourself:
 
 ```powershell
