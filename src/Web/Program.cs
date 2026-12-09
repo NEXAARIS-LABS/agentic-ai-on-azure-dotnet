@@ -10,6 +10,8 @@ builder.AddServiceDefaults();
 builder.Services.AddProblemDetails();
 builder.Services.AddRazorComponents().AddInteractiveServerComponents();
 var auth = builder.AddSignIn();
+builder.AddBranding();
+builder.Services.AddScoped<AccountRole>();
 
 // A form post that isn't valid, such as one without its antiforgery token, gets 400 rather than an error page.
 builder.Services.Configure<RouteHandlerOptions>(options => options.ThrowOnBadRequest = false);
@@ -23,6 +25,7 @@ builder.Services.AddHttpClient<ChatApi>(client =>
 
 var app = builder.Build();
 
+app.UseSecurityHeaders(auth);
 app.UseExceptionHandler();
 app.UseAuthentication();
 app.UseAuthorization();

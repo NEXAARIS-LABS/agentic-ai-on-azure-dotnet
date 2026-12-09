@@ -1,25 +1,29 @@
 @page "/account/sign-in"
 @attribute [AllowAnonymous]
-@using AgenticAi.Identity
-@using Microsoft.Extensions.Options
 @inject IOptions<AuthOptions> Auth
+@inject IOptions<BrandingOptions> Branding
 
-<PageTitle>Sign in: Agentic AI on Azure</PageTitle>
+<PageTitle>Sign in: @Branding.Value.Name</PageTitle>
 
-<main>
+<main id="main" class="sign-in">
     <h1>Sign in</h1>
     @if (Auth.Value.Mode is AuthMode.Development)
     {
-        <p class="development" role="note"><strong>Development sign-in, not for production.</strong> Pick a user. Each has one role, and anyone on this computer can sign in as either. Switch on Entra ID to sign in for real: see the README.</p>
-        @foreach (var user in DevelopmentUser.All)
-        {
-            <form method="post" action="/account/development-sign-in" class="sign-in">
-                <AntiforgeryToken />
-                <input type="hidden" name="user" value="@user.Id" />
-                <button type="submit">@user.Name</button>
-                <span>@Describe(user.Role)</span>
-            </form>
-        }
+        <p>Pick a user. Each has one role, and anyone on this computer can sign in as either. Switch on Entra ID to sign in for real: see the README.</p>
+        <ul class="users">
+            @foreach (var user in DevelopmentUser.All)
+            {
+                <li class="user-card">
+                    <h2>@user.Name</h2>
+                    <p>@Describe(user.Role)</p>
+                    <form method="post" action="/account/development-sign-in">
+                        <AntiforgeryToken />
+                        <input type="hidden" name="user" value="@user.Id" />
+                        <button type="submit" aria-label="@($"Sign in as {user.Name}")">Sign in</button>
+                    </form>
+                </li>
+            }
+        </ul>
     }
     else
     {

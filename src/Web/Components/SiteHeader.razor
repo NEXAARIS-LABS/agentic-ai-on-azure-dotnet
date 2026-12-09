@@ -1,0 +1,43 @@
+@inject IOptions<AuthOptions> Auth
+@inject IOptions<BrandingOptions> Branding
+@inject AccountRole Account
+@* The name from the settings, who is signed in and the role the API grants them, with a warning on every page while
+   the development sign-in is on. *@
+<header class="site-header">
+    @if (Auth.Value.Mode is AuthMode.Development)
+    {
+        <p class="banner" role="note"><strong>Development sign-in, not for production.</strong></p>
+    }
+    <div class="bar">
+        <a class="site-name" href="/">@Branding.Value.Name</a>
+        <AuthorizeView>
+            <Authorized>
+                <div class="account">
+                    <span class="user"><span class="visually-hidden">Signed in as </span>@context.User.Identity?.Name</span>
+                    <span class="role"><span class="visually-hidden">Role: </span>@AccountRole.Describe(_role)</span>
+                    <form method="post" action="/account/sign-out">
+                        <AntiforgeryToken />
+                        <button type="submit" class="quiet small">Sign out</button>
+                    </form>
+                </div>
+            </Authorized>
+        </AuthorizeView>
+    </div>
+</header>
+
+@code {
+    [CascadingParameter]
+    private Task<AuthenticationState>? Authentication { get; set; }
+
+    private RoleState _role = RoleState.Unknown;
+
+    // The role the API grants, which is the one it enforces. With Entra ID the web app's own sign-in token doesn't
+    // carry the API's roles, so reading them from it would show "no chat role" for everyone.
+    protected override async Task OnInitializedAsync()
+    {
+        if (Authentication is not null && (await Authentication).User.Identity?.IsAuthenticated is true)
+        {
+            _role = await Account.GetAsync();
+        }
+    }
+}

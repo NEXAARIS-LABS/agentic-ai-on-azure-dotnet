@@ -115,11 +115,17 @@ Then open **web** from the dashboard, or go to **http://localhost:5300**, and pi
 | Development user: documents and data | The documents, and the customer, hire and ticket data |
 | Development user: documents only | The documents only. The data tools are never offered |
 
+![The empty chat for the documents and data user, with synthetic data: three example questions above the message box](images/chat-empty.png)
+
+An example question fills the message box; it doesn't send. Enter sends, and Shift+Enter starts a new line. The page follows the light or dark setting of your system, and fits a phone screen:
+
+![The chat page on a phone in dark mode, with synthetic data: the documents-only user's answer with its source and the tools used open](images/chat-phone-answer.png)
+
 **Check:**
 - As either user, ask "How much does it cost to hire a Kestrel for a week?". The answer cites the price list.
 - As the documents and data user, ask "Which bikes has Maya Patel hired?". The answer shows the data tool it called.
 - As the documents-only user, the same question gets a notice that your role allows document search only.
-- The bar at the top says who is signed in and their role, as the API grants it.
+- The bar at the top says who is signed in and their role, as the API grants it. A signed-in account with no chat role sees why, and the message box is turned off.
 
 The development sign-in lets anyone at the keyboard choose a user, and a banner on every page says so. It refuses to start outside the Development environment.
 
@@ -288,7 +294,7 @@ Roles are assigned on the API's enterprise application:
 |---|---|
 | A user with `Chat.DocumentsAndData` (the setup gave you this) | The chat uses the documents and the data |
 | A user with `Chat.DocumentsOnly` | The data tools are never offered, and a customer question gets a notice that your role allows document search only |
-| A user with neither role | The bar says "no chat role", and asking a question says your account has no chat role |
+| A user with neither role | The header says "No chat role", the page says that the account has no chat role, and the message box is turned off |
 
 A role change reaches a new sign-in only after a few minutes. Sign out and in again after one.
 
@@ -328,6 +334,10 @@ Set any of these for one run as `dotnet run --project src/AppHost -- --Name=Valu
 | `ModelProvider:Endpoint`, `Model:Name`, `Embedding:Model` | Your Foundry endpoint and deployments | None | With `Foundry` |
 | `Model:AcceptsSampling` | `true`, `false` | `false` | Sends temperature and top_p to Foundry |
 | `Model:ReasoningEffort` | `None`, `Low`, `Medium`, `High` | unset: the model's default | How much a reasoning model in Foundry reasons before it answers |
+| `Branding:Name` | Plain text, up to 60 characters | `Agentic AI on Azure` | The page's name, in its header, browser tab and sign-in page |
+| `Branding:Description` | Plain text, up to 300 characters | A line about the sample company | The line under "Ask a question" on an empty chat |
+| `Branding:FooterText`, `Branding:FooterUrl` | Plain text; an absolute `https` address | `Source on GitHub`, linking to this repository | The footer link. Set both empty for no link. The footer always says that this is a reference sample |
+| `Branding:DataExamples:0`, `:1`, and `Branding:DocumentExamples:0` to `:2` | Questions, up to 200 characters each | Questions about the sample data and documents | The examples an empty chat offers: two about the data and one about the documents, or three about the documents for a documents-only role |
 
 ## 6. Ports
 
@@ -355,8 +365,8 @@ The containers get free ports each time; the dashboard shows them. The doctor ch
 | `setup.ps1` stops part way with "Insufficient privileges" | Your account can't create app registrations or assign app roles | Use an account with one of the roles in [step 4](#4-entra-id-step-by-step), then run `teardown.ps1` and `setup.ps1` |
 | `https://localhost:5301` or `http://localhost:5300` says it can't open the page | The web app isn't running yet: it waits for the API, which waits for the models. Or the app wasn't started with `--Auth:Mode=Entra`, which is what opens 5301. Or Docker isn't on `PATH` (above) | Wait until **web** is healthy in the dashboard, and check the command line |
 | Microsoft's page says the redirect URI doesn't match (`AADSTS50011`) | The chat was opened at another address, such as `127.0.0.1` or another port | Open exactly `https://localhost:5301` |
-| The bar says "no chat role" for a user who has a role | Before [#29](https://github.com/NEXAARIS-LABS/agentic-ai-on-azure-dotnet/pull/29), the bar read the web app's own sign-in token, which never carries the API's roles. Since then, the role takes a few minutes to reach a new sign-in | Run `git pull`. Sign out, wait a few minutes and sign in again. Check the assignment under `agenticai-api` in **Enterprise applications** |
-| Asking a question says your account has no chat role | The user has neither role | Assign one ([4.5](#45-give-the-roles-and-try-each)) |
+| The header says "No chat role" for a user who has a role | Before [#29](https://github.com/NEXAARIS-LABS/agentic-ai-on-azure-dotnet/pull/29), the bar read the web app's own sign-in token, which never carries the API's roles. Since then, the role takes a few minutes to reach a new sign-in | Run `git pull`. Sign out, wait a few minutes and sign in again. Check the assignment under `agenticai-api` in **Enterprise applications** |
+| The page says your account has no chat role | The user has neither role | Assign one ([4.5](#45-give-the-roles-and-try-each)) |
 | Sign-in fails about a month after the setup | The client secrets expired after 30 days | `teardown.ps1`, then `setup.ps1` |
 | The browser warns about the certificate on 5301 | The .NET developer certificate isn't trusted | `dotnet dev-certs https --trust`, then restart the app |
 | `dotnet test` fails at once with "A new handshake ... was received for the test application that doesn't match the previous handshake", or hangs | Two test runs collided, often a run started before an earlier one of the same project had finished | Wait for, or stop, the other run, then run the tests again. Stop a stuck test process by its process id, never every `dotnet` process |

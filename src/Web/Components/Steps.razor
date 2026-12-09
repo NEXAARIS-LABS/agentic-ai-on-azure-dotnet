@@ -1,7 +1,7 @@
 @* Shows what each agent did, the verifier's verdict, and the model calls and tokens the answer took. *@
 @if (Items.Count > 0)
 {
-    <details class="steps" open="@IsOpen">
+    <details class="details steps" open="@IsOpen">
         <summary>@Summary()</summary>
         <ol>
             @foreach (var step in Items.Where(step => step.Status != "started"))

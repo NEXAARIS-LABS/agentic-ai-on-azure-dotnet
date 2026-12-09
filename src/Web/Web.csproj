@@ -2,9 +2,11 @@
 
   <ItemGroup>
     <InternalsVisibleTo Include="AgenticAi.IntegrationTests" />
+    <InternalsVisibleTo Include="AgenticAi.UnitTests" />
   </ItemGroup>
 
   <ItemGroup>
+    <PackageReference Include="Markdig" />
     <PackageReference Include="Microsoft.AspNetCore.Authentication.OpenIdConnect" />
     <PackageReference Include="Microsoft.Identity.Web" />
   </ItemGroup>

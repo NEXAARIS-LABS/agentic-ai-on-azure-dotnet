@@ -30,7 +30,11 @@ Out of the box, one agent answers each question with every tool, and looks thing
 
 **The multi-agent design was built and measured, and it isn't the default.** On the version 0.5.1 sets, a single agent with a lookup rule matched or beat it, with fewer model calls and in less time, though with about a fifth more tokens. On the harder set in version 0.6.0 it was more accurate, 58 of 63 against 53, with fewer model calls, but slower and with more tokens. Splitting the work between agents is worth it when they need separate permissions, or for long workflows that must be resumed after a failure. [This decision](docs/adr/0020-default-chat-path.md) gives the figures.
 
-Each answer shows the tool calls with their arguments and the number of rows or passages, and the model calls and tokens used. From the agents, it also shows the steps taken, which agent did what, and the verifier's verdict. Select a number in the answer to see where it came from. The dashboard shows one trace for each question, with every agent, step and tool call, and the tokens used.
+Each answer shows the tool calls with their arguments and the number of rows or passages, and the model calls and tokens used. From the agents, it also shows the steps taken, which agent did what, and the verifier's verdict. Select a number in the answer to see the quote and the passage it came from. Answers keep the model's lists, tables, code and emphasis, but HTML from the model is shown as text, never run. **Copy answer** copies the text as the model wrote it. The dashboard shows one trace for each question, with every agent, step and tool call, and the tokens used.
+
+![The chat page with synthetic data: a question about annual leave, and the answer with its first source open, showing the quote highlighted in the passage it came from](docs/images/chat-answer.png)
+
+The page's name, description, footer link and example questions come from the `Branding` settings, so a fork can change them without changing code. [Run it locally](docs/getting-started.md#5-settings) lists them.
 
 The chat remembers the conversation for a day, so follow-up questions such as "How long does it take to charge?" work. If a reply from the agents stops part-way, a **Resume** button carries on from their last completed step.
 
@@ -217,6 +221,8 @@ Terraform is given the subscription explicitly, and applies only a plan you have
        ForEach-Object { $ids[$_.Matches[0].Groups[1].Value] = $_.Matches[0].Groups[2].Value.Trim() }
    $env:TF_VAR_entra_client_ids = $ids | ConvertTo-Json -Compress
    ```
+
+   To give the page another name or footer link, also set `$env:TF_VAR_branding_name`, `$env:TF_VAR_branding_footer_text` and `$env:TF_VAR_branding_footer_url`. Set both footer variables to an empty string for no link. The footer always says that this is a reference sample.
 
    The SQL server needs no administrator group: the migrator's managed identity administers it. For a session that runs `verify.ps1` or the evaluation, also set `$env:TF_VAR_evaluation_session = "true"`. It lets the two Entra test clients ask and raises the limits, so tear down the same day.
 4. **Create the state storage:** `pwsh infra/deploy/bootstrap-state.ps1`. Try it with `-WhatIf` first.

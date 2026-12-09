@@ -181,6 +181,19 @@ public class ChatModeTests
     }
 
     // The API's environment variables as the AppHost sets them.
+    [Fact]
+    public async Task Passes_the_branding_to_the_web_app_only_when_set()
+    {
+        var on = await EnvironmentOfAsync("web", "--Branding:Name=Example Help Desk", "--Branding:FooterText=", "--Branding:FooterUrl=", "--Branding:DocumentExamples:0=Where is the office?");
+        var off = await EnvironmentOfAsync("web");
+
+        Assert.Equal("Example Help Desk", on["Branding__Name"]);
+        Assert.Equal("", on["Branding__FooterText"]);
+        Assert.Equal("", on["Branding__FooterUrl"]);
+        Assert.Equal("Where is the office?", on["Branding__DocumentExamples__0"]);
+        Assert.DoesNotContain(off.Keys, key => key.StartsWith("Branding__", StringComparison.Ordinal));
+    }
+
     private static Task<Dictionary<string, object>> EnvironmentAsync(params string[] args) => EnvironmentOfAsync("api", args);
 
     private static async Task<Dictionary<string, object>> EnvironmentOfAsync(string resource, params string[] args)

@@ -1,0 +1,9 @@
+@inject IOptions<BrandingOptions> Branding
+@* The link from the settings, if there is one, and a reminder that this is a sample. *@
+<footer class="site-footer">
+    @if (Branding.Value.FooterLink is not null)
+    {
+        <a href="@Branding.Value.FooterUrl">@Branding.Value.FooterText</a>
+    }
+    <span>Reference sample, not for production</span>
+</footer>
