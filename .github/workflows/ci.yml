@@ -66,6 +66,10 @@ jobs:
       - name: Deploy script tests
         shell: pwsh
         run: ./infra/deploy/tests/Test-DeployScripts.ps1
+      # The session and verification scripts, against stand-ins and a local stand-in for the gateway.
+      - name: Session script tests
+        shell: pwsh
+        run: ./infra/deploy/tests/Test-SessionScripts.ps1
       - run: terraform fmt -check -recursive -diff infra
       - name: Validate
         run: |

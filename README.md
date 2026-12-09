@@ -211,18 +211,20 @@ Terraform is given the subscription explicitly, and applies only a plan you have
    $env:TF_VAR_entra_client_ids = $ids | ConvertTo-Json -Compress
    ```
 
-   The SQL server needs no administrator group: the migrator's managed identity administers it. For an evaluation run only, also set `$env:TF_VAR_evaluation_session = "true"`, then remove it and deploy again afterwards.
+   The SQL server needs no administrator group: the migrator's managed identity administers it. For a session that runs `verify.ps1` or the evaluation, also set `$env:TF_VAR_evaluation_session = "true"`. It lets the two Entra test clients ask and raises the limits, so tear down the same day.
 4. **Create the state storage:** `pwsh infra/deploy/bootstrap-state.ps1`. Try it with `-WhatIf` first.
-5. **Deploy:** `pwsh infra/deploy/deploy.ps1` saves and shows a plan. Read it, then `pwsh infra/deploy/deploy.ps1 -Apply` applies exactly that plan. Do the same for the policy with `-Part policy`. The plan creates the data services, the models, monitoring, the Container Apps environment with the apps and jobs, API Management and the budget. Still to come in stage 6: uploading the documents, and starting the migrator and indexer jobs. Run the migrator before asking about data: Data API builder can't start until it has.
+5. **Deploy:** `pwsh infra/deploy/deploy.ps1` saves and shows a plan. Read it, then `pwsh infra/deploy/deploy.ps1 -Apply` applies exactly that plan. Do the same for the policy with `-Part policy`. The plan creates the data services, the models, monitoring, the Container Apps environment with the apps and jobs, API Management and the budget. Data API builder can't start until the migrator has run, in step 7.
 6. **Update Entra ID for the deployed app:** `pwsh infra/entra/setup.ps1 -Azure -WhatIf` shows what it would change; without `-WhatIf` it changes it. Run it before anyone uses the app. It reads the web app's address and the managed identities' object ids from the Terraform state, writes them nowhere and prints none of them. It creates nothing: it changes the app registrations from `setup.ps1`, adding:
    - the web app's deployed sign-in and sign-out addresses, as redirect URIs beside the local ones;
    - a federated credential that lets the web app's managed identity sign it in, so no client secret is used in Azure;
    - `Tools.Call` on the MCP server for the API's managed identity, and `Data.Read` on Data API builder for the MCP server's.
 
    It refuses if the deployment was made with other client ids than the app registrations now have. Running it again changes only what is missing.
-7. **Tear down:** `pwsh infra/entra/teardown.ps1 -Azure` removes exactly what step 6 added, and keeps the app registrations for local use. Then `pwsh infra/deploy/teardown.ps1`, then `-Apply`. Then `pwsh infra/deploy/leftovers.ps1` checks by tag that nothing is left, including soft-deleted resources. `-Purge` purges those that can be purged.
+7. **Ready the session:** `pwsh infra/deploy/session.ps1` runs the migrator job, uploads the sample documents with your Entra sign-in, and runs the indexer job, waiting for each. A job that fails shows its last log lines.
+8. **Verify:** `pwsh infra/deploy/verify.ps1` checks the deployment through the gateway, as the two Entra test clients, and prints PASS, FAIL, WAIT or SKIP for each check. The checks are: the gateway's refusals and rate limit, each hop and service, Prompt Shields, the token metric and one trace. The telemetry checks may say WAIT: run `-Only Telemetry` five minutes later.
+9. **Tear down:** `pwsh infra/entra/teardown.ps1 -Azure` removes exactly what step 6 added, and keeps the app registrations for local use. Then `pwsh infra/deploy/teardown.ps1`, then `-Apply`. Then `pwsh infra/deploy/leftovers.ps1` checks by tag that nothing is left, including soft-deleted resources. `-Purge` purges those that can be purged.
 
-What the demo profile builds, and why, is in [decision 27](docs/adr/0027-deployment-and-region.md) and, for the gateway, [decision 28](docs/adr/0028-gateway-tier.md). What must still be confirmed on Azure, and what to do if it fails, is in [Running on Azure](docs/azure-run.md).
+What the demo profile builds, and why, is in [decision 27](docs/adr/0027-deployment-and-region.md) and, for the gateway, [decision 28](docs/adr/0028-gateway-tier.md). What must still be confirmed on Azure, and what to do if it fails, is in [Running on Azure](docs/azure-run.md). Every command for one session, in order, with what you should see and how long it takes, is in [the runbook](docs/azure-runbook.md).
 
 ## Roadmap
 
