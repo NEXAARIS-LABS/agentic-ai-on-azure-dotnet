@@ -100,7 +100,7 @@ pwsh infra/doctor.ps1
 dotnet run --project src/AppHost
 ```
 
-The terminal prints a link to the Aspire dashboard, `http://localhost:15300/login?t=...`. Open it.
+The terminal prints a link to the Aspire dashboard, `http://localhost:15300/login?t=...`. Open it. [The Aspire dashboard](#the-aspire-dashboard), below, explains each page.
 
 **The first start takes a while, mostly downloading.** At 100 Mbit/s, 18 GB takes about 25 minutes. Then Ollama loads the models, SQL Server creates and seeds the database, and the indexer reads the sample documents. Later starts reuse the images, the models and the search index, so they are much quicker.
 
@@ -124,6 +124,50 @@ Then open **web** from the dashboard, or go to **http://localhost:5300**, and pi
 The development sign-in lets anyone at the keyboard choose a user, and a banner on every page says so. It refuses to start outside the Development environment.
 
 To stop the app, press **Ctrl+C** in its terminal. The containers stop with it.
+
+### The Aspire dashboard
+
+The dashboard shows every part of the app while it runs on your computer: what is running, its logs, its traces and its metrics. It is a page served by the AppHost at `http://localhost:15300`, and it stops when the app stops.
+
+**Open it.** When the app starts, the terminal prints three lines:
+- **AppHost:** the project that started.
+- **Dashboard:** a link such as `http://localhost:15300/login?t=…`. Open it. The part after `t=` is a login token, made for this run, which signs your browser in. If the dashboard asks for a token, paste that part into the box.
+- **Logs:** the AppHost's own log file, in `.aspire/logs` in your user folder. Read it if the app doesn't start.
+
+While the app runs, treat the token like a password: anyone who has it, and can reach your computer's port, can read the dashboard.
+
+**The pages.** The list of resources on the left of every page narrows it to one resource. **All resources** shows everything again.
+
+| Page | What it shows | Use it to |
+|---|---|---|
+| Resources, the home page | Every resource: the apps (**web**, **api**, **mcp**), the jobs (**migrator** and **indexer**, which show Finished when they are done), the containers and the databases and models in them. Each row shows the state, such as Running or Finished, with a green dot when the resource's health checks pass and a warning when they fail, when it started, its image and its address. **Parameters** at the bottom lists settings such as the development signing key, by name only | See when the app is ready, open an app from its address, and stop or restart a resource from its row |
+| Overview | Resources that need attention, then requests a minute, the error rate and the slowest endpoints over the last 15 minutes, with recent errors and failed traces | See at a glance whether anything is wrong |
+| Console logs | What each resource prints, as it would in a terminal | Find out why a container or an app didn't start |
+| Structured logs | Every app's log entries, with their level and their fields, which you can filter | Find errors and warnings across the apps |
+| Traces | One row for each request, with the resources it reached and how long it took. A red row has a step that recorded an error | Follow one question through every service, below |
+| Metrics | Each resource's measurements, grouped by meter | See request rates and durations, the .NET runtime, and the models' token usage, below |
+
+**Follow one question through every service.**
+1. In the chat, as the documents and data user, ask "Which bikes has Maya Patel hired?".
+2. Open **Traces** and pick **web** in the list on the left. The question is the row named `web: Event onsubmit -> AgenticAi.Web.Components.Pages.Home.SendAsync`. Its **Spans** column names every resource it reached.
+3. Open that row. The waterfall lists each step, which resource took it, and when and for how long:
+   - **web** sends `POST /chat/` to **api**;
+   - **api** reads and writes the conversation in **cosmos**, and `guard` checks the question;
+   - **api** asks **mcp** which tools it has (`server/discover`, `tools/list`);
+   - `generate` runs the model (`chat llama3.2:3b`, answered by **ollama**), which asks for the tool `list_orders`;
+   - **mcp** runs `tools/call list_orders`, which reads the rows from Data API builder (**dab**);
+   - `guard` checks the rows before the model sees them, and the model writes the answer.
+
+   On a new conversation, the two red 404s from **cosmos** are expected: the API looks the conversation up before it exists.
+4. Select a step to see its details. A model call shows the model, the prompt's name and version, and the input and output tokens it used. The text of the question and the answer is never recorded: the model's telemetry has sensitive data turned off.
+
+![The trace of one question in the Aspire dashboard: web, api, Cosmos DB, the MCP server, Ollama and Data API builder, in one waterfall](images/aspire-dashboard-trace.png)
+
+*One question on the `small` profile, the first after the app started, on the processor: 39 steps in 2 minutes 11 seconds. Everything in it comes from the synthetic sample data.*
+
+**Token usage.** Open **Metrics**, pick **api** in the list on the left, then the meter **AgenticAi.Models**, then `gen_ai.client.token.usage`. The graph shows the tokens each model call used over time. **Filters** below it split them by `gen_ai.token.type`, input or output, by operation, chat or embeddings, and by model. **Table** shows the numbers.
+
+**Keep it on your computer.** The dashboard listens on `localhost` only and asks for the token. It shows logs, traces and settings, so never forward its port, put it behind a tunnel, or turn its login off. [Security](security.md#the-aspire-dashboard) says the same for Azure.
 
 ## 3. Model profiles and Ollama modes
 
