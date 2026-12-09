@@ -1,5 +1,6 @@
 # Private networking, validate-only: the virtual network, private endpoints and private DNS are documented, not built,
-# so nothing here can be reached yet. The cost centre, the operations team, the image tag and the Entra client ids
+# so the data services, whose public access is off, can't be reached. The web app, the API's ingress and API
+# Management stay public. The cost centre, the operations team, the image tag and the Entra client ids
 # come from TF_VAR_cost_center, TF_VAR_ops_team, TF_VAR_image_tag and TF_VAR_entra_client_ids.
 profile     = "secure"
 criticality = "medium"
