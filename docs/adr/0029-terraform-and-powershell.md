@@ -32,7 +32,7 @@ The deployment is Terraform: the workload in `infra/terraform` and the policy in
 
 - **Terraform defines every Azure resource** that the deployment creates, changes or deletes. That includes role assignments, diagnostic settings and policy objects. Scripts run Terraform, but never create a resource around it.
 - **PowerShell 7 does what Terraform can't or shouldn't:**
-  - **guards:** they refuse any tenant or subscription but the pinned one, and any subscription that isn't Visual Studio Enterprise with its spending limit on, before Terraform starts;
+  - **guards,** before Terraform starts. Every script refuses any tenant or subscription but the pinned one. The scripts that create or use the workload also refuse a subscription that isn't enabled, isn't on a Visual Studio offer, or doesn't have its spending limit on. Cleanup skips those three checks, so it still works once the limit has been reached or turned off. That covers the teardown, the leftovers check and `bootstrap-state.ps1 -Remove`, which call the guard with `-Cleanup`;
   - **preflight checks:** the tools, quotas, free tiers and soft-deleted names, read only;
   - **running Terraform safely:** a plan saved to a file, an apply of only that plan, and ids and names hidden in what it prints;
   - **running jobs:** starting the migrator and indexer job executions, which are actions, not resources;
