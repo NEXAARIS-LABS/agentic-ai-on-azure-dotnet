@@ -15,6 +15,8 @@
     <ProjectReference Include="../../src/Infrastructure/Infrastructure.csproj" />
     <!-- For the development user's token, which the API needs since stage 5. -->
     <ProjectReference Include="../../src/Identity/Identity.csproj" />
+    <!-- For the page's example questions, which the gate asks. -->
+    <ProjectReference Include="../../src/Web/Web.csproj" Aliases="WebApp" />
   </ItemGroup>
 
 </Project>

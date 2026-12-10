@@ -92,7 +92,7 @@ public partial class WebPageTests(WebFactory factory) : IClassFixture<WebFactory
         Assert.Contains("Your role lets the assistant search the documents only.", page, StringComparison.Ordinal);
         Assert.Contains("How much does it cost to hire a Kestrel for a week?", page, StringComparison.Ordinal);
         Assert.Contains("What time does Castle Gate close in winter?", page, StringComparison.Ordinal);
-        Assert.DoesNotContain("How many support tickets are open?", page, StringComparison.Ordinal);
+        Assert.DoesNotContain("Which bikes has Maya Patel hired?", page, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -103,8 +103,8 @@ public partial class WebPageTests(WebFactory factory) : IClassFixture<WebFactory
         var page = await SignInAsync(http, "development-documents-and-data");
 
         Assert.Contains("<span class=\"visually-hidden\">Role: </span>Documents and data", page, StringComparison.Ordinal);
-        Assert.Contains("How many support tickets are open?", page, StringComparison.Ordinal);
-        Assert.Contains("Which bike was hired most often in June 2026?", page, StringComparison.Ordinal);
+        Assert.Contains("Which bikes has Maya Patel hired?", page, StringComparison.Ordinal);
+        Assert.Contains("When did Priya Shah become a customer?", page, StringComparison.Ordinal);
         Assert.Contains("How much does it cost to hire a Kestrel for a week?", page, StringComparison.Ordinal);
         Assert.DoesNotContain("search the documents only", page, StringComparison.Ordinal);
     }

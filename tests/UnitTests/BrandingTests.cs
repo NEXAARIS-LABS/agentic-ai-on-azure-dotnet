@@ -58,7 +58,7 @@ public class BrandingTests
     {
         var examples = new BrandingOptions().ExamplesFor(mayUseData: true);
 
-        Assert.Equal(["How many support tickets are open?", "Which bike was hired most often in June 2026?", "How much does it cost to hire a Kestrel for a week?"], examples);
+        Assert.Equal(["Which bikes has Maya Patel hired?", "When did Priya Shah become a customer?", "How much does it cost to hire a Kestrel for a week?"], examples);
     }
 
     [Fact]
@@ -67,7 +67,7 @@ public class BrandingTests
         var examples = new BrandingOptions().ExamplesFor(mayUseData: false);
 
         Assert.Equal(3, examples.Count);
-        Assert.DoesNotContain("How many support tickets are open?", examples);
+        Assert.DoesNotContain("Which bikes has Maya Patel hired?", examples);
     }
 
     [Fact]

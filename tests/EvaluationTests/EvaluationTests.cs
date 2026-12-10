@@ -88,9 +88,10 @@ public class EvaluationTests
 
     /// <summary>
     /// EVALUATION_SETS limits a golden run to some of its sets, as a comma-separated list of tools, held-out, documents,
-    /// multi-turn and multi-turn-held-out, so that CI can run each set in its own job. Without it every set runs.
+    /// multi-turn, multi-turn-held-out, harder and examples, so that CI can run each set in its own job. Without it every
+    /// set runs. Examples are the page's example questions, each asked as the role that sees it.
     /// </summary>
-    private static readonly string[] AllSets = ["tools", "held-out", "documents", "multi-turn", "multi-turn-held-out", "harder"];
+    private static readonly string[] AllSets = ["tools", "held-out", "documents", "multi-turn", "multi-turn-held-out", "harder", ExampleQuestions.Set];
 
     private static bool Includes(string set) =>
         Environment.GetEnvironmentVariable("EVALUATION_SETS") is not { Length: > 0 } sets
@@ -158,6 +159,14 @@ public class EvaluationTests
         var heldOutConversations = Includes("multi-turn-held-out") ? await AskConversationsAsync(app, HeldOutMultiTurnSet) : [];
         var harder = Includes("harder") ? await AskConversationsAsync(app, HarderSet) : [];
 
+        var examples = new List<ExampleResult>();
+        foreach (var example in Includes(ExampleQuestions.Set) ? ExampleQuestions.Load(ProjectFolder()) : [])
+        {
+            var (answer, _) = await AskAsync(example.Role == ExampleQuestions.DocumentsOnly ? app.DocumentsOnly : app.Api, example.Question, null);
+            await app.Memory.SampleAsync(Cancellation);
+            examples.Add(new ExampleResult(example, answer));
+        }
+
         var name = $"{release} {app.Settings.Profile}{ModeLabel()}{GuardLabel()}";
         var settings = Describe(app);
         var memory = app.Memory.Describe();
@@ -224,6 +233,16 @@ public class EvaluationTests
 
             // Every answer, right or wrong, so that those counted correct can be audited by hand. See decision 25.
             EvaluationReport.SaveAnswers(Path.Combine(Results, "harder", "answers"), name, harder);
+        }
+
+        if (Includes(ExampleQuestions.Set))
+        {
+            EvaluationReport.Save(
+                Path.Combine(Results, ExampleQuestions.Set),
+                name,
+                new Dictionary<string, string> { [ExampleQuestions.Measure] = $"{examples.Count(result => result.Problem is null)} of {examples.Count}" },
+                settings,
+                [.. examples.Where(result => result.Problem is not null).Select(result => result.Describe())]);
         }
 
         await WritePageAsync();

@@ -85,7 +85,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        set: [tools, documents, multi-turn, attacks-tuning]
+        # examples: the page's example questions, each asked as the role that sees it. The gate needs every one right.
+        set: [tools, documents, multi-turn, attacks-tuning, examples]
     env:
       SET: ${{ matrix.set }}
       CHAT_MODE: SingleAgent

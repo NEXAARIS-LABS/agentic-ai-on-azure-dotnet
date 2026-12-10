@@ -116,7 +116,40 @@ internal static partial class EvaluationGate
             }
         }
 
+        CheckExamples(baseline, results, rows, failures);
         return new GateReport(rows, failures);
+    }
+
+    /// <summary>
+    /// Every example question the page offers must be answered right, as the role that sees it. This bound is fixed, not
+    /// measured, so it isn't in the baseline: an example the small profile gets wrong is replaced, not tolerated.
+    /// </summary>
+    private static void CheckExamples(GateBaseline baseline, IReadOnlyList<GateResults> results, List<GateRow> rows, List<string> failures)
+    {
+        const string Set = ExampleQuestions.Set;
+        const string Measure = ExampleQuestions.Measure;
+        var found = results.Where(result => result.Set == Set).ToList();
+        if (found.Count != 1)
+        {
+            failures.Add(found.Count == 0 ? $"There are no results for {Set}. Rerun the failed jobs." : $"There are {found.Count} results for {Set}, and the gate expects one.");
+            return;
+        }
+
+        CheckPins(baseline, found[0], failures);
+        if (ParseCount(found[0].Measures.GetValueOrDefault(Measure)) is not var (count, of) || of == 0)
+        {
+            failures.Add($"{Set}: the results have no count for '{Measure}'.");
+            rows.Add(new GateRow(Set, Measure, null, 0, "all", [], false));
+            return;
+        }
+
+        var passed = count == of;
+        if (!passed)
+        {
+            failures.Add($"{Set}: '{Measure}' was {count} of {of}; every example the page offers must be answered right. Replace the examples that fail: the run's mistakes name them.");
+        }
+
+        rows.Add(new GateRow(Set, Measure, count, of, "all", [], passed));
     }
 
     /// <summary>Reads "16 of 20", the form EvaluationReport saves a count in.</summary>
