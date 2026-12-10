@@ -90,8 +90,10 @@ public sealed class WebEntraSessionTests
         Assert.Contains(SignInName, menu[..menu.IndexOf("</div>", StringComparison.Ordinal)], StringComparison.Ordinal);
     }
 
-    [Fact]
-    public async Task A_setting_hides_the_sign_in_address_from_the_account_menu_too()
+    [Theory]
+    [InlineData("Made-up user")]
+    [InlineData(null)]
+    public async Task A_setting_hides_the_sign_in_address_from_the_account_menu_too(string? name)
     {
         await using var factory = WebAppWithEntra(new RecordsCalls(), services =>
             services.AddSingleton(DispatchProxy.Create<ITokenAcquisition, TokenInTheCache>()));
@@ -99,12 +101,12 @@ public sealed class WebEntraSessionTests
         using var http = hidden.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false });
 
         using var request = new HttpRequestMessage(HttpMethod.Get, "/");
-        request.Headers.Add("Cookie", SignInCookie(hidden));
+        request.Headers.Add("Cookie", SignInCookie(hidden, name));
         using var response = await http.SendAsync(request, Cancellation);
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         var page = await response.Content.ReadAsStringAsync(Cancellation);
-        Assert.Contains("Made-up user", page, StringComparison.Ordinal);
+        Assert.Contains(name ?? "Signed-in user", page, StringComparison.Ordinal);
         Assert.DoesNotContain(SignInName, page, StringComparison.Ordinal);
     }
 
@@ -149,7 +151,7 @@ public sealed class WebEntraSessionTests
             }));
 
     // The cookie the web app gave a signed-in user, protected with the web app's own keys.
-    private static string SignInCookie(WebApplicationFactory<WebApp::Program> factory)
+    private static string SignInCookie(WebApplicationFactory<WebApp::Program> factory, string? name = "Made-up user")
     {
         var options = factory.Services.GetRequiredService<IOptionsMonitor<CookieAuthenticationOptions>>()
             .Get(CookieAuthenticationDefaults.AuthenticationScheme);
@@ -157,8 +159,8 @@ public sealed class WebEntraSessionTests
             [
                 new Claim(Roles.ObjectIdClaim, "55555555-5555-5555-5555-555555555555"),
                 new Claim("tid", TenantId),
-                new Claim(Roles.NameClaim, "Made-up user"),
                 new Claim("preferred_username", SignInName),
+                .. name is null ? Array.Empty<Claim>() : [new Claim(Roles.NameClaim, name)],
             ],
             "AuthenticationTypes.Federation",
             Roles.NameClaim,

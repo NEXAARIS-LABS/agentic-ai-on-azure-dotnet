@@ -94,6 +94,8 @@ public class SourceTextTests
     [InlineData("There are 54 closed tickets.")]
     [InlineData("| Closed | 55 |")]
     [InlineData("| Closed | 54 | extra | cells |")]
+    [InlineData("| Closed | 54 |\n| Waiting for cust")]
+    [InlineData("| Open | 12 |\n| Closed | 5")]
     [InlineData("")]
     [InlineData(null)]
     public void Finds_no_rows_for_ordinary_text_or_a_row_that_isnt_there(string? quote) =>

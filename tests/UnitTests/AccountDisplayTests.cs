@@ -55,7 +55,10 @@ public sealed class AccountDisplayTests
         var display = AccountDisplay.For(short_);
         Assert.Equal("AL", display.Initials);
         Assert.Equal("ada@example.test", display.SignInAddress);
-        Assert.Equal("ada@example.test", display.DisplayName);
+
+        // Not the address, which may be hidden: the display name is never the user name.
+        Assert.Equal("Signed-in user", display.DisplayName);
+        Assert.Equal("Account menu for Signed-in user, AL", display.MenuLabel);
     }
 
     [Theory]

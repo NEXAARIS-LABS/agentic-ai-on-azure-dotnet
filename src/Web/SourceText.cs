@@ -69,13 +69,19 @@ public static class SourceText
         quoteRows.Any(quoted => quoted.Count > 0 && quoted.Count <= row.Count && Enumerable.Range(0, row.Count - quoted.Count + 1)
             .Any(start => quoted.Select((cell, offset) => Same(cell, row[start + offset])).All(same => same)));
 
-    /// <summary>How many rows of the source's tables the quote picks out.</summary>
+    /// <summary>
+    /// How many rows of the source's tables the quote picks out, or 0 unless every line of the quote is a row or a table's
+    /// headings. The page then shows the quote as it is, so that no part of it is lost, such as a line cut off in a cell.
+    /// </summary>
     public static int CountQuotedRows(string text, string? quote)
     {
         var quoteRows = QuoteRows(quote);
-        return quoteRows.Count == 0
+        var tables = Parse(text).OfType<TableBlock>().ToList();
+        var everyLineShown = quoteRows.All(quoted =>
+            tables.Any(table => IsQuoted(table.Headings, [quoted]) || table.Rows.Any(row => IsQuoted(row, [quoted]))));
+        return quoteRows.Count == 0 || !everyLineShown
             ? 0
-            : Parse(text).OfType<TableBlock>().Sum(table => table.Rows.Count(row => IsQuoted(row, quoteRows)));
+            : tables.Sum(table => table.Rows.Count(row => IsQuoted(row, quoteRows)));
     }
 
     private static bool Same(string a, string b) =>

@@ -39,9 +39,11 @@ internal sealed record AccountDisplay(string Initials, string DisplayName, strin
             return new(development.Initials, development.Name, null, development.Description);
         }
 
+        // The display name never falls back to the user name: that is the sign-in address, which only the menu may show,
+        // and only when the setting allows. The badge's initials may still take its first letter.
         var userName = First(user, UserName);
-        var displayName = First(user, [Roles.NameClaim]) ?? user.Identity?.Name ?? userName ?? "Signed-in user";
-        return new(InitialsFrom(First(user, GivenName), First(user, FamilyName), First(user, [Roles.NameClaim]), userName), displayName, userName, null);
+        var name = First(user, [Roles.NameClaim]);
+        return new(InitialsFrom(First(user, GivenName), First(user, FamilyName), name, userName), name ?? "Signed-in user", userName, null);
     }
 
     /// <summary>

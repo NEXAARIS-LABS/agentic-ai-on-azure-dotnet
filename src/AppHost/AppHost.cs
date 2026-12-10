@@ -183,13 +183,16 @@ var web = builder.AddDotnetProject("web", "../Web/Web.csproj")
     .WaitFor(api);
 signIn.Configure(web, "web", "api");
 
-// The page's name, description, footer link and example questions, passed on only when set. An empty value is passed
-// too, so that the footer link can be removed.
-foreach (var (key, value) in builder.Configuration.GetSection("Branding").AsEnumerable())
+// The page's name, description, footer link and example questions, and what the header shows about the user, passed on
+// only when set. An empty value is passed too, so that the footer link can be removed.
+foreach (var section in new[] { "Branding", "Header" })
 {
-    if (value is not null)
+    foreach (var (key, value) in builder.Configuration.GetSection(section).AsEnumerable())
     {
-        web.WithEnvironment(key.Replace(":", "__", StringComparison.Ordinal), value);
+        if (value is not null)
+        {
+            web.WithEnvironment(key.Replace(":", "__", StringComparison.Ordinal), value);
+        }
     }
 }
 
