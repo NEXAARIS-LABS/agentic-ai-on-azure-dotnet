@@ -47,16 +47,19 @@ internal sealed record ExampleQuestion(string Role, string Question, ToolQuestio
 internal sealed record ExampleResult(ExampleQuestion Example, Answer Answer)
 {
     /// <summary>
-    /// Why the answer isn't good enough for an example, or null. A data question needs the right tools, the right answer
-    /// and rows; a document question needs the right answer and a cited passage that holds it.
+    /// Why the answer isn't good enough for an example, or null. A data question needs the right tools with the right
+    /// arguments, the right answer and rows. A document question, from either set, needs the right answer and a cited
+    /// passage that holds it.
     /// </summary>
     public string? Problem => Example switch
     {
         { Tool: { } tool } => new ToolResult(tool, Answer) switch
         {
             { HasRightTools: false } => "wrong tools",
+            { HasExpectedArguments: true, HasRightArguments: false } => "wrong arguments",
             { Problem: { } problem } => problem,
-            _ when !Answer.Tools.Any(call => call.RowCount > 0) && !Answer.Cited.Any() => "no rows or source",
+            _ when tool.Kind == "documents" && !CitesAPassageWith(tool.Answers ?? []) => "no cited passage with the answer",
+            _ when tool.Kind != "documents" && !Answer.Tools.Any(call => call.RowCount > 0) => "no rows",
             _ => null,
         },
         { Document: { } document } => new Result(document, Answer) switch
@@ -67,6 +70,11 @@ internal sealed record ExampleResult(ExampleQuestion Example, Answer Answer)
         },
         _ => "no expected answer in the gate's sets",
     };
+
+    // A passage the reply cites holds every group of the answer, as the documents set's grounding check asks.
+    private bool CitesAPassageWith(string[][] answers) => Answer.Passages.Any(passage =>
+        Answer.Cited.Contains(passage.Number)
+        && answers.All(group => group.Any(answer => Answer.Plain(passage.Text).Contains(answer, StringComparison.OrdinalIgnoreCase))));
 
     public string Describe()
     {

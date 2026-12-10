@@ -16,6 +16,8 @@ public class ExampleQuestionTests
 
     private const string Kestrel = "How much does it cost to hire a Kestrel for a week?";
 
+    private const string Refund = "How long does a refund take to reach the customer's card?";
+
     [Fact]
     public void Every_example_the_page_offers_has_an_expected_answer_in_the_gates_sets()
     {
@@ -46,7 +48,7 @@ public class ExampleQuestionTests
     }
 
     [Theory]
-    [InlineData("Maya Patel has hired a Heron and a Kestrel.", 0, "no rows or source")]
+    [InlineData("Maya Patel has hired a Heron and a Kestrel.", 0, "no rows")]
     [InlineData("Maya Patel has hired a Heron.", 2, "wrong answer")]
     public void Refuses_a_data_answer_without_rows_or_with_a_wrong_answer(string reply, int rows, string problem)
     {
@@ -59,6 +61,28 @@ public class ExampleQuestionTests
         var wrongTool = new ToolCall("list_tickets", [], 2, []);
 
         Assert.Equal("wrong tools", new ExampleResult(Example(Maya), Reply("Maya Patel has hired a Heron and a Kestrel.", wrongTool)).Problem);
+    }
+
+    [Fact]
+    public void Refuses_a_data_answer_about_someone_else()
+    {
+        var otherCustomer = new ToolCall("list_orders", new() { ["customer_name"] = JsonSerializer.SerializeToElement("Lena Fox") }, 2, []);
+
+        Assert.Equal("wrong arguments", new ExampleResult(Example(Maya), Reply("Maya Patel has hired a Heron and a Kestrel.", otherCustomer)).Problem);
+    }
+
+    [Fact]
+    public void Needs_a_cited_passage_that_holds_the_answer_for_a_document_question_in_the_tools_set_too()
+    {
+        var example = Example(Refund, ExampleQuestions.DocumentsOnly);
+        Assert.NotNull(example.Tool);
+        var holds = new Passage(1, "refunds.md", "A refund reaches the customer's card within 5 working days.");
+        var other = new Passage(2, "refunds.md", "Refunds are made to the card that paid.");
+        var search = new ToolCall("search_documents", [], null, [holds, other]);
+        const string Text = "A refund takes 5 working days.";
+
+        Assert.Null(new ExampleResult(example, Reply(Text, [new Statement(Text, "Supported", 1)], search)).Problem);
+        Assert.Equal("no cited passage with the answer", new ExampleResult(example, Reply(Text, [new Statement(Text, "Supported", 2)], search)).Problem);
     }
 
     [Fact]
