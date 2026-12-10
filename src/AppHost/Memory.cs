@@ -16,9 +16,13 @@ internal static class Memory
         // Plain HTTP on loopback, the same on every computer. With a developer certificate, Aspire switches the emulator
         // to HTTPS, and on a computer without a trusted one, such as a CI runner, the client and the emulator disagree.
         // The method is still marked experimental. It only changes the local emulator.
+        // The emulator sends usage data to Microsoft unless ENABLE_TELEMETRY is false, and nothing here needs it to.
 #pragma warning disable ASPIRECERTIFICATES001
         var cosmos = builder.AddAzureCosmosDB("cosmos")
-            .RunAsEmulator(emulator => emulator.WithImageTag(EmulatorTag).WithoutHttpsCertificate());
+            .RunAsEmulator(emulator => emulator
+                .WithImageTag(EmulatorTag)
+                .WithoutHttpsCertificate()
+                .WithEnvironment("ENABLE_TELEMETRY", "false"));
 #pragma warning restore ASPIRECERTIFICATES001
         var database = cosmos.AddCosmosDatabase("agents");
 

@@ -104,6 +104,8 @@ The terminal prints a link to the Aspire dashboard, `http://localhost:15300/logi
 
 **The first start takes a while, mostly downloading.** At 100 Mbit/s, 18 GB takes about 25 minutes. Then Ollama loads the models, SQL Server creates and seeds the database, and the indexer reads the sample documents. Later starts reuse the images, the models and the search index, so they are much quicker.
 
+**The Cosmos DB emulator sends no usage data.** By default the emulator sends usage data to Microsoft, so the AppHost turns that off with `ENABLE_TELEMETRY=false` ([Memory.cs](../src/AppHost/Memory.cs)). A test checks the setting stays.
+
 **How to tell it's ready:** on the dashboard's Resources page, wait until both **web** and **mcp** show Running and a healthy state.
 - **web** waits for the API, the API waits for the models and the indexer, so web being healthy means document questions work.
 - The API doesn't wait for the data tools, so that document questions work even when the data is down. The data questions need **mcp** healthy too.
