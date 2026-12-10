@@ -29,6 +29,7 @@ Steps without a mark only read, or change nothing outside this computer. From st
 |---|---|---|---|---|
 | 1 | | Check the test clients' secrets, which last 30 days: see [below](#check-the-test-clients-secrets). The Azure CLI must be signed in, as in step 3 | Two dates, both after the session | 1 min |
 | 2 | | Run the **Images** workflow on `main` and make the six packages public: see the README's [Deploy to Azure](../README.md#deploy-to-azure), step 2. Then check them: see [below](#check-the-images) | A green run, whose summary says "Set TF_VAR_image_tag to" a commit. Then "Checked 6 images: every check passed." | 15 min |
+| 3 | | Sign in locally with Entra ID and ask one question: see [below](#check-the-sign-in-locally). Azure runs with Entra ID, and the development sign-in that local runs use by default skips the web app's token for the API | Your role in the header, then an answer with a source | 10 min |
 
 ### Check the test clients' secrets
 
@@ -43,6 +44,23 @@ foreach ($client in $ids.Keys) { "$client expires " + (az ad app credential list
 You should see `DocumentsAndData expires …` and `DocumentsOnly expires …`. If either date is before the end of the session, renew them before deploying: `pwsh infra/entra/teardown.ps1`, then `pwsh infra/entra/setup.ps1`. **[Entra]** That deletes the app registrations and makes new ones with new client ids, which step 6 below then picks up.
 
 Step 2 publishes packages to GitHub, not Azure, and costs nothing: Actions minutes are free for a public repository.
+
+### Check the sign-in locally
+
+From the commit you will deploy:
+
+```powershell
+dotnet run --project src/AppHost -- --Auth:Mode=Entra
+```
+
+When **web** is healthy in the dashboard:
+
+1. Open `https://localhost:5301` in a new private browser window, so that no cookie from an earlier run is used.
+2. Sign in with an account that has `Chat.DocumentsAndData`.
+3. Check that the header shows **Documents and data**. **Role unknown** means the web app couldn't get a token for the API, or the API didn't answer.
+4. Choose an example question, send it, and wait for the answer and its source.
+
+Then stop the app with Ctrl+C. If the header says **Role unknown**, or the answer doesn't arrive, don't deploy: the deployed app would fail the same way. The **web** resource's console log in the dashboard names the error. Record it in an issue.
 
 ### Check the images
 

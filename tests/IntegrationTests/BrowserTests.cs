@@ -127,6 +127,48 @@ public sealed class BrowserTests
         await ExpectNoPolicyViolationsOrErrorsAsync(page, site);
     }
 
+    [Fact]
+    public async Task Keeps_working_when_signing_in_again_is_needed_or_a_reply_fails()
+    {
+        await using var site = await Site.StartAsync();
+        var page = await site.OpenAsync(new() { Width = 1280, Height = 900 });
+
+        await page.GotoAsync("/");
+        await page.GetByRole(AriaRole.Button, new() { Name = "Sign in as Development user: documents and data" }).ClickAsync();
+        await WaitUntilInteractiveAsync(page);
+        var composer = page.GetByRole(AriaRole.Textbox, new() { Name = "Your message" });
+        var alert = page.Locator(".callout[role=alert]");
+        var pageStopped = page.Locator("#blazor-error-ui");
+
+        // Entra ID has to see the user again, as when the web app restarted while the browser stayed open.
+        site.TokenFailure = WebEntraSessionTests.NeedsTheUser;
+        await composer.FillAsync(Question);
+        await composer.PressAsync("Enter");
+        await Assertions.Expect(alert).ToContainTextAsync("Your sign-in has expired, so the question wasn't sent.");
+        await Assertions.Expect(alert.GetByRole(AriaRole.Link, new() { Name = "Sign in again" })).ToHaveAttributeAsync("href", "/account/sign-in");
+        await Assertions.Expect(composer).ToHaveValueAsync(Question);
+        await Assertions.Expect(page.Locator(".message.user")).ToHaveCountAsync(0);
+        await Assertions.Expect(pageStopped).ToBeHiddenAsync();
+        await ExpectNoAxeViolationsAsync(page, "sign-in expired");
+        await Site.ScreenshotAsync(page, "chat-sign-in-expired");
+
+        // A failure that nothing expects ends that reply only.
+        site.TokenFailure = () => new InvalidOperationException("A made-up failure.");
+        await composer.PressAsync("Enter");
+        await Assertions.Expect(alert).ToHaveTextAsync("The reply could not be completed. Please try again, or start a new chat.");
+        await Assertions.Expect(composer).ToHaveValueAsync(Question);
+        await Assertions.Expect(pageStopped).ToBeHiddenAsync();
+
+        // The same page then answers.
+        site.TokenFailure = null;
+        await composer.PressAsync("Enter");
+        await Assertions.Expect(page.GetByRole(AriaRole.Button, new() { Name = "Source 1: document-1.md" })).ToBeVisibleAsync();
+        await Assertions.Expect(alert).ToHaveCountAsync(0);
+        await Assertions.Expect(pageStopped).ToBeHiddenAsync();
+
+        await ExpectNoPolicyViolationsOrErrorsAsync(page, site);
+    }
+
     // The page answers questions only once the browser has connected to it.
     private static Task WaitUntilInteractiveAsync(IPage page) =>
         Assertions.Expect(page.Locator("main[data-interactive=true]")).ToHaveCountAsync(1);
@@ -173,6 +215,9 @@ public sealed class BrowserTests
         /// <summary>True to answer the web app's question about the user's role with "none".</summary>
         public bool HasNoRole { get; set; }
 
+        /// <summary>When set, getting a token for the API fails with the exception this makes.</summary>
+        public Func<Exception>? TokenFailure { get; set; }
+
         public static async Task<Site> StartAsync(int questionsPerMinute = 1000)
         {
             var site = new Site();
@@ -194,7 +239,7 @@ public sealed class BrowserTests
                 .UseSetting("Limits:QuestionsPerMinute", $"{questionsPerMinute}")
                 // The counter has its own fixed clock, so that two questions can't fall in two different minutes.
                 .ConfigureTestServices(services => services.AddSingleton<IRequestCounter>(new InMemoryRequestCounter(new FixedClock()))));
-            site._web = new BrowserWebFactory(() => new RoleSwitch(site, site._api.Server.CreateHandler()));
+            site._web = new BrowserWebFactory(site, () => new RoleSwitch(site, site._api.Server.CreateHandler()));
             site._web.UseKestrel(0);
             site._web.StartServer();
             site._address = site._web.Services.GetRequiredService<IServer>().Features.Get<IServerAddressesFeature>()!.Addresses.First();
@@ -246,13 +291,20 @@ public sealed class BrowserTests
                 : base.SendAsync(request, cancellationToken);
     }
 
-    /// <summary>The web app with the development sign-in, calling the API through the handler it is given.</summary>
+    /// <summary>Gets the development token, or fails as the site says.</summary>
+    private sealed class TokenSwitch(Site site, WebApp::AgenticAi.Web.IApiTokens tokens) : WebApp::AgenticAi.Web.IApiTokens
+    {
+        public Task<string> GetAsync(System.Security.Claims.ClaimsPrincipal user, CancellationToken cancellationToken) =>
+            site.TokenFailure is { } failure ? throw failure() : tokens.GetAsync(user, cancellationToken);
+    }
+
     private sealed class FixedClock : TimeProvider
     {
         public override DateTimeOffset GetUtcNow() => new(2026, 12, 8, 9, 30, 15, TimeSpan.Zero);
     }
 
-    private sealed class BrowserWebFactory(Func<HttpMessageHandler> handler) : WebApplicationFactory<WebApp::Program>
+    /// <summary>The web app with the development sign-in, calling the API through the handler it is given.</summary>
+    private sealed class BrowserWebFactory(Site site, Func<HttpMessageHandler> handler) : WebApplicationFactory<WebApp::Program>
     {
         protected override void ConfigureWebHost(IWebHostBuilder builder) =>
             builder.UseSetting("Auth:Mode", "Development")
@@ -260,7 +312,11 @@ public sealed class BrowserTests
                 .UseSetting("Auth:ClientId", "web")
                 .UseSetting("Auth:DownstreamClientId", "api")
                 .UseSetting("services:api:http:0", "http://localhost")
-                .ConfigureTestServices(services => services.ConfigureHttpClientDefaults(client =>
-                    client.ConfigurePrimaryHttpMessageHandler(handler)));
+                .ConfigureTestServices(services =>
+                {
+                    services.ConfigureHttpClientDefaults(client => client.ConfigurePrimaryHttpMessageHandler(handler));
+                    services.AddSingleton<WebApp::AgenticAi.Web.IApiTokens>(provider => new TokenSwitch(
+                        site, ActivatorUtilities.CreateInstance<WebApp::AgenticAi.Web.DevelopmentApiTokens>(provider)));
+                });
     }
 }
