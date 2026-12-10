@@ -57,11 +57,12 @@ This page doesn't repeat the [security page](security.md) or the [claims page](c
 - The vault uses the RBAC permission model, with purge protection and 90 days of soft delete ([module](../infra/terraform/modules/key-vault/main.tf)). The web app, the API and the MCP server have the Key Vault Secrets User role, and the Terraform sets `KeyVault__Uri` for them ([`apps.tf`](../infra/terraform/apps.tf)).
 - **The Terraform puts no secret in the vault, and neither do the deploy scripts.** In Azure the services sign in with managed identities and a federated credential instead of client secrets, so the vault is left for secrets that a third party issues ([decision 24](adr/0024-secrets.md)). Reading from a real vault hasn't been tested: [`KeyVaultSecrets`](../src/Identity/KeyVaultSecrets.cs) is tested only for adding nothing when `KeyVault:Uri` is unset.
 
-**The web app's sign-in state, as it is on `main`.**
+**The web app's sign-in state.**
 - **Token cache.** The web app keeps users' tokens for the API in its own memory (`AddInMemoryTokenCaches` in [`SignIn.cs`](../src/Web/SignIn.cs)). The cache is empty each time the web app starts.
-- **Cookie protection keys.** Nothing configures ASP.NET Core data protection: there is no `AddDataProtection` call in `src`. So the keys that protect the sign-in cookie and the antiforgery tokens stay where ASP.NET Core keeps them by default. Locally that is the user profile. In Azure, [issue 70](https://github.com/NEXAARIS-LABS/agentic-ai-on-azure-dotnet/issues/70) says they are kept only inside the running container.
-- **The effect.** A sign-in cookie can outlive the token cache. After the web app restarts, a browser can look signed in while no token exists, and the first question fails. In Azure every app may scale to zero (`min_replicas = 0` in the [Container Apps module](../infra/terraform/modules/container-apps/main.tf)), and each start empties the cache. Pull request 71 proposes a fix. It is open, not merged, so `main` behaves as described here.
-- **Not built:** a shared token cache, and a persisted, protected key ring. Both are needed before the web app can run more than one replica ([issue 70](https://github.com/NEXAARIS-LABS/agentic-ai-on-azure-dotnet/issues/70)).
+- **Cookie protection keys.** Nothing configures ASP.NET Core data protection: there is no `AddDataProtection` call in `src`. So the keys that protect the sign-in cookie and the antiforgery tokens stay where ASP.NET Core keeps them by default. Locally that is the user profile. In Azure they are kept inside the running container ([issue 70](https://github.com/NEXAARIS-LABS/agentic-ai-on-azure-dotnet/issues/70)).
+- **After a restart: built.** The cookie can outlive the token cache, so the web app accepts the cookie only while the cache can still give a token for the API (`RequireTokensForTheApi` in [`SignIn.cs`](../src/Web/SignIn.cs)). Otherwise the browser is sent to sign in again, which Entra ID usually completes without asking. If Entra ID can't be reached, the session stays and the failure is logged. If a token can't be had while a question is being answered, the page says the sign-in has expired, keeps the question in the box, and links to sign in again ([`ChatApi.cs`](../src/Web/ChatApi.cs), [`Home.razor`](../src/Web/Components/Pages/Home.razor)). [Tests](../tests/IntegrationTests/WebEntraSessionTests.cs) cover this with a stand-in for Entra ID.
+- **In Azure every app may scale to zero** (`min_replicas = 0` in the [Container Apps module](../infra/terraform/modules/container-apps/main.tf)). Each start empties the token cache, so every user is sent to sign in again.
+- **Not built:** a shared token cache, and a persisted, protected key ring. Both are needed before the web app can run more than one replica. A [test](../tests/ArchitectureTests/ScalingTests.cs) fails if the web app's replica limit is raised while the cache is in memory or the keys aren't persisted ([issue 70](https://github.com/NEXAARIS-LABS/agentic-ai-on-azure-dotnet/issues/70)).
 
 ## Network
 
@@ -73,7 +74,7 @@ This page doesn't repeat the [security page](security.md) or the [claims page](c
 
 | Data | Where | Kept for | Evidence |
 |---|---|---|---|
-| Conversations | Cosmos DB, `conversations` | 24 hours after the latest turn | [Cosmos module](../infra/terraform/modules/cosmos/main.tf), [`MemoryOptions`](../src/Infrastructure/Memory/MemoryOptions.cs) |
+| Conversation turns | Cosmos DB, `conversations` | 24 hours after each turn is written. Each turn is its own item with its own expiry, so the older turns of a conversation still in use expire first | [Cosmos module](../infra/terraform/modules/cosmos/main.tf), [`CosmosConversationMemory`](../src/Infrastructure/Memory/CosmosConversationMemory.cs), [`MemoryOptions`](../src/Infrastructure/Memory/MemoryOptions.cs) |
 | Agent checkpoints | Cosmos DB, `checkpoints` | 1 hour, or deleted when the run completes | As above |
 | Daily token counts | Cosmos DB, `usage` | 48 hours | As above |
 | Questions-a-minute counts | Cosmos DB, `limits` | 120 seconds | As above |
@@ -99,7 +100,7 @@ The audit records the user's id, the tool, the time, the count and the outcome. 
 ## Answer quality
 
 **Built.**
-- Every statement must cite a passage whose quote code finds in the source ([decision 11](adr/0011-quote-verified-citations.md)).
+- Code checks each statement's quote against its source. A statement with no matching quote is still shown, marked "No supporting quote found", and an answer whose sources couldn't be checked says so ([`Answer.razor`](../src/Web/Components/Answer.razor), [decision 11](adr/0011-quote-verified-citations.md)). A matching quote doesn't prove the statement.
 - An evaluation gate runs on every pull request that changes prompts or code ([decision 23](adr/0023-evaluation-gate.md)). The [evaluation page](evaluation.md) shows every run's wrong answers.
 
 **Known faults, open.**
