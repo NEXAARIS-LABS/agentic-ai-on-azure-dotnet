@@ -5,7 +5,8 @@ namespace AgenticAi.ApiService;
 
 /// <summary>
 /// One user's questions-a-minute limit, counted in the store that every API instance shares, so that more instances
-/// don't allow more questions. The window is each minute in UTC. Locally, and in the tests, the store is in memory.
+/// don't allow more questions. The window is each minute in UTC. The store is Cosmos DB: Azure Cosmos DB in Azure, and
+/// its emulator locally. Only tests count in memory, with Memory:Store set to InMemory.
 /// </summary>
 internal sealed class SharedMinuteLimiter(IRequestCounter counter, string userId, int limit, TimeProvider time) : RateLimiter
 {

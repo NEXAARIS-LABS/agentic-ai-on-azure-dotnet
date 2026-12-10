@@ -194,6 +194,21 @@ public class ChatModeTests
         Assert.DoesNotContain(off.Keys, key => key.StartsWith("Branding__", StringComparison.Ordinal));
     }
 
+    [Fact]
+    public async Task Stops_the_cosmos_db_emulator_sending_usage_data()
+    {
+        var builder = await DistributedApplicationTestingBuilder.CreateAsync(typeof(SampleDocuments), [], Cancellation);
+        var cosmos = builder.Resources.Single(item => item.Name == "cosmos");
+        var context = new EnvironmentCallbackContext(
+            new DistributedApplicationExecutionContext(DistributedApplicationOperation.Run), cosmos, cancellationToken: Cancellation);
+        foreach (var callback in cosmos.Annotations.OfType<EnvironmentCallbackAnnotation>())
+        {
+            await callback.Callback(context);
+        }
+
+        Assert.Equal("false", context.EnvironmentVariables["ENABLE_TELEMETRY"]);
+    }
+
     private static Task<Dictionary<string, object>> EnvironmentAsync(params string[] args) => EnvironmentOfAsync("api", args);
 
     private static async Task<Dictionary<string, object>> EnvironmentOfAsync(string resource, params string[] args)
