@@ -214,4 +214,6 @@ finally {
 
 Write-Host ''
 Write-Host "Run: $($script:Passes + $script:Failures), passed: $script:Passes, skipped: 0, failed: $script:Failures."
+# Explicitly, because the doctor runs above leave $LASTEXITCODE at 1, and GitHub's pwsh shell exits with it.
 if ($script:Failures -gt 0) { exit 1 }
+exit 0

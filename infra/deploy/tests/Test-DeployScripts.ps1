@@ -866,3 +866,5 @@ if ($script:Failures -gt 0) {
     exit 1
 }
 Write-Host 'All passed.'
+# Explicitly, because the scripts under test leave $LASTEXITCODE set, and GitHub's pwsh shell exits with it.
+exit 0
