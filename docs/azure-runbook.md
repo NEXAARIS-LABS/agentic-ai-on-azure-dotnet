@@ -29,7 +29,7 @@ Steps without a mark only read, or change nothing outside this computer. From st
 |---|---|---|---|---|
 | 1 | | Check the test clients' secrets, which last 30 days: see [below](#check-the-test-clients-secrets). The Azure CLI must be signed in, as in step 3 | Two dates, both after the session | 1 min |
 | 2 | | Run the **Images** workflow on `main` and make the six packages public: see the README's [Deploy to Azure](../README.md#deploy-to-azure), step 2. Then check them: see [below](#check-the-images) | A green run, whose summary says "Set TF_VAR_image_tag to" a commit. Then "Checked 6 images: every check passed." | 15 min |
-| 3 | | Sign in locally with Entra ID and ask one question: see [below](#check-the-sign-in-locally). Azure runs with Entra ID, and the development sign-in that local runs use by default skips the web app's token for the API | Your role in the header, then an answer with a source | 10 min |
+| 2a | | Sign in locally with Entra ID and ask one question: see [below](#check-the-sign-in-locally). Azure runs with Entra ID, and the development sign-in that local runs use by default skips the web app's token for the API | Your role in the header, then an answer with a source | 10 min |
 
 ### Check the test clients' secrets
 
