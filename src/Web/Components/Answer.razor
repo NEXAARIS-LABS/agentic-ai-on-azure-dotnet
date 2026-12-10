@@ -154,7 +154,14 @@
 
         _selected = null;
         StateHasChanged();
-        await JS.InvokeVoidAsync("chat.focus", CitationId(index));
+        try
+        {
+            await JS.InvokeVoidAsync("chat.focus", CitationId(index));
+        }
+        catch (JSException)
+        {
+            // The source is closed either way. Only the focus stays where it was.
+        }
     }
 
     private async Task OnKeyDown(KeyboardEventArgs key)

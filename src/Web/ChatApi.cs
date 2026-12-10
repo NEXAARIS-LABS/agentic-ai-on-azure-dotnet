@@ -5,6 +5,7 @@ using System.Net.ServerSentEvents;
 using System.Runtime.CompilerServices;
 using System.Text.Json;
 using Microsoft.AspNetCore.Components.Authorization;
+using Microsoft.Identity.Web;
 
 namespace AgenticAi.Web;
 
@@ -140,7 +141,18 @@ internal sealed class ChatApi(HttpClient http, AuthenticationStateProvider authe
     private async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
     {
         var state = await authentication.GetAuthenticationStateAsync();
-        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", await tokens.GetAsync(state.User, cancellationToken));
+        string token;
+        try
+        {
+            token = await tokens.GetAsync(state.User, cancellationToken);
+        }
+        catch (MicrosoftIdentityWebChallengeUserException exception)
+        {
+            // Entra ID has to see the user again before it gives a token: the page asks them to sign in again.
+            throw new SignInRequiredException(exception);
+        }
+
+        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
         return await http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cancellationToken);
     }
 
@@ -166,5 +178,24 @@ internal sealed class ChatApi(HttpClient http, AuthenticationStateProvider authe
         }
 
         throw new HttpRequestException(detail ?? $"The API answered {(int)response.StatusCode}.", null, response.StatusCode);
+    }
+}
+
+/// <summary>The signed-in user has to sign in again before the API can be called for them.</summary>
+public sealed class SignInRequiredException : Exception
+{
+    public SignInRequiredException()
+        : this(null)
+    {
+    }
+
+    public SignInRequiredException(Exception? innerException)
+        : base("Your sign-in has expired. Sign in again to carry on.", innerException)
+    {
+    }
+
+    public SignInRequiredException(string message, Exception? innerException)
+        : base(message, innerException)
+    {
     }
 }

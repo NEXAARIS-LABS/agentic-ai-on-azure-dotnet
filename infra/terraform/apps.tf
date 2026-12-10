@@ -57,6 +57,7 @@ locals {
   sql_connection = "Server=tcp:${module.sql.server_host},1433;Database=${module.sql.database_name};Encrypt=True;Authentication=Active Directory Managed Identity"
 
   apps = {
+    # One web replica: the users' tokens for the API are cached in its memory, and a second replica wouldn't have them.
     (local.app_names["web"]) = {
       image        = local.images["web"]
       identity_id  = local.identity["web"].id

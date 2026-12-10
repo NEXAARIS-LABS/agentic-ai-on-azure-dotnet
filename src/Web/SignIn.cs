@@ -6,6 +6,7 @@ using Microsoft.AspNetCore.Authentication.OpenIdConnect;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Identity.Abstractions;
 using Microsoft.Identity.Web;
+using MsalException = Microsoft.Identity.Client.MsalException;
 
 namespace AgenticAi.Web;
 
@@ -13,7 +14,7 @@ namespace AgenticAi.Web;
 /// Signs people in: with the two labelled development users by default, or with Entra ID. Either way the page then
 /// calls the API with a token for the signed-in user. See decision 21.
 /// </summary>
-internal static class SignIn
+internal static partial class SignIn
 {
     public const string SignInPath = "/account/sign-in";
 
@@ -36,15 +37,17 @@ internal static class SignIn
             // Checked now, while the app starts: the options below are only built when sign-in is first needed.
             RequireClientCredential(auth);
             builder.Services.AddAuthentication(OpenIdConnectDefaults.AuthenticationScheme)
-                .AddMicrosoftIdentityWebApp(options =>
-                {
-                    options.Instance = auth.Instance;
-                    options.TenantId = auth.TenantId;
-                    options.ClientId = auth.ClientId;
-                    UseClientCredential(options, auth);
-                    options.CallbackPath = "/signin-oidc";
-                    options.SignedOutCallbackPath = "/signout-callback-oidc";
-                })
+                .AddMicrosoftIdentityWebApp(
+                    options =>
+                    {
+                        options.Instance = auth.Instance;
+                        options.TenantId = auth.TenantId;
+                        options.ClientId = auth.ClientId;
+                        UseClientCredential(options, auth);
+                        options.CallbackPath = "/signin-oidc";
+                        options.SignedOutCallbackPath = "/signout-callback-oidc";
+                    },
+                    cookie => RequireTokensForTheApi(cookie, ApiScope(auth)))
                 .EnableTokenAcquisitionToCallDownstreamApi([ApiScope(auth)])
                 .AddInMemoryTokenCaches();
             builder.Services.AddScoped<IApiTokens, EntraApiTokens>();
@@ -78,6 +81,45 @@ internal static class SignIn
             },
         ];
     }
+
+    /// <summary>
+    /// Accepts the sign-in cookie only while the token cache can still give a token for the API. The cookie outlives the
+    /// web app, because the keys that protect it are kept, but the token cache is held in memory and starts empty each
+    /// time the app starts. Without this check a browser that stayed open across a restart looks signed in, yet every
+    /// call to the API fails. With it, that browser is sent to sign in again, which Entra ID usually does without asking.
+    /// </summary>
+    internal static void RequireTokensForTheApi(CookieAuthenticationOptions cookie, string apiScope)
+    {
+        var earlier = cookie.Events.OnValidatePrincipal;
+        cookie.Events.OnValidatePrincipal = async context =>
+        {
+            await earlier(context);
+            if (context.Principal is null)
+            {
+                return;
+            }
+
+            try
+            {
+                var tokens = context.HttpContext.RequestServices.GetRequiredService<ITokenAcquisition>();
+                await tokens.GetAccessTokenForUserAsync([apiScope], user: context.Principal);
+            }
+            catch (MicrosoftIdentityWebChallengeUserException)
+            {
+                // Entra ID has to see the user again: no account in the cache, or a refresh token it no longer accepts.
+                context.RejectPrincipal();
+                await context.HttpContext.SignOutAsync(CookieAuthenticationDefaults.AuthenticationScheme);
+            }
+            catch (Exception exception) when (exception is MsalException or HttpRequestException)
+            {
+                // Entra ID couldn't be reached. The session stays, and the page reports the failure if a call needs it.
+                LogCacheNotChecked(context.HttpContext.RequestServices.GetRequiredService<ILoggerFactory>().CreateLogger(typeof(SignIn)), exception);
+            }
+        };
+    }
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "The token cache couldn't be checked while validating the sign-in cookie.")]
+    private static partial void LogCacheNotChecked(ILogger logger, Exception exception);
 
     private static void RequireClientCredential(AuthOptions auth)
     {
@@ -150,7 +192,7 @@ internal sealed class DevelopmentApiTokens(Microsoft.Extensions.Options.IOptions
     {
         var id = user.FindFirst(Roles.ObjectIdClaim)?.Value;
         var chosen = DevelopmentUser.All.SingleOrDefault(candidate => candidate.Id == id)
-            ?? throw new InvalidOperationException("Sign in again: the development user wasn't recognised.");
+            ?? throw new SignInRequiredException(new InvalidOperationException("The development user wasn't recognised."));
         var settings = options.Value;
         return Task.FromResult(DevelopmentTokens.ForUser(settings.SigningKey!, settings.DownstreamClientId!, chosen, time));
     }

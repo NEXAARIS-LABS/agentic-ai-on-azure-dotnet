@@ -58,7 +58,11 @@
         }
     </section>
 
-    @if (_interrupted && _runId is not null && !IsReplying)
+    @if (_signInRequired)
+    {
+        <p class="callout" role="alert">Your sign-in has expired, so the reply couldn't be completed. The question is in the box below, and stays there while you sign in again. <a href="@SignIn.SignInPath" data-enhance-nav="false" data-keep-draft>Sign in again</a>, then send it.</p>
+    }
+    else if (_interrupted && _runId is not null && !IsReplying)
     {
         <div class="callout" role="alert">
             The reply stopped before it finished. The agents can carry on from their last completed step.
@@ -120,6 +124,7 @@
     private bool _isChecking;
     private bool _interrupted;
     private string? _error;
+    private bool _signInRequired;
     private string _announcement = "";
 
     /// <summary>
@@ -137,10 +142,37 @@
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
+        // A question that was waiting when the person went to sign in again, kept in this browser tab only.
+        if (firstRender && RendererInfo.IsInteractive && _question.Length == 0)
+        {
+            try
+            {
+                if (await JS.InvokeAsync<string?>("chat.takeDraft") is { Length: > 0 } draft)
+                {
+                    _question = draft;
+                    _updateComposer = true;
+                    StateHasChanged();
+                    return;
+                }
+            }
+            catch (JSException exception)
+            {
+                Logger.LogWarning(exception, "The kept question couldn't be read.");
+            }
+        }
+
         if (_updateComposer)
         {
             _updateComposer = false;
-            await JS.InvokeVoidAsync("chat.composer", _composer);
+            try
+            {
+                await JS.InvokeVoidAsync("chat.composer", _composer);
+            }
+            catch (JSException exception)
+            {
+                // Only the composer's size and focus depend on this. The page carries on without it.
+                Logger.LogWarning(exception, "The composer's script failed.");
+            }
         }
     }
 
@@ -173,6 +205,7 @@
         _verdict = null;
         _statements = [];
         _error = null;
+        _signInRequired = false;
         await ReadAsync(stop => Api.StreamReplyAsync(_sessionId, question, stop));
 
         // Nothing came back, so the question goes back in the composer to try again, unless something new is there.
@@ -202,7 +235,16 @@
         _verdict = null;
         _usage = [];
         _error = null;
+        _signInRequired = false;
         await ReadAsync(stop => Api.ResumeAsync(_runId, stop));
+
+        // Signing in again loads the page afresh, so the stopped run can't be resumed after it. Its question goes in the
+        // composer instead, to send again.
+        if (_signInRequired && _question.Length == 0 && _messages.LastOrDefault(message => message.Speaker == "user") is { } last)
+        {
+            _question = last.Text;
+            _updateComposer = true;
+        }
     }
 
     private async Task ReadAsync(Func<CancellationToken, IAsyncEnumerable<SseItem<string>>> stream)
@@ -280,22 +322,36 @@
         {
             // The person pressed Stop or left the page. Keep what has arrived so far.
         }
-        catch (Exception exception) when (exception is HttpRequestException or IOException)
+        catch (SignInRequiredException exception)
+        {
+            Logger.LogWarning(exception, "The chat request needs the user to sign in again.");
+            _signInRequired = true;
+            _error = exception.Message;
+        }
+        catch (Exception exception) when (exception is HttpRequestException { StatusCode: System.Net.HttpStatusCode.TooManyRequests or System.Net.HttpStatusCode.Forbidden })
         {
             Logger.LogError(exception, "The chat request failed.");
-            _error = exception is HttpRequestException { StatusCode: System.Net.HttpStatusCode.TooManyRequests or System.Net.HttpStatusCode.Forbidden }
-                ? exception.Message
-                : "The reply could not be completed. Please try again, or start a new chat.";
+            _error = exception.Message;
+        }
+        catch (Exception exception)
+        {
+            // Anything else, expected or not, ends this reply only. The page keeps working, and the person can try again.
+            Logger.LogError(exception, "The chat request failed.");
+            _error = "The reply could not be completed. Please try again, or start a new chat.";
+        }
+        finally
+        {
+            // Cleared here, before the token source is disposed, so that Stop and Dispose never cancel a disposed one.
+            _stop = null;
         }
 
-        _stop = null;
         _isChecking = false;
         if (finished)
         {
             _messages.Add(new("assistant", _reply, _sources, _statements, _tools, _notices, _steps, _verdict, _usage));
             _announcement = "The answer is ready.";
         }
-        else if (_runId is not null)
+        else if (_runId is not null && !_signInRequired)
         {
             // A multi-agent run keeps its checkpoints, so it can resume.
             _interrupted = true;
@@ -322,6 +378,7 @@
         _runId = null;
         _interrupted = false;
         _error = null;
+        _signInRequired = false;
         _announcement = "New chat started.";
     }
 
