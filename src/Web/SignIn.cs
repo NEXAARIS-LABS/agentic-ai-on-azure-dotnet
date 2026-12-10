@@ -5,8 +5,8 @@ using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Authentication.OpenIdConnect;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Identity.Abstractions;
-using MsalException = Microsoft.Identity.Client.MsalException;
 using Microsoft.Identity.Web;
+using MsalException = Microsoft.Identity.Client.MsalException;
 
 namespace AgenticAi.Web;
 
