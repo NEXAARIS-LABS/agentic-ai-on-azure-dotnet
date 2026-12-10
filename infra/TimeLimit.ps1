@@ -7,7 +7,9 @@
 # - TimedOut: true if it was stopped at the time limit;
 # - ExitCode, Lines (what it printed) and Errors (what it printed as errors).
 # With a limit, a program runs as its own process, and it is stopped, with everything it started, once the limit
-# passes. Its input is closed, so a program that asks a question gets no answer rather than waiting for one. Without a
+# passes. The limit covers reading its output too: a program can exit and leave a child that still holds its output
+# open, and that child is stopped as well, on Windows. Elsewhere such a child is left running, but nothing waits for it.
+# Its input is closed, so a program that asks a question gets no answer rather than waiting for one. Without a
 # limit, or for a PowerShell function, such as the offline tests' stand-ins, it is called as PowerShell calls it.
 function Invoke-WithTimeLimit {
     param(
@@ -51,13 +53,15 @@ function Invoke-WithTimeLimit {
         $process.StandardInput.Close()
         $output = $process.StandardOutput.ReadToEndAsync()
         $errorOutput = $process.StandardError.ReadToEndAsync()
-        if (-not $process.WaitForExit($Seconds * 1000)) {
-            try { $process.Kill($true) } catch [InvalidOperationException] { }
+        # One deadline for the program to exit and for its output to end.
+        $clock = [Diagnostics.Stopwatch]::StartNew()
+        $exited = $process.WaitForExit($Seconds * 1000)
+        $left = [int][Math]::Max(0, $Seconds * 1000 - $clock.ElapsedMilliseconds)
+        if (-not ($exited -and [Threading.Tasks.Task]::WaitAll([Threading.Tasks.Task[]]@($output, $errorOutput), $left))) {
+            Stop-ProcessTree $process
             return [pscustomobject]@{ Found = $true; TimedOut = $true; ExitCode = $null; Lines = @(); Errors = @() }
         }
 
-        # Waits for the output to be read to its end, which the timed wait doesn't.
-        $process.WaitForExit()
         $global:LASTEXITCODE = $process.ExitCode
         $split = { param($Text) @("$Text" -split '\r?\n' | Where-Object { $_ -ne '' }) }
         return [pscustomobject]@{
@@ -70,5 +74,23 @@ function Invoke-WithTimeLimit {
     }
     finally {
         $process.Dispose()
+    }
+}
+
+# Stops a program and everything it started. Once the program has exited, its own children can't be found through it,
+# so on Windows they are found by their parent's process id, among the processes started after it.
+function Stop-ProcessTree([Diagnostics.Process] $Process) {
+    try {
+        if (-not $Process.HasExited) { $Process.Kill($true); return }
+    }
+    catch [InvalidOperationException] { }
+    if (-not $IsWindows) { return }
+    $started = $Process.StartTime
+    $children = @(Get-CimInstance Win32_Process -Filter "ParentProcessId = $($Process.Id)" -OperationTimeoutSec 5 -ErrorAction SilentlyContinue |
+            Where-Object { $_.CreationDate -ge $started })
+    foreach ($child in $children) {
+        try { ([Diagnostics.Process]::GetProcessById([int]$child.ProcessId)).Kill($true) }
+        catch [ArgumentException] { }
+        catch [InvalidOperationException] { }
     }
 }

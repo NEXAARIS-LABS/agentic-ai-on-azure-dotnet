@@ -127,6 +127,17 @@ try {
         $run.TimedOut -and $watch.Elapsed.TotalSeconds -lt 10 -and @($run.Lines).Count -eq 0 -and (Test-NoStandInLeft)
     }
 
+    New-StandInProgram $bin 'made-up-launcher' -LeaveRunning 'start'
+    $launcher = Join-Path $bin $(if ($IsWindows) { 'made-up-launcher.cmd' } else { 'made-up-launcher' })
+    Test-Case 'a program that exits but leaves a child holding its output is stopped at the limit too' {
+        $watch = [Diagnostics.Stopwatch]::StartNew()
+        $run = Invoke-WithTimeLimit $launcher @('start') -Seconds 2
+        $seconds = $watch.Elapsed.TotalSeconds
+        # On Windows the time limit stops the child as well; elsewhere the test stops it.
+        $gone = if ($IsWindows) { Test-NoStandInLeft } else { Stop-StandInLeft; Test-NoStandInLeft }
+        $run.TimedOut -and $seconds -lt 10 -and $gone
+    }
+
     Test-Case 'a command that isn''t there is reported as not found' {
         $run = Invoke-WithTimeLimit 'made-up-tool-that-is-not-installed' @('--version') -Seconds 1
         -not $run.Found -and -not $run.TimedOut
