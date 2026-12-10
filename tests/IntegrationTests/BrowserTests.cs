@@ -144,13 +144,21 @@ public sealed class BrowserTests
         site.TokenFailure = WebEntraSessionTests.NeedsTheUser;
         await composer.FillAsync(Question);
         await composer.PressAsync("Enter");
-        await Assertions.Expect(alert).ToContainTextAsync("Your sign-in has expired, so the question wasn't sent.");
+        await Assertions.Expect(alert).ToContainTextAsync("Your sign-in has expired, so the reply couldn't be completed.");
         await Assertions.Expect(alert.GetByRole(AriaRole.Link, new() { Name = "Sign in again" })).ToHaveAttributeAsync("href", "/account/sign-in");
         await Assertions.Expect(composer).ToHaveValueAsync(Question);
         await Assertions.Expect(page.Locator(".message.user")).ToHaveCountAsync(0);
         await Assertions.Expect(pageStopped).ToBeHiddenAsync();
         await ExpectNoAxeViolationsAsync(page, "sign-in expired");
         await Site.ScreenshotAsync(page, "chat-sign-in-expired");
+
+        // Signing in again loads the page afresh, and the question is still in the composer.
+        site.TokenFailure = null;
+        await alert.GetByRole(AriaRole.Link, new() { Name = "Sign in again" }).ClickAsync();
+        await page.GetByRole(AriaRole.Button, new() { Name = "Sign in as Development user: documents and data" }).ClickAsync();
+        await WaitUntilInteractiveAsync(page);
+        await Assertions.Expect(composer).ToHaveValueAsync(Question);
+        await Assertions.Expect(alert).ToHaveCountAsync(0);
 
         // A failure that nothing expects ends that reply only.
         site.TokenFailure = () => new InvalidOperationException("A made-up failure.");

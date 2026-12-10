@@ -58,16 +58,16 @@
         }
     </section>
 
-    @if (_interrupted && _runId is not null && !IsReplying)
+    @if (_signInRequired)
+    {
+        <p class="callout" role="alert">Your sign-in has expired, so the reply couldn't be completed. The question is in the box below, and stays there while you sign in again. <a href="@SignIn.SignInPath" data-enhance-nav="false" data-keep-draft>Sign in again</a>, then send it.</p>
+    }
+    else if (_interrupted && _runId is not null && !IsReplying)
     {
         <div class="callout" role="alert">
             The reply stopped before it finished. The agents can carry on from their last completed step.
             <div class="actions"><button type="button" class="resume" @onclick="ResumeAsync">Resume</button></div>
         </div>
-    }
-    else if (_signInRequired)
-    {
-        <p class="callout" role="alert">Your sign-in has expired, so the question wasn't sent. It is back in the box below. <a href="@SignIn.SignInPath" data-enhance-nav="false">Sign in again</a>, then send it.</p>
     }
     else if (_error is not null)
     {
@@ -142,6 +142,25 @@
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
+        // A question that was waiting when the person went to sign in again, kept in this browser tab only.
+        if (firstRender && RendererInfo.IsInteractive && _question.Length == 0)
+        {
+            try
+            {
+                if (await JS.InvokeAsync<string?>("chat.takeDraft") is { Length: > 0 } draft)
+                {
+                    _question = draft;
+                    _updateComposer = true;
+                    StateHasChanged();
+                    return;
+                }
+            }
+            catch (JSException exception)
+            {
+                Logger.LogWarning(exception, "The kept question couldn't be read.");
+            }
+        }
+
         if (_updateComposer)
         {
             _updateComposer = false;
@@ -218,6 +237,14 @@
         _error = null;
         _signInRequired = false;
         await ReadAsync(stop => Api.ResumeAsync(_runId, stop));
+
+        // Signing in again loads the page afresh, so the stopped run can't be resumed after it. Its question goes in the
+        // composer instead, to send again.
+        if (_signInRequired && _question.Length == 0 && _messages.LastOrDefault(message => message.Speaker == "user") is { } last)
+        {
+            _question = last.Text;
+            _updateComposer = true;
+        }
     }
 
     private async Task ReadAsync(Func<CancellationToken, IAsyncEnumerable<SseItem<string>>> stream)
@@ -324,7 +351,7 @@
             _messages.Add(new("assistant", _reply, _sources, _statements, _tools, _notices, _steps, _verdict, _usage));
             _announcement = "The answer is ready.";
         }
-        else if (_runId is not null)
+        else if (_runId is not null && !_signInRequired)
         {
             // A multi-agent run keeps its checkpoints, so it can resume.
             _interrupted = true;

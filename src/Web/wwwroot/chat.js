@@ -17,6 +17,10 @@
 
   const jumpButton = () => document.getElementById("jump-to-latest");
 
+  // A question kept while the person signs in again. Session storage keeps it in this browser tab only, and it is
+  // taken back, and removed, as soon as the chat page loads again.
+  const draftKey = "agenticai-draft";
+
   const scrollToEnd = () => window.scrollTo({ top: document.documentElement.scrollHeight, behavior: "auto" });
 
   // Only an answer that is still arriving is followed, so opening a source or the steps never moves the page.
@@ -67,6 +71,17 @@
   }, true);
 
   document.addEventListener("click", (event) => {
+    if (event.target instanceof Element && event.target.closest("a[data-keep-draft]")) {
+      const text = document.getElementById("question")?.value ?? "";
+      try {
+        if (text.trim().length > 0) {
+          sessionStorage.setItem(draftKey, text);
+        }
+      } catch {
+        // Storage can be turned off. The link still works; the question just isn't kept.
+      }
+    }
+
     if (event.target instanceof Element && event.target.closest("#jump-to-latest")) {
       // Scrolls even when the answer has finished since the button appeared.
       following = true;
@@ -109,6 +124,16 @@
 
     focus(id) {
       document.getElementById(id)?.focus();
+    },
+
+    takeDraft() {
+      try {
+        const text = sessionStorage.getItem(draftKey);
+        sessionStorage.removeItem(draftKey);
+        return text;
+      } catch {
+        return null;
+      }
     },
 
     async copy(text) {
