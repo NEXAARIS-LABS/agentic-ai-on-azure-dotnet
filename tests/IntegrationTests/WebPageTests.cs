@@ -70,7 +70,9 @@ public partial class WebPageTests(WebFactory factory) : IClassFixture<WebFactory
         var page = await SignInAsync(http, "development-documents-only");
 
         Assert.Contains("Answers come only from its sample documents and its customer, hire and ticket data.", page, StringComparison.Ordinal);
-        Assert.Contains("<span class=\"visually-hidden\">Signed in as </span>Development user: documents only", page, StringComparison.Ordinal);
+        Assert.Contains("aria-label=\"Account menu for Development user: documents only, DO\"", page, StringComparison.Ordinal);
+        Assert.Contains(">DO</button>", page, StringComparison.Ordinal);
+        Assert.Contains("<p class=\"account-detail\">May search the documents only.</p>", page, StringComparison.Ordinal);
         Assert.Contains("<span class=\"visually-hidden\">Role: </span>Documents only", page, StringComparison.Ordinal);
         Assert.Contains("Development sign-in, not for production.", page, StringComparison.Ordinal);
         Assert.Contains("<title>Agentic AI on Azure</title>", page, StringComparison.Ordinal);

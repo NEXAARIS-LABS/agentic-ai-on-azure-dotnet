@@ -177,6 +177,67 @@ public sealed class BrowserTests
         await ExpectNoPolicyViolationsOrErrorsAsync(page, site);
     }
 
+    [Fact]
+    public async Task Shows_the_role_and_an_account_badge_whose_menu_works_from_the_keyboard()
+    {
+        await using var site = await Site.StartAsync();
+        foreach (var (viewport, colours) in new[] { (new ViewportSize { Width = 1280, Height = 900 }, ColorScheme.Light), (new ViewportSize { Width = 390, Height = 844 }, ColorScheme.Dark) })
+        {
+            var page = await site.OpenAsync(viewport, colours);
+            await page.GotoAsync("/");
+            await page.GetByRole(AriaRole.Button, new() { Name = "Sign in as Development user: documents and data" }).ClickAsync();
+            await WaitUntilInteractiveAsync(page);
+            var width = $"{viewport.Width}px";
+
+            // The role and the badge are both on the screen, and the menu is closed.
+            var badge = page.GetByRole(AriaRole.Button, new() { Name = "Account menu for Development user: documents and data, DD" });
+            var role = page.Locator(".site-header .role");
+            var menu = page.Locator("#account-menu");
+            await Assertions.Expect(badge).ToHaveTextAsync("DD");
+            await Assertions.Expect(role).ToHaveTextAsync("Role: Documents and data");
+            await Assertions.Expect(menu).ToBeHiddenAsync();
+            await ExpectOnScreenAsync(page, badge, $"badge at {width}");
+            await ExpectOnScreenAsync(page, role, $"role at {width}");
+            await ExpectFitsAsync(page, $"header at {width}");
+            await Site.ScreenshotAsync(page, $"header-{viewport.Width}");
+
+            // Enter opens the menu and moves the focus into it. Escape closes it and puts the focus back on the badge.
+            await badge.FocusAsync();
+            await page.Keyboard.PressAsync("Enter");
+            await Assertions.Expect(menu).ToBeVisibleAsync();
+            var signOut = menu.GetByRole(AriaRole.Button, new() { Name = "Sign out" });
+            await Assertions.Expect(signOut).ToBeFocusedAsync();
+            await Assertions.Expect(menu).ToContainTextAsync("Development user: documents and data");
+            await Assertions.Expect(menu).ToContainTextAsync("May search the documents and use the customer, hire and ticket data.");
+            await Assertions.Expect(menu).ToContainTextAsync("Role: Documents and data");
+            await ExpectOnScreenAsync(page, menu, $"menu at {width}");
+            await ExpectNoAxeViolationsAsync(page, $"account menu at {width}");
+            await Site.ScreenshotAsync(page, $"header-menu-{viewport.Width}");
+            await page.Keyboard.PressAsync("Escape");
+            await Assertions.Expect(menu).ToBeHiddenAsync();
+            await Assertions.Expect(badge).ToBeFocusedAsync();
+
+            // Space opens it too, and a click elsewhere closes it.
+            await page.Keyboard.PressAsync(" ");
+            await Assertions.Expect(menu).ToBeVisibleAsync();
+            await page.Locator("main").ClickAsync(new() { Position = new() { X = 5, Y = 5 } });
+            await Assertions.Expect(menu).ToBeHiddenAsync();
+
+            await ExpectNoPolicyViolationsOrErrorsAsync(page, site);
+            await page.Context.CloseAsync();
+        }
+    }
+
+    private static async Task ExpectOnScreenAsync(IPage page, ILocator element, string what)
+    {
+        var box = await element.BoundingBoxAsync();
+        var screen = page.ViewportSize!;
+        Assert.True(box is not null, $"The {what} isn't shown.");
+        Assert.True(
+            box.X >= 0 && box.Y >= 0 && box.X + box.Width <= screen.Width && box.Y + box.Height <= screen.Height,
+            $"The {what} is partly off the screen: {box.X:0},{box.Y:0} {box.Width:0}x{box.Height:0} on {screen.Width}x{screen.Height}.");
+    }
+
     // The page answers questions only once the browser has connected to it.
     private static Task WaitUntilInteractiveAsync(IPage page) =>
         Assertions.Expect(page.Locator("main[data-interactive=true]")).ToHaveCountAsync(1);

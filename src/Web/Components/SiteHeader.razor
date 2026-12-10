@@ -1,8 +1,10 @@
 @inject IOptions<AuthOptions> Auth
 @inject IOptions<BrandingOptions> Branding
+@inject IOptions<HeaderOptions> Header
 @inject AccountRole Account
-@* The name from the settings, who is signed in and the role the API grants them, with a warning on every page while
-   the development sign-in is on. *@
+@* The name from the settings, the role the API grants the signed-in user, and a badge with their initials that opens
+   their account menu, with a warning on every page while the development sign-in is on. The menu is the browser's own
+   popover: it opens with Enter or Space, closes with Escape or a click elsewhere, and needs no script. *@
 <header class="site-header">
     @if (Auth.Value.Mode is AuthMode.Development)
     {
@@ -12,13 +14,26 @@
         <a class="site-name" href="/">@Branding.Value.Name</a>
         <AuthorizeView>
             <Authorized>
+                @{ var account = AccountDisplay.For(context.User); }
                 <div class="account">
-                    <span class="user"><span class="visually-hidden">Signed in as </span>@context.User.Identity?.Name</span>
                     <span class="role"><span class="visually-hidden">Role: </span>@AccountRole.Describe(_role)</span>
-                    <form method="post" action="/account/sign-out">
-                        <AntiforgeryToken />
-                        <button type="submit" class="quiet small">Sign out</button>
-                    </form>
+                    <button type="button" class="badge" popovertarget="account-menu" aria-label="@account.MenuLabel">@account.Initials</button>
+                    <div id="account-menu" class="account-menu" popover>
+                        <p class="account-name">@account.DisplayName</p>
+                        @if (account.Description is not null)
+                        {
+                            <p class="account-detail">@account.Description</p>
+                        }
+                        else if (account.SignInAddress is not null && Header.Value.ShowSignInAddress)
+                        {
+                            <p class="account-detail"><span class="visually-hidden">Signed in as </span>@account.SignInAddress</p>
+                        }
+                        <p class="account-detail">Role: @AccountRole.Describe(_role)</p>
+                        <form method="post" action="/account/sign-out">
+                            <AntiforgeryToken />
+                            <button type="submit" class="quiet small" autofocus>Sign out</button>
+                        </form>
+                    </div>
                 </div>
             </Authorized>
         </AuthorizeView>

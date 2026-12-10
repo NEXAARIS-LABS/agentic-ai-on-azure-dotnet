@@ -15,7 +15,7 @@
             {
                 <li class="user-card">
                     <h2>@user.Name</h2>
-                    <p>@Describe(user.Role)</p>
+                    <p>@user.Description</p>
                     <form method="post" action="/account/development-sign-in">
                         <AntiforgeryToken />
                         <input type="hidden" name="user" value="@user.Id" />
@@ -31,9 +31,3 @@
         <a class="button" href="/account/entra-sign-in">Sign in with Microsoft Entra ID</a>
     }
 </main>
-
-@code {
-    private static string Describe(string role) => role == Roles.DocumentsAndData
-        ? "May search the documents and use the customer, hire and ticket data."
-        : "May search the documents only.";
-}
