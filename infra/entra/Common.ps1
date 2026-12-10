@@ -12,6 +12,27 @@ $script:Root = Resolve-Path (Join-Path $PSScriptRoot '../..')
 $script:AppHost = Join-Path $script:Root 'src/AppHost'
 $script:Manifest = Get-Content (Join-Path $PSScriptRoot 'apps.json') -Raw | ConvertFrom-Json
 
+. (Join-Path $PSScriptRoot '../TimeLimit.ps1')
+# How long one Azure CLI call may take, in seconds, or 0 for no limit. preflight.ps1 sets one, so that a CLI that never
+# answers fails a check instead of hanging. The scripts that change things wait as long as a change takes.
+$script:AzTimeoutSeconds = 0
+
+# Runs the Azure CLI within $script:AzTimeoutSeconds and returns Invoke-WithTimeLimit's result, with $LASTEXITCODE set.
+# Throws a TimeoutException if it doesn't answer in time.
+function Invoke-AzCli([string[]] $Arguments) {
+    $run = Invoke-WithTimeLimit az $Arguments -Seconds $script:AzTimeoutSeconds
+    if (-not $run.Found) {
+        throw [Management.Automation.CommandNotFoundException]::new('The Azure CLI (az) is needed, and it isn''t on PATH. Nothing was changed.')
+    }
+    if ($run.TimedOut) {
+        # The first two words name the command; the arguments after them can hold ids.
+        $command = @($Arguments | Select-Object -First 2) -join ' '
+        throw [TimeoutException]::new("The Azure CLI didn't answer within $script:AzTimeoutSeconds seconds (az $command). It may be renewing the sign-in, or waiting on a slow or blocked network: check the connection and any proxy, run az account show in a terminal to see whether it answers there, and sign in again with az login if it asks. Nothing was changed.")
+    }
+    $global:LASTEXITCODE = $run.ExitCode
+    return $run
+}
+
 # Stops unless the Azure CLI is signed in to the one tenant named in tenant.local.json, which git ignores.
 function Assert-AllowedTenant {
     $file = Join-Path $script:Here 'tenant.local.json'
@@ -29,8 +50,9 @@ function Assert-AllowedTenant {
         throw "The Azure CLI (az) is needed. Nothing was changed."
     }
 
-    $signedIn = az account show --query tenantId --output tsv 2>$null
-    if ($LASTEXITCODE -ne 0 -or -not $signedIn) {
+    $account = Invoke-AzCli @('account', 'show', '--query', 'tenantId', '--output', 'tsv')
+    $signedIn = $account.Lines | Select-Object -First 1
+    if ($account.ExitCode -ne 0 -or -not $signedIn) {
         throw "The Azure CLI isn't signed in. Run 'az login --allow-no-subscriptions' with your own tenant. Nothing was changed."
     }
 

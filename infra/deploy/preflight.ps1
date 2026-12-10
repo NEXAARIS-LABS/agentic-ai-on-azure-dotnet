@@ -19,6 +19,10 @@ It reads only. It checks:
 
 Some things only a deploy can show, such as whether AI Search has free capacity in the region at that moment.
 
+Each tool check may take -TimeoutSeconds, and each Azure CLI call -AzureTimeoutSeconds. A tool that doesn't answer
+in time is stopped and its check fails with the likely cause and what to do. An Azure CLI call that doesn't answer
+stops the checks that are left, because each would wait as long again.
+
 Ids, domains, user names and resource names are hidden in everything it prints. Exits with 1 if any check fails.
 
 .EXAMPLE
@@ -32,10 +36,19 @@ param(
     [string] $ChatModel = 'gpt-5.4-nano',
     [int] $ChatCapacity = 100,
     [string] $EmbeddingModel = 'text-embedding-3-small',
-    [int] $EmbeddingCapacity = 50
+    [int] $EmbeddingCapacity = 50,
+
+    # How long each tool may take to print its version, which it does from the computer alone.
+    [ValidateRange(1, 300)] [int] $TimeoutSeconds = 10,
+
+    # How long each Azure CLI call may take. They go over the network, and some, such as listing role assignments with
+    # the groups, take several seconds when nothing is wrong.
+    [ValidateRange(1, 600)] [int] $AzureTimeoutSeconds = 30
 )
 
 . (Join-Path $PSScriptRoot 'Guard.ps1')
+$script:AzTimeoutSeconds = $AzureTimeoutSeconds
+$late = "didn't answer within $TimeoutSeconds seconds"
 
 $script:Failures = 0
 function Write-Check([ValidateSet('PASS', 'WARN', 'FAIL', 'INFO')] [string] $Outcome, [string] $Name, [string] $Detail = '') {
@@ -49,15 +62,16 @@ function Test-InWorkload($Resource) {
     "$($Resource.id)" -match "/resourceGroups/rg-$($script:Workload)-[a-z]+-$($script:Location)-\d{3}/"
 }
 
-# What a tool prints, or Found = $false if it isn't installed. The tool is called rather than looked for, so a missing
-# one is told apart the way PowerShell reports it.
+# What a tool prints, within the time limit: Found = $false if it isn't installed, Late = $true if it didn't answer in
+# time and was stopped.
 function Invoke-Tool([string] $Tool, [string[]] $Arguments) {
-    try { return [pscustomobject]@{ Found = $true; Lines = @(& $Tool @Arguments 2>$null | ForEach-Object { "$_" }) } }
-    catch [Management.Automation.CommandNotFoundException] { return [pscustomobject]@{ Found = $false; Lines = @() } }
+    $run = Invoke-WithTimeLimit $Tool $Arguments -Seconds $TimeoutSeconds
+    [pscustomobject]@{ Found = $run.Found; Late = $run.TimedOut; Lines = @($run.Lines) }
 }
 
-# PASS or FAIL for one tool, with the version found and the version needed.
-function Write-ToolCheck([string] $Name, $Run, [version] $Found, [version] $Needed, [string] $Fix) {
+# PASS or FAIL for one tool, with the version found and the version needed. $Stuck says what to do if it didn't answer.
+function Write-ToolCheck([string] $Name, $Run, [version] $Found, [version] $Needed, [string] $Fix, [string] $Stuck) {
+    if ($Run.Late) { Write-Check FAIL $Name $Stuck; return }
     if (-not $Run.Found) { Write-Check FAIL $Name "not found; $Needed or later is needed. $Fix"; return }
     if ($null -eq $Found) { Write-Check FAIL $Name "its version could not be read; $Needed or later is needed"; return }
     if ($Found -ge $Needed) { Write-Check PASS $Name "$Found ($Needed or later needed)" }
@@ -76,16 +90,21 @@ if (-not $terraform) {
     Write-Check FAIL 'Terraform' 'not found; 1.17 or later 1.x is needed. winget install Hashicorp.Terraform'
 }
 else {
-    $version = ((& terraform version -json 2>$null) | Out-String | ConvertFrom-Json).terraform_version
+    $run = Invoke-WithTimeLimit terraform @('version', '-json') -Seconds $TimeoutSeconds
+    $version = if (-not $run.TimedOut) { try { (($run.Lines -join "`n") | ConvertFrom-Json).terraform_version } catch { $null } }
     $parsed = $null
-    if ([version]::TryParse("$version", [ref]$parsed) -and $parsed.Major -eq 1 -and $parsed.Minor -ge 17) { Write-Check PASS 'Terraform' "$version (1.17 or later 1.x needed)" }
+    if ($run.TimedOut) {
+        # terraform version also asks the internet whether a newer Terraform exists.
+        Write-Check FAIL 'Terraform' "terraform version $late. It also asks the internet whether there is a newer Terraform, so a slow or blocked network can hold it: set CHECKPOINT_DISABLE=1 and run this again, and reinstall Terraform if it still hangs"
+    }
+    elseif ([version]::TryParse("$version", [ref]$parsed) -and $parsed.Major -eq 1 -and $parsed.Minor -ge 17) { Write-Check PASS 'Terraform' "$version (1.17 or later 1.x needed)" }
     else { Write-Check FAIL 'Terraform' "$version found; 1.17 or later 1.x is needed" }
 }
 
 # The version the Entra ID scripts were run with against a real tenant. Nothing older has been tried.
 $az = Invoke-Tool az @('version', '--output', 'json')
 $azVersion = if ($az.Found) { try { ConvertTo-Version (($az.Lines -join "`n") | ConvertFrom-Json).'azure-cli' } catch { $null } }
-Write-ToolCheck 'Azure CLI' $az $azVersion ([version]'2.85.0') 'Update it with az upgrade, or install it: https://learn.microsoft.com/cli/azure/install-azure-cli'
+Write-ToolCheck 'Azure CLI' $az $azVersion ([version]'2.85.0') 'Update it with az upgrade, or install it: https://learn.microsoft.com/cli/azure/install-azure-cli' "az version $late. A first run after an update can hold it: run az version in a terminal to see what it waits for, and reinstall the Azure CLI if it hangs there too"
 
 # global.json names the SDK, and its rollForward allows a later SDK of the same major and minor version, not a newer
 # major one. dotnet user-secrets needs it: the variables (runbook step 6) and verify.ps1 read the AppHost's secrets.
@@ -94,7 +113,8 @@ $dotnet = Invoke-Tool dotnet @('--list-sdks')
 $sdks = @($dotnet.Lines | ForEach-Object { ($_ -split ' ')[0] } | Where-Object { $_ -match '^\d+\.\d+\.\d+$' } | ForEach-Object { [version]$_ } | Sort-Object -Descending)
 $usable = @($sdks | Where-Object { $_.Major -eq $wanted.Major -and $_.Minor -eq $wanted.Minor -and $_ -ge $wanted })
 $sdkNeeded = "$wanted or a later $($wanted.Major).$($wanted.Minor) SDK is needed, as global.json asks"
-if (-not $dotnet.Found) { Write-Check FAIL '.NET SDK' "not found; $sdkNeeded. Install the .NET $($wanted.Major) SDK" }
+if ($dotnet.Late) { Write-Check FAIL '.NET SDK' "dotnet --list-sdks $late. A first-run step or a broken install can hold it: run it in a terminal to see what it waits for, and reinstall the .NET $($wanted.Major) SDK if it hangs there too" }
+elseif (-not $dotnet.Found) { Write-Check FAIL '.NET SDK' "not found; $sdkNeeded. Install the .NET $($wanted.Major) SDK" }
 elseif ($usable.Count -gt 0) { Write-Check PASS '.NET SDK' "$($usable[0]) ($($sdkNeeded -replace ' is needed', ' needed'))" }
 elseif ($sdks.Count -eq 0) { Write-Check FAIL '.NET SDK' "no SDK found; $sdkNeeded. Install the .NET $($wanted.Major) SDK" }
 else { Write-Check FAIL '.NET SDK' "$($sdks -join ', ') found; $sdkNeeded. Install the .NET $($wanted.Major) SDK" }
@@ -102,7 +122,7 @@ else { Write-Check FAIL '.NET SDK' "$($sdks -join ', ') found; $sdkNeeded. Insta
 # The session uses Git only for git pull and git check-ignore, which every Git 2 has.
 $git = Invoke-Tool git @('--version')
 $gitVersion = if (($git.Lines -join ' ') -match 'git version (\d+\.\d+(?:\.\d+)?)') { ConvertTo-Version $Matches[1] }
-Write-ToolCheck 'Git' $git $gitVersion ([version]'2.0') 'Install or update it: https://git-scm.com/downloads'
+Write-ToolCheck 'Git' $git $gitVersion ([version]'2.0') 'Install or update it: https://git-scm.com/downloads' "git --version $late. Run it in a terminal to see what it waits for, and reinstall Git if it hangs there too"
 
 Write-Check INFO 'Docker' 'not checked: the session doesn''t need it. Terraform and these scripts run without it, and GitHub Actions builds the images'
 
@@ -116,6 +136,14 @@ catch {
     Write-Check FAIL 'Tenant and subscription' $_.Exception.Message
     Write-Host ''
     Write-Host 'The other checks need the right subscription, so they were skipped.'
+    exit 1
+}
+
+# From here on, an Azure CLI call that doesn't answer in time stops the checks: each one left would wait as long again.
+trap [TimeoutException] {
+    Write-Check FAIL 'Azure CLI' $_.Exception.Message
+    Write-Host ''
+    Write-Host 'The other Azure checks were skipped, because each would wait as long again.'
     exit 1
 }
 
@@ -229,6 +257,7 @@ try {
     if ($blocking.Count -gt 0) { Write-Check FAIL 'Soft-deleted AI services accounts' "$($blocking.Count) hold names the deploy needs. Purge them: pwsh infra/deploy/leftovers.ps1 -Purge" }
     else { Write-Check PASS 'No soft-deleted AI services account holds a name the deploy needs' }
 }
+catch [TimeoutException] { throw }
 catch { Write-Check FAIL 'Soft-deleted AI services accounts' "could not be read: $($_.Exception.Message)" }
 
 try {
@@ -236,6 +265,7 @@ try {
     if (@($deletedGateways | Where-Object { "$($_.name)" -eq $names.ApiManagement }).Count -gt 0) { Write-Check FAIL 'Soft-deleted API Management' 'it holds the name the deploy needs. Purge it: pwsh infra/deploy/leftovers.ps1 -Purge' }
     else { Write-Check PASS 'No soft-deleted API Management service holds the name the deploy needs' }
 }
+catch [TimeoutException] { throw }
 catch { Write-Check FAIL 'Soft-deleted API Management' "could not be read: $($_.Exception.Message)" }
 
 try {
@@ -243,6 +273,7 @@ try {
     if (@($deletedVaults | Where-Object { "$($_.name)" -eq $names.KeyVault }).Count -gt 0) { Write-Check INFO 'Soft-deleted Key Vault' 'purge protection keeps it for its retention period; Terraform recovers it on deploy' }
     else { Write-Check PASS 'No soft-deleted Key Vault holds the name the deploy needs' }
 }
+catch [TimeoutException] { throw }
 catch { Write-Check FAIL 'Soft-deleted Key Vault' "could not be read: $($_.Exception.Message)" }
 
 Write-Host ''

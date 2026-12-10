@@ -63,6 +63,10 @@ jobs:
       - uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1
         with:
           terraform_version: 1.17.3
+      # The doctor and the time limit on its checks, against stand-in programs that answer or never return.
+      - name: Doctor tests
+        shell: pwsh
+        run: ./infra/tests/Test-Doctor.ps1
       # The Entra scripts, against stand-ins for the Azure CLI and Microsoft Graph. They reach no tenant.
       - name: Entra script tests
         shell: pwsh

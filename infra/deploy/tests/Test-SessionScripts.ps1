@@ -29,6 +29,7 @@ foreach ($folder in $entra, $deploy, $workload, (Join-Path $work 'samples/docume
     New-Item -ItemType Directory -Path $folder | Out-Null
 }
 foreach ($file in 'Common.ps1', 'apps.json') { Copy-Item (Join-Path $repo "infra/entra/$file") $entra }
+Copy-Item (Join-Path $repo 'infra/TimeLimit.ps1') (Join-Path $work 'infra')
 foreach ($file in 'Guard.ps1', 'Workload.ps1', 'session.ps1', 'verify.ps1') { Copy-Item (Join-Path $repo "infra/deploy/$file") $deploy }
 'leave', 'refunds', 'stations' | ForEach-Object { "# $_" | Set-Content (Join-Path $work "samples/documents/$_.md") }
 'lockers' | ForEach-Object { "# $_" | Set-Content (Join-Path $work "samples/attack-documents/$_.md") }
@@ -466,7 +467,7 @@ finally {
     if ($gatewayState.Listener) { $gatewayState.Listener.Stop() }
     $gateway | Remove-Job -Force -ErrorAction SilentlyContinue
     Remove-Item -Recurse -Force $work
-    Remove-Item function:global:az, function:global:terraform, function:global:dotnet, function:global:Invoke-RestMethod, function:global:Start-Sleep -ErrorAction SilentlyContinue
+    foreach ($name in 'az', 'terraform', 'dotnet', 'Invoke-RestMethod', 'Start-Sleep') { Remove-Item "Function:\$name" -ErrorAction SilentlyContinue }
     Remove-Variable SessionFake -Scope Global -ErrorAction SilentlyContinue
     foreach ($name in 'ARM_SUBSCRIPTION_ID', 'ARM_TENANT_ID', 'TF_VAR_subscription_id') { Remove-Item "env:$name" -ErrorAction SilentlyContinue }
 }
