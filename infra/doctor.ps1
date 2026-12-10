@@ -11,6 +11,9 @@ and that setup.ps1 has written the AppHost's user-secrets. It changes nothing.
 It prints no tenant id, subscription id, client id, secret, user name or path under your user profile. The tenant
 check says only whether the two ids match.
 
+Each check that runs a program gives it a few seconds, set by -TimeoutSeconds. A program that doesn't answer in that
+time is stopped, and its check fails with the likely cause and what to do, rather than the doctor waiting for ever.
+
 Exits with 1 if any check fails. A warning doesn't fail it.
 
 .EXAMPLE
@@ -25,11 +28,15 @@ param(
     [switch] $Entra,
 
     # The clone to check. This one by default.
-    [string] $Root = (Split-Path $PSScriptRoot -Parent)
+    [string] $Root = (Split-Path $PSScriptRoot -Parent),
+
+    # How long each check may wait for a program to answer.
+    [ValidateRange(1, 300)] [int] $TimeoutSeconds = 10
 )
 
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
+. (Join-Path $PSScriptRoot 'TimeLimit.ps1')
 
 $root = (Resolve-Path $Root).Path
 $script:Failures = 0
@@ -42,18 +49,18 @@ function Write-Check([ValidateSet('PASS', 'WARN', 'FAIL', 'SKIP')] [string] $Out
     Write-Host ('{0,-5} {1,-30} {2}' -f $Outcome, $Name, $Detail) -ForegroundColor $colour
 }
 
-# Runs a command and returns its first line of output, or $null if it isn't there or fails. Nothing it prints is shown.
+# Runs a program with the time limit. Nothing it prints is shown. Returns:
+# - Late: true if it didn't answer in time and was stopped;
+# - Lines: what it printed, empty if it isn't there or fails;
+# - Line: the first of them that isn't blank, or $null.
 function Invoke-Quietly([string] $Command, [string[]] $Arguments) {
-    if (-not (Get-Command $Command -CommandType Application -ErrorAction SilentlyContinue)) { return $null }
-    try {
-        $output = & $Command @Arguments 2>$null
-        if ($LASTEXITCODE -ne 0) { return $null }
-        return @($output | Where-Object { "$_".Trim() })[0]
-    }
-    catch {
-        return $null
-    }
+    $run = Invoke-WithTimeLimit $Command $Arguments -Seconds $TimeoutSeconds
+    $lines = if ($run.Found -and -not $run.TimedOut -and $run.ExitCode -eq 0) { @($run.Lines) } else { @() }
+    [pscustomobject]@{ Late = $run.TimedOut; Lines = $lines; Line = $lines | Where-Object { "$_".Trim() } | Select-Object -First 1 }
 }
+
+# How a check that timed out begins.
+$late = "didn't answer within $TimeoutSeconds seconds"
 
 # Where Windows installers usually put a tool, to say so when it is installed but not on PATH.
 function Get-KnownFolder([string] $Tool) {
@@ -67,10 +74,17 @@ function Get-KnownFolder([string] $Tool) {
     return $null
 }
 
-function Test-OnPath([string] $Tool, [string] $Name, [string[]] $VersionArguments, [string] $Install) {
-    $version = Invoke-Quietly $Tool $VersionArguments
+# PASS with the version if the tool answers. -Read turns what it printed into the version to show; the first line by
+# default.
+function Test-OnPath([string] $Tool, [string] $Name, [string[]] $VersionArguments, [string] $Install, [string] $Stuck, [scriptblock] $Read = { param($Run) $Run.Line }) {
+    $run = Invoke-Quietly $Tool $VersionArguments
+    if ($run.Late) {
+        Write-Check FAIL $Name "$Tool $($VersionArguments -join ' ') $late. $Stuck"
+        return $false
+    }
+    $version = try { & $Read $run } catch { $null }
     if ($version) {
-        Write-Check PASS $Name $version.Trim()
+        Write-Check PASS $Name "$version".Trim()
         return $true
     }
 
@@ -92,12 +106,13 @@ Write-Check PASS 'PowerShell' "$($PSVersionTable.PSVersion)"
 
 # global.json names the SDK, and its rollForward allows a later patch of the same major and minor version.
 $wanted = [version]((Get-Content (Join-Path $root 'global.json') -Raw | ConvertFrom-Json).sdk.version)
-$sdks = if (Get-Command dotnet -CommandType Application -ErrorAction SilentlyContinue) {
-    @(& dotnet --list-sdks 2>$null | ForEach-Object { ($_ -split ' ')[0] } | Where-Object { $_ -match '^\d+\.\d+\.\d+$' } | ForEach-Object { [version]$_ })
-}
-else { @() }
+$listed = Invoke-Quietly dotnet @('--list-sdks')
+$sdks = @($listed.Lines | ForEach-Object { ($_ -split ' ')[0] } | Where-Object { $_ -match '^\d+\.\d+\.\d+$' } | ForEach-Object { [version]$_ })
 $matching = @($sdks | Where-Object { $_.Major -eq $wanted.Major -and $_.Minor -eq $wanted.Minor -and $_.Build -ge $wanted.Build } | Sort-Object -Descending)
-if ($matching.Count -gt 0) {
+if ($listed.Late) {
+    Write-Check FAIL '.NET SDK' "dotnet --list-sdks $late. A first-run step or a broken install can hold it: run it in a terminal to see what it waits for, and reinstall the .NET $($wanted.Major) SDK if it hangs there too."
+}
+elseif ($matching.Count -gt 0) {
     Write-Check PASS '.NET SDK' "$($matching[0]) (global.json asks for $wanted or a later $($wanted.Major).$($wanted.Minor) SDK)"
 }
 elseif ($sdks.Count -gt 0) {
@@ -107,16 +122,25 @@ else {
     Write-Check FAIL '.NET SDK' "dotnet isn't on PATH. Install the .NET $($wanted.Major) SDK."
 }
 
-Test-OnPath git 'Git' @('--version') 'Install Git.' | Out-Null
-$hasDocker = Test-OnPath docker 'Docker command' @('--version') 'Install Docker Desktop, or Docker Engine on Linux.'
+$hung = 'Run it in a terminal to see what it waits for, and reinstall it if it hangs there too.'
+Test-OnPath git 'Git' @('--version') 'Install Git.' $hung | Out-Null
+$hasDocker = Test-OnPath docker 'Docker command' @('--version') 'Install Docker Desktop, or Docker Engine on Linux.' 'Docker Desktop may be part-way through an update: restart it, or reinstall it if it hangs again.'
 
+# The docker command asks the engine, and waits for it however long it takes when the engine is stuck.
+$engineStuck = 'Docker is installed but its engine isn''t responding: start or restart Docker Desktop (on Linux: sudo systemctl restart docker), wait until it says it is running, then run this again.'
 if ($hasDocker) {
     $server = Invoke-Quietly docker @('info', '--format', '{{.ServerVersion}}')
-    if ($server) {
-        Write-Check PASS 'Docker engine running' "Server $server"
+    if ($server.Late) {
+        Write-Check FAIL 'Docker engine running' "docker info $late. $engineStuck"
+    }
+    elseif ($server.Line) {
+        Write-Check PASS 'Docker engine running' "Server $($server.Line)"
         $memory = Invoke-Quietly docker @('info', '--format', '{{.MemTotal}}')
-        if ($memory) {
-            $gib = [math]::Round([double]$memory / 1GB, 1)
+        if ($memory.Late) {
+            Write-Check FAIL 'Memory Docker can use' "docker info $late. $engineStuck"
+        }
+        elseif ($memory.Line) {
+            $gib = [math]::Round([double]$memory.Line / 1GB, 1)
             if ($gib -ge 8) { Write-Check PASS 'Memory Docker can use' "$gib GiB" }
             else { Write-Check WARN 'Memory Docker can use' "$gib GiB. The containers and models need about 5 GiB on the small profile; give Docker at least 8 GiB." }
         }
@@ -132,13 +156,24 @@ else {
 Write-Host ''
 Write-Host 'Computer'
 
-$totalMemory = if ($IsWindows) { (Get-CimInstance Win32_ComputerSystem).TotalPhysicalMemory }
-elseif ($IsLinux) { [double]((Get-Content /proc/meminfo | Select-String '^MemTotal:\s+(\d+)').Matches[0].Groups[1].Value) * 1KB }
-else { [double](& sysctl -n hw.memsize) }
-$totalGib = [math]::Round($totalMemory / 1GB, 1)
-# A 16 GiB machine reports a little less, because the firmware and the kernel keep some.
-if ($totalGib -ge 15) { Write-Check PASS 'Memory' "$totalGib GiB" }
-else { Write-Check WARN 'Memory' "$totalGib GiB. The app with the small profile uses about 9 GiB; 16 GiB is recommended." }
+$totalMemory = $null
+if ($IsWindows) {
+    # Windows answers through its management service (WMI), which can be stuck.
+    try { $totalMemory = (Get-CimInstance Win32_ComputerSystem -OperationTimeoutSec $TimeoutSeconds).TotalPhysicalMemory }
+    catch { Write-Check FAIL 'Memory' "Windows $late with the memory size: its management service (WMI) is busy or stuck. Restart the computer, then run this again." }
+}
+elseif ($IsLinux) { $totalMemory = [double]((Get-Content /proc/meminfo | Select-String '^MemTotal:\s+(\d+)').Matches[0].Groups[1].Value) * 1KB }
+else {
+    $size = Invoke-Quietly sysctl @('-n', 'hw.memsize')
+    if ($size.Late) { Write-Check FAIL 'Memory' "sysctl $late. Restart the computer, then run this again." }
+    elseif ($size.Line) { $totalMemory = [double]$size.Line }
+}
+if ($totalMemory) {
+    $totalGib = [math]::Round($totalMemory / 1GB, 1)
+    # A 16 GiB machine reports a little less, because the firmware and the kernel keep some.
+    if ($totalGib -ge 15) { Write-Check PASS 'Memory' "$totalGib GiB" }
+    else { Write-Check WARN 'Memory' "$totalGib GiB. The app with the small profile uses about 9 GiB; 16 GiB is recommended." }
+}
 
 # The repository's drive, and on Windows the system drive, where Docker Desktop keeps its images by default.
 $drives = @((Get-Item $root).PSDrive)
@@ -167,9 +202,16 @@ foreach ($entry in $ports.GetEnumerator()) {
         continue
     }
 
+    # Which program holds it, from Windows' management service, which can be stuck. Without the answer the port still
+    # fails, only without the program's name.
     $owner = $null
     if ($IsWindows) {
-        $id = Get-NetTCPConnection -State Listen -LocalPort $port -ErrorAction SilentlyContinue | Select-Object -First 1 -ExpandProperty OwningProcess
+        $id = try {
+            # State 2 is listening.
+            Get-CimInstance -Namespace ROOT/StandardCimv2 -ClassName MSFT_NetTCPConnection -Filter "LocalPort = $port AND State = 2" -OperationTimeoutSec $TimeoutSeconds |
+                Select-Object -First 1 -ExpandProperty OwningProcess
+        }
+        catch { $null }
         $owner = if ($id) { (Get-Process -Id $id -ErrorAction SilentlyContinue)?.ProcessName }
     }
 
@@ -194,7 +236,8 @@ Write-Host "Models (Ollama:Mode is $mode)"
 switch ($mode) {
     'Gpu' {
         $card = Invoke-Quietly nvidia-smi @('--query-gpu=name,memory.total', '--format=csv,noheader')
-        if ($card) { Write-Check PASS 'NVIDIA graphics card' $card.Trim() }
+        if ($card.Late) { Write-Check FAIL 'NVIDIA graphics card' "nvidia-smi $late, which usually means the graphics driver is stuck. Restart the computer, and reinstall the NVIDIA driver if it hangs again." }
+        elseif ($card.Line) { Write-Check PASS 'NVIDIA graphics card' $card.Line.Trim() }
         else { Write-Check FAIL 'NVIDIA graphics card' 'nvidia-smi isn''t on PATH or found no card. Ollama:Mode=Gpu needs an NVIDIA card that Docker can use.' }
     }
     'Existing' {
@@ -220,7 +263,12 @@ else {
 
     if ($env:AZURE_CONFIG_DIR) { Write-Check PASS 'Azure CLI profile' 'AZURE_CONFIG_DIR is set, so this terminal uses its own Azure CLI sign-in.' }
 
-    $hasAz = Test-OnPath az 'Azure CLI' @('--version') 'Install the Azure CLI.'
+    # az version, not az --version, which also asks the internet for the latest version and can take longer than that.
+    $hasAz = Test-OnPath az 'Azure CLI' @('version', '--output', 'json') 'Install the Azure CLI.' $hung -Read {
+        param($Run)
+        $found = (($Run.Lines -join "`n") | ConvertFrom-Json).'azure-cli'
+        if ($found) { "azure-cli $found" }
+    }
     $file = Join-Path $root 'infra/entra/tenant.local.json'
     $allowed = $null
     if (-not (Test-Path $file)) {
@@ -238,13 +286,18 @@ else {
         }
 
         $ignored = Invoke-Quietly git @('-C', $root, 'check-ignore', 'infra/entra/tenant.local.json')
-        if ($ignored) { Write-Check PASS 'tenant.local.json ignored' 'Git ignores it, so it is never committed.' }
+        if ($ignored.Late) { Write-Check FAIL 'tenant.local.json ignored' "git check-ignore $late, so whether Git ignores the file is unknown. Run git check-ignore infra/entra/tenant.local.json in a terminal to see what it waits for. Don't commit the file meanwhile." }
+        elseif ($ignored.Line) { Write-Check PASS 'tenant.local.json ignored' 'Git ignores it, so it is never committed.' }
         else { Write-Check FAIL 'tenant.local.json ignored' 'Git doesn''t ignore it. Don''t commit it; check .gitignore.' }
     }
 
     if ($hasAz) {
-        $signedIn = Invoke-Quietly az @('account', 'show', '--query', 'tenantId', '--output', 'tsv')
-        if (-not $signedIn) {
+        $account = Invoke-Quietly az @('account', 'show', '--query', 'tenantId', '--output', 'tsv')
+        $signedIn = $account.Line
+        if ($account.Late) {
+            Write-Check FAIL 'Azure CLI signed in' "az account show $late. It may be renewing the sign-in over a slow or blocked network: check the connection and any proxy, or sign in again with az login --tenant <your-tenant-id> --allow-no-subscriptions."
+        }
+        elseif (-not $signedIn) {
             Write-Check FAIL 'Azure CLI signed in' 'Run: az login --tenant <your-tenant-id> --allow-no-subscriptions'
         }
         elseif ($allowed) {
@@ -269,8 +322,9 @@ else {
     if ($missing.Count -eq 0) { Write-Check PASS 'AppHost user-secrets' "All $($needed.Count) Entra settings are there." }
     else { Write-Check FAIL 'AppHost user-secrets' "$($missing.Count) of $($needed.Count) Entra settings are missing. Run: pwsh infra/entra/setup.ps1" }
 
-    $null = & dotnet dev-certs https --check --trust 2>$null
-    if ($LASTEXITCODE -eq 0) { Write-Check PASS 'HTTPS developer certificate' 'Trusted, for https://localhost:5301.' }
+    $certificate = Invoke-WithTimeLimit dotnet @('dev-certs', 'https', '--check', '--trust') -Seconds $TimeoutSeconds
+    if ($certificate.TimedOut) { Write-Check FAIL 'HTTPS developer certificate' "dotnet dev-certs $late. On macOS and Linux it can wait for a keychain or password prompt: run dotnet dev-certs https --check --trust in a terminal to answer it." }
+    elseif ($certificate.Found -and $certificate.ExitCode -eq 0) { Write-Check PASS 'HTTPS developer certificate' 'Trusted, for https://localhost:5301.' }
     else { Write-Check FAIL 'HTTPS developer certificate' 'Missing or not trusted. Run: dotnet dev-certs https --trust' }
 }
 

@@ -27,9 +27,12 @@ $workload = Join-Path $work 'infra/terraform'
 $policy = Join-Path $work 'infra/policy'
 foreach ($folder in $entra, $deploy, $workload, $policy) { New-Item -ItemType Directory -Path $folder | Out-Null }
 foreach ($file in 'Common.ps1', 'apps.json') { Copy-Item (Join-Path $repo "infra/entra/$file") $entra }
+Copy-Item (Join-Path $repo 'infra/TimeLimit.ps1') (Join-Path $work 'infra')
 foreach ($file in 'Guard.ps1', 'deploy.ps1', 'teardown.ps1', 'bootstrap-state.ps1', 'preflight.ps1', 'leftovers.ps1') {
     Copy-Item (Join-Path $repo "infra/deploy/$file") $deploy
 }
+# Programs that stand in for a tool that never returns, for the time-limit tests.
+. (Join-Path $repo 'infra/tests/StandIns.ps1')
 # A made-up global.json, so the .NET SDK checks don't depend on the repository's.
 '{ "sdk": { "version": "10.0.404", "rollForward": "latestFeature" } }' | Set-Content (Join-Path $work 'global.json')
 
@@ -78,13 +81,15 @@ function Reset-Fake {
         [object] $GitVersion = 'git version 2.56.0',
         # Calls that fail: Azure CLI calls matching these patterns, and Terraform commands with these names.
         [string[]] $AzFail = @(),
-        [string[]] $TfFail = @()
+        [string[]] $TfFail = @(),
+        # Azure CLI calls matching these patterns time out, as Invoke-AzCli reports a call that never returns.
+        [string[]] $AzTimeout = @()
     )
     $global:DeployFake = @{
         Tenant = $SignedIn; Default = $Default; Name = $Name; State = $State; Offer = $Offer; Spending = $Spending
         Deployed = $Deployed; Groups = $Groups; Resources = $Resources; DeletedAccounts = $DeletedAccounts
         DeletedGateways = $DeletedGateways; DeletedVaults = $DeletedVaults; Cosmos = $Cosmos; StateExists = $StateExists; SearchServices = $SearchServices; Accounts = $Accounts
-        AzFail = $AzFail; TfFail = $TfFail; AzVersion = $AzVersion; Sdks = $Sdks; GitVersion = $GitVersion
+        AzFail = $AzFail; TfFail = $TfFail; AzTimeout = $AzTimeout; AzVersion = $AzVersion; Sdks = $Sdks; GitVersion = $GitVersion
         # The stand-ins read the made-up ids from here: PowerShell looks a variable up through its callers' scopes,
         # so a name like $tenant would find the scripts' own variables and parameters first.
         Printed = $secretsInOutput
@@ -140,6 +145,9 @@ function global:az {
     if ($null -eq $fake.AzVersion) { throw (New-NotInstalled 'az') }
     if ($line -eq 'version --output json') { return ConvertTo-FakeJson @{ 'azure-cli' = $fake.AzVersion; 'azure-cli-core' = $fake.AzVersion; extensions = @{} } }
     if (@($fake.AzFail | Where-Object { $line -like $_ }).Count -gt 0) { $global:LASTEXITCODE = 1; return }
+    if (@($fake.AzTimeout | Where-Object { $line -like $_ }).Count -gt 0) {
+        throw [TimeoutException]::new("The Azure CLI didn't answer within 2 seconds (az $(@($call | Select-Object -First 2) -join ' ')). A made-up timeout.")
+    }
     $named = if ($call -contains '--subscription') { $call[[array]::IndexOf($call, '--subscription') + 1] } else { $null }
 
     if ($line -like 'account show --query tenantId*') { return $fake.Tenant }
@@ -665,6 +673,81 @@ try {
         Test-Case "$($tool.Name): missing fails, with the version needed" { $run.Exit -eq 1 -and $run.Output -like $tool.NotFound -and (Test-NothingPrinted $run.Text) }
     }
 
+    # A tool that never returns is a program on PATH, in place of its function stand-in, because only a program can be
+    # stopped. Each run gives every tool and Azure CLI call two seconds.
+    function Invoke-PreflightWithStuckTool([string] $Tool, [hashtable] $Answers = @{}) {
+        $bin = Join-Path $work "stuck-$Tool-$([guid]::NewGuid().ToString('n'))"
+        New-Item -ItemType Directory -Path $bin | Out-Null
+        New-StandInProgram $bin $Tool $Answers
+        $saved = (Get-Item "Function:\$Tool").ScriptBlock
+        $path = $env:PATH
+        $watch = [Diagnostics.Stopwatch]::StartNew()
+        try {
+            # A scope in a function path, as in function:global:az, is ignored by Remove-Item without an error, so
+            # the plain path removes the one visible here: the global stand-in.
+            Remove-Item "Function:\$Tool"
+            $env:PATH = "$bin$([IO.Path]::PathSeparator)$path"
+            $run = Invoke-Script 'preflight.ps1' @{ TimeoutSeconds = 2; AzureTimeoutSeconds = 2 }
+        }
+        finally {
+            Set-Item "function:global:$Tool" $saved
+            $env:PATH = $path
+        }
+        $run | Add-Member -NotePropertyName Seconds -NotePropertyValue $watch.Elapsed.TotalSeconds -PassThru
+    }
+
+    $stuck = @(
+        @{ Tool = 'terraform'; Expected = "*FAIL  Terraform : terraform version didn't answer within 2 seconds*CHECKPOINT_DISABLE=1*" },
+        @{ Tool = 'dotnet'; Expected = "*FAIL  .NET SDK : dotnet --list-sdks didn't answer within 2 seconds*reinstall the .NET 10 SDK*" },
+        @{ Tool = 'git'; Expected = "*FAIL  Git : git --version didn't answer within 2 seconds*reinstall Git*" }
+    )
+    foreach ($case in $stuck) {
+        Reset-Fake
+        $run = Invoke-PreflightWithStuckTool $case.Tool
+        Test-Case "$($case.Tool) that never returns fails at the time limit with what to do, leaves nothing running, and the other checks go on" {
+            $run.Exit -eq 1 -and $run.Seconds -lt 30 -and $run.Output -like $case.Expected -and
+            $run.Output -like '*PASS  Nothing of the workload is deployed*' -and (Test-NoStandInLeft) -and (Test-NothingPrinted $run.Text)
+        }
+    }
+
+    Reset-Fake
+    $run = Invoke-PreflightWithStuckTool 'az'
+    Test-Case 'an Azure CLI that never returns fails the tool check and the guard, and skips the Azure checks' {
+        $run.Exit -eq 1 -and $run.Seconds -lt 30 -and
+        $run.Output -like "*FAIL  Azure CLI : az version didn't answer within 2 seconds*" -and
+        $run.Output -like "*FAIL  Tenant and subscription : The Azure CLI didn't answer within 2 seconds (az account show)*az login*" -and
+        $run.Output -like '*other checks need the right subscription, so they were skipped*' -and
+        $run.Output -notlike '*Resource providers*' -and (Test-NoStandInLeft) -and (Test-NothingPrinted $run.Text)
+    }
+
+    Reset-Fake
+    $run = Invoke-PreflightWithStuckTool 'az' @{ version = '{"azure-cli": "2.85.0"}' }
+    Test-Case 'an Azure CLI that answers its version but never signs in passes the tool check and fails the guard' {
+        $run.Exit -eq 1 -and $run.Seconds -lt 30 -and
+        $run.Output -like '*PASS  Azure CLI : 2.85.0*' -and
+        $run.Output -like "*FAIL  Tenant and subscription : The Azure CLI didn't answer within 2 seconds (az account show)*" -and
+        (Test-NoStandInLeft) -and (Test-NothingPrinted $run.Text)
+    }
+
+    Reset-Fake -AzTimeout @('provider show*')
+    $run = Invoke-Script 'preflight.ps1'
+    Test-Case 'an Azure CLI call that times out after the guard stops the checks left, and says why' {
+        $run.Exit -eq 1 -and
+        $run.Output -like "*FAIL  Azure CLI : The Azure CLI didn't answer within 2 seconds (az provider show)*" -and
+        $run.Output -like '*other Azure checks were skipped*' -and
+        @($global:DeployFake.AzCalls | Where-Object { $_[0] -eq 'provider' }).Count -eq 1 -and
+        $run.Output -notlike '*Free tiers*' -and (Test-NothingPrinted $run.Text)
+    }
+
+    Reset-Fake -AzTimeout @('apim deletedservice list*')
+    $run = Invoke-Script 'preflight.ps1'
+    Test-Case 'a timeout inside a check that would otherwise report could not be read still stops the checks left' {
+        $run.Exit -eq 1 -and
+        $run.Output -like "*FAIL  Azure CLI : The Azure CLI didn't answer within 2 seconds (az apim deletedservice)*" -and
+        $run.Output -notlike '*Soft-deleted API Management*could not be read*' -and
+        $run.Output -notlike '*Soft-deleted Key Vault*' -and @($global:DeployFake.AzCalls | Where-Object { $_[0] -eq 'keyvault' }).Count -eq 0
+    }
+
     Reset-Fake -Default $otherSubscription
     $run = Invoke-Script 'preflight.ps1'
     Test-Case 'it fails, and checks nothing more, when the default subscription is another one' {
@@ -770,7 +853,7 @@ try {
 }
 finally {
     Remove-Item -Recurse -Force $work
-    Remove-Item function:global:az, function:global:terraform, function:global:Get-PlanKey, function:global:dotnet, function:global:git, function:global:New-NotInstalled -ErrorAction SilentlyContinue
+    foreach ($name in 'az', 'terraform', 'Get-PlanKey', 'dotnet', 'git', 'New-NotInstalled') { Remove-Item "Function:\$name" -ErrorAction SilentlyContinue }
     Remove-Variable DeployFake -Scope Global -ErrorAction SilentlyContinue
     foreach ($name in 'ARM_SUBSCRIPTION_ID', 'ARM_TENANT_ID', 'TF_VAR_subscription_id') {
         Remove-Item "env:$name" -ErrorAction SilentlyContinue
@@ -783,3 +866,5 @@ if ($script:Failures -gt 0) {
     exit 1
 }
 Write-Host 'All passed.'
+# Explicitly, because the scripts under test leave $LASTEXITCODE set, and GitHub's pwsh shell exits with it.
+exit 0

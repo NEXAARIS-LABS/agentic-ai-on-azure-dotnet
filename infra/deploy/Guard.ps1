@@ -93,8 +93,9 @@ function Assert-AllowedSubscription {
         throw "These scripts deploy to UK South only, where the models are offered. Unset TF_VAR_location. Nothing was changed."
     }
 
-    $default = az account show --query id --output tsv 2>$null
-    if ($LASTEXITCODE -ne 0 -or -not $default) {
+    $read = Invoke-AzCli @('account', 'show', '--query', 'id', '--output', 'tsv')
+    $default = $read.Lines | Select-Object -First 1
+    if ($read.ExitCode -ne 0 -or -not $default) {
         throw "The Azure CLI has no default subscription. Run 'az account set --subscription <the subscriptionId in tenant.local.json>'. Nothing was changed."
     }
     if (-not [string]::Equals("$default".Trim(), $pins.subscriptionId, [StringComparison]::OrdinalIgnoreCase)) {
@@ -184,17 +185,14 @@ function Invoke-Az {
     if (-not $Tenant) { $call += @('--subscription', $script:PinnedSubscription) }
     $call += @('--only-show-errors', '--output', 'json')
 
-    $errors = [Collections.Generic.List[string]]::new()
-    $output = & az @call 2>&1 | ForEach-Object {
-        if ($_ -is [Management.Automation.ErrorRecord]) { $errors.Add("$_") } else { "$_" }
-    }
-    if ($LASTEXITCODE -ne 0) {
+    $run = Invoke-AzCli $call
+    if ($run.ExitCode -ne 0) {
         if ($AllowFailure) { return $null }
-        $detail = ($errors -join ' ') | Protect-Output
+        $detail = ($run.Errors -join ' ') | Protect-Output
         throw "The Azure CLI failed: az $($Arguments[0..([Math]::Min(2, $Arguments.Count - 1))] -join ' '): $detail"
     }
 
-    $json = $output -join "`n"
+    $json = $run.Lines -join "`n"
     if ([string]::IsNullOrWhiteSpace($json)) { return $null }
     # ConvertFrom-Json passes a JSON array on as one object. Returning it from a variable unrolls it, so callers get
     # its items, and wrap the call in @() to count them.

@@ -29,6 +29,7 @@ foreach ($file in 'Common.ps1', 'Azure.ps1', 'setup.ps1', 'teardown.ps1', 'apps.
     Copy-Item (Join-Path $source $file) $scripts
 }
 Copy-Item (Join-Path $source '../deploy/Guard.ps1') $deploy
+Copy-Item (Join-Path $source '../TimeLimit.ps1') (Join-Path $work 'infra')
 'resource_group_name = "made-up"' | Set-Content (Join-Path $workload 'backend.hcl')
 
 # Made-up ids, so a check can show that none of them is printed.
@@ -573,7 +574,7 @@ try {
 }
 finally {
     Remove-Item -Recurse -Force $work
-    Remove-Item function:global:az, function:global:terraform, function:global:dotnet, function:global:Invoke-RestMethod -ErrorAction SilentlyContinue
+    foreach ($name in 'az', 'terraform', 'dotnet', 'Invoke-RestMethod') { Remove-Item "Function:\$name" -ErrorAction SilentlyContinue }
     Remove-Variable EntraFake -Scope Global -ErrorAction SilentlyContinue
     foreach ($name in 'ARM_SUBSCRIPTION_ID', 'ARM_TENANT_ID', 'TF_VAR_subscription_id') { Remove-Item "env:$name" -ErrorAction SilentlyContinue }
 }

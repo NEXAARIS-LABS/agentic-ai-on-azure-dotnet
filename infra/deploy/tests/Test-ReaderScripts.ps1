@@ -27,6 +27,7 @@ $deploy = Join-Path $work 'infra/deploy'
 $sets = Join-Path $work 'tests/EvaluationTests'
 foreach ($folder in $entra, $deploy, $sets, (Join-Path $work 'infra/terraform')) { New-Item -ItemType Directory -Path $folder | Out-Null }
 foreach ($file in 'Common.ps1', 'apps.json') { Copy-Item (Join-Path $repo "infra/entra/$file") $entra }
+Copy-Item (Join-Path $repo 'infra/TimeLimit.ps1') (Join-Path $work 'infra')
 foreach ($file in 'Guard.ps1', 'evaluate.ps1', 'cost.ps1', 'inspect-images.ps1') { Copy-Item (Join-Path $repo "infra/deploy/$file") $deploy }
 'resource_group_name = "made-up"' | Set-Content (Join-Path $work 'infra/terraform/backend.hcl')
 
@@ -595,7 +596,7 @@ try {
 }
 finally {
     Remove-Item -Recurse -Force $work -ErrorAction SilentlyContinue
-    Remove-Item function:global:az, function:global:terraform, function:global:dotnet, function:global:Read-Host, function:global:docker -ErrorAction SilentlyContinue
+    foreach ($name in 'az', 'terraform', 'dotnet', 'Read-Host', 'docker') { Remove-Item "Function:\$name" -ErrorAction SilentlyContinue }
     Remove-Variable ReaderFake -Scope Global -ErrorAction SilentlyContinue
     foreach ($name in $restoreNames) { [Environment]::SetEnvironmentVariable($name, $saved[$name]) }
 }
