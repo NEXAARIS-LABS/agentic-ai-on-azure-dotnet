@@ -67,6 +67,10 @@ jobs:
       - name: Doctor tests
         shell: pwsh
         run: ./infra/tests/Test-Doctor.ps1
+      # The Windows PATH repair, against a stand-in registry. It checks too that the script refuses to run off Windows.
+      - name: Windows PATH repair tests
+        shell: pwsh
+        run: ./infra/tests/Test-RepairWindowsPath.ps1
       # The Entra scripts, against stand-ins for the Azure CLI and Microsoft Graph. They reach no tenant.
       - name: Entra script tests
         shell: pwsh

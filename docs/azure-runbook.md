@@ -1,6 +1,6 @@
 # Runbook: one session on Azure
 
-Every command for one session, in order: what you should see after each, and roughly how long it takes. Run them yourself, in one PowerShell 7 window at the root of the repository, on `main` after `git pull`.
+Every command for one session, in order: what you should see after each, and roughly how long it takes. Run them yourself, in one PowerShell 7 window at the root of the repository, on `main` after `git pull`. Problems with the tools, Docker, Git, the Azure CLI's sign-in or the tenant are in [Troubleshooting](troubleshooting.md).
 
 **Keep the output of step 3 (`az login`) to yourself.** It lists your subscriptions with their ids, and shows your tenant and your user name. Don't save it in a file, a log or an issue. Apart from that step, nothing here prints a tenant id, a subscription id, a domain or a user name, so the output of any other step can be kept as a record or quoted in an issue.
 
@@ -155,8 +155,9 @@ The deploy scripts change only the subscription named in `infra/entra/tenant.loc
 $path = 'infra/entra/tenant.local.json'
 $pins = Get-Content $path -Raw | ConvertFrom-Json -AsHashtable
 $account = az account show --output json | ConvertFrom-Json
-if ($account.tenantId -ne $pins.tenantId) { 'The CLI is signed in to another tenant. Nothing was written: stop.' }
-else {
+if ($account.tenantId -ne $pins.tenantId) {
+    'The CLI is signed in to another tenant. Nothing was written: stop.'
+} else {
     $pins.subscriptionId = $account.id
     $pins | ConvertTo-Json | Set-Content $path
     "Pinned the CLI's default subscription."
