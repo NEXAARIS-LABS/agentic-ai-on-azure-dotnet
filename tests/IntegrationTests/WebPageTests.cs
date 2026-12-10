@@ -110,6 +110,16 @@ public partial class WebPageTests(WebFactory factory) : IClassFixture<WebFactory
     }
 
     [Fact]
+    public async Task Says_under_the_question_box_that_answers_are_written_by_ai()
+    {
+        using var http = factory.CreateClient();
+
+        var page = await SignInAsync(http, "development-documents-and-data");
+
+        Assert.Contains("<p class=\"hint\" id=\"composer-hint\">Answers are written by AI and can be wrong. Check the sources.", page, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task Says_when_the_account_has_no_chat_role_and_turns_off_the_composer()
     {
         await using var noRole = factory.WithWebHostBuilder(host => host.ConfigureTestServices(services =>

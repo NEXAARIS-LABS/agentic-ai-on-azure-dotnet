@@ -119,7 +119,7 @@ Then open **web** from the dashboard, or go to **http://localhost:5300**, and pi
 
 ![The empty chat for the documents and data user, with synthetic data: three example questions above the message box](images/chat-empty.png)
 
-An example question fills the message box; it doesn't send. Enter sends, and Shift+Enter starts a new line. The page follows the light or dark setting of your system, and fits a phone screen:
+An example question fills the message box; it doesn't send. The line under the box says that answers are written by AI and can be wrong. Enter sends, and Shift+Enter starts a new line. The page follows the light or dark setting of your system, and fits a phone screen:
 
 ![The chat page on a phone in dark mode, with synthetic data: the documents-only user's answer with its source and the tools used open](images/chat-phone-answer.png)
 
