@@ -46,6 +46,41 @@ public static class SourceText
         return blocks;
     }
 
+    /// <summary>
+    /// The rows a quote is made of, when every line of it is a table row, such as "| Closed | 54 |". Separator lines are
+    /// left out. Empty when the quote is ordinary text, which the page then shows as it is.
+    /// </summary>
+    public static IReadOnlyList<IReadOnlyList<string>> QuoteRows(string? quote)
+    {
+        var lines = (quote ?? "").ReplaceLineEndings("\n").Split('\n').Where(line => line.Trim().Length > 0).ToList();
+        if (lines.Count == 0 || !lines.All(IsTableLine))
+        {
+            return [];
+        }
+
+        return [.. lines.Where(line => !IsSeparator(line)).Select(line => (IReadOnlyList<string>)Cells(line))];
+    }
+
+    /// <summary>
+    /// Whether a table row is one the quote is made of: the quote's cells, in order, are the row's or a run of them.
+    /// Case and runs of spaces are ignored, as the quote check ignores them.
+    /// </summary>
+    public static bool IsQuoted(IReadOnlyList<string> row, IReadOnlyList<IReadOnlyList<string>> quoteRows) =>
+        quoteRows.Any(quoted => quoted.Count > 0 && quoted.Count <= row.Count && Enumerable.Range(0, row.Count - quoted.Count + 1)
+            .Any(start => quoted.Select((cell, offset) => Same(cell, row[start + offset])).All(same => same)));
+
+    /// <summary>How many rows of the source's tables the quote picks out.</summary>
+    public static int CountQuotedRows(string text, string? quote)
+    {
+        var quoteRows = QuoteRows(quote);
+        return quoteRows.Count == 0
+            ? 0
+            : Parse(text).OfType<TableBlock>().Sum(table => table.Rows.Count(row => IsQuoted(row, quoteRows)));
+    }
+
+    private static bool Same(string a, string b) =>
+        string.Equals(string.Join(' ', a.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries)), string.Join(' ', b.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries)), StringComparison.OrdinalIgnoreCase);
+
     private static void AddParagraph(List<SourceBlock> blocks, List<string> paragraph)
     {
         var text = string.Join('\n', paragraph).Trim();

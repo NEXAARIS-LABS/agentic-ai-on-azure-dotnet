@@ -340,6 +340,7 @@ Set any of these for one run as `dotnet run --project src/AppHost -- --Name=Valu
 | `Branding:Description` | Plain text, up to 300 characters | A line about the sample company | The line under "Ask a question" on an empty chat |
 | `Branding:FooterText`, `Branding:FooterUrl` | Plain text; an absolute `https` address | `Source on GitHub`, linking to this repository | The footer link. Set both empty for no link. The footer always says that this is a reference sample |
 | `Branding:DataExamples:0`, `:1`, and `Branding:DocumentExamples:0` to `:2` | Questions, up to 200 characters each | Questions about the sample data and documents | The examples an empty chat offers: two about the data and one about the documents, or three about the documents for a documents-only role |
+| `Header:ShowSignInAddress` | `true`, `false` | `true` | Whether the account menu, which the badge with the user's initials opens, shows their sign-in address. The header itself never shows it |
 
 ## 6. Ports
 

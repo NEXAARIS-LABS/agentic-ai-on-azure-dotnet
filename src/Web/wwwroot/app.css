@@ -589,6 +589,11 @@ h3 {
   background: var(--mark-bg);
 }
 
+/* A quoted row: the whole row is marked, not only the text in each cell. */
+.rows-table tr.quoted td {
+  background: var(--mark-bg);
+}
+
 .passage {
   display: block;
   margin-top: 0.5rem;
