@@ -1,6 +1,8 @@
 extern alias WebApp;
 
 using System.Net;
+using AgenticAi.Application.Memory;
+using AgenticAi.Infrastructure.Memory;
 using Deque.AxeCore.Commons;
 using Deque.AxeCore.Playwright;
 using Microsoft.AspNetCore.Hosting;
@@ -189,7 +191,9 @@ public sealed class BrowserTests
             site._model = await FakeModel.StartAsync(Answer, $$"""{"quotes":["{{Quote}}"]}""", ToolRequest.Search("annual leave"));
             site._api = new ApiFactory().WithWebHostBuilder(host => host
                 .UseSetting("ModelProvider:Endpoint", site._model.Endpoint)
-                .UseSetting("Limits:QuestionsPerMinute", $"{questionsPerMinute}"));
+                .UseSetting("Limits:QuestionsPerMinute", $"{questionsPerMinute}")
+                // The counter has its own fixed clock, so that two questions can't fall in two different minutes.
+                .ConfigureTestServices(services => services.AddSingleton<IRequestCounter>(new InMemoryRequestCounter(new FixedClock()))));
             site._web = new BrowserWebFactory(() => new RoleSwitch(site, site._api.Server.CreateHandler()));
             site._web.UseKestrel(0);
             site._web.StartServer();
@@ -243,6 +247,11 @@ public sealed class BrowserTests
     }
 
     /// <summary>The web app with the development sign-in, calling the API through the handler it is given.</summary>
+    private sealed class FixedClock : TimeProvider
+    {
+        public override DateTimeOffset GetUtcNow() => new(2026, 12, 8, 9, 30, 15, TimeSpan.Zero);
+    }
+
     private sealed class BrowserWebFactory(Func<HttpMessageHandler> handler) : WebApplicationFactory<WebApp::Program>
     {
         protected override void ConfigureWebHost(IWebHostBuilder builder) =>
