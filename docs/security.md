@@ -118,7 +118,11 @@ The Aspire dashboard shows every resource's logs, traces and metrics, and the se
 
 ### LLM06:2026 Unbounded Consumption
 
-- Each user may ask 10 questions a minute and use 500,000 tokens a day by default ([tests](../tests/IntegrationTests/AccessTests.cs)). The rate limit is kept in memory, so with more than one API instance it applies to each. The daily budget is kept in Cosmos DB.
+- Each user may ask 10 questions a minute and use 500,000 tokens a day by default ([tests](../tests/IntegrationTests/AccessTests.cs)). Both are counted in Cosmos DB, in the `limits` and `usage` containers, which every API instance shares, so more instances don't allow more questions or tokens ([decision 26](adr/0026-limits-across-instances.md), [`SharedMinuteLimiter`](../src/ApiService/SharedMinuteLimiter.cs)).
+  - **Locally,** on both profiles, the counts are in the Cosmos DB emulator that the AppHost starts. The AppHost runs one API instance.
+  - **In Azure,** the counts are in the Cosmos DB account, and the API runs up to two instances ([`apps.tf`](../infra/terraform/apps.tf)). This is built and validated, not yet run against Azure.
+  - **In the integration tests,** the counts are in memory. One test runs two API instances that share one counter, and checks that the second refuses a question once the first has used the limit. The Cosmos DB counter is tested against the emulator ([test](../tests/DataTests/CosmosMemoryTests.cs)).
+  - The minute is a fixed window in UTC, so a user can send up to twice the limit across the turn of a minute.
 - Each question has a token limit for the conversation memory, and the multi-agent path a token and time limit per question.
 - Not covered: a limit on the guard's own calls, which are made for every question.
 
