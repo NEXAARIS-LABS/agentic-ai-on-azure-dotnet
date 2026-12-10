@@ -209,6 +209,16 @@ public class ChatModeTests
         Assert.Equal("false", context.EnvironmentVariables["ENABLE_TELEMETRY"]);
     }
 
+    [Fact]
+    public async Task Passes_the_header_setting_to_the_web_app_only_when_set()
+    {
+        var on = await EnvironmentOfAsync("web", "--Header:ShowSignInAddress=false");
+        var off = await EnvironmentOfAsync("web");
+
+        Assert.Equal("false", on["Header__ShowSignInAddress"]);
+        Assert.DoesNotContain(off.Keys, key => key.StartsWith("Header__", StringComparison.Ordinal));
+    }
+
     private static Task<Dictionary<string, object>> EnvironmentAsync(params string[] args) => EnvironmentOfAsync("api", args);
 
     private static async Task<Dictionary<string, object>> EnvironmentOfAsync(string resource, params string[] args)

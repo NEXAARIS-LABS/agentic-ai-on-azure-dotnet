@@ -69,4 +69,55 @@ public class SourceTextTests
     {
         Assert.Equal([new TextBlock("| not a table\nsecond line")], SourceText.Parse("| not a table\nsecond line"));
     }
+
+    private const string Summary = """
+        ticket_summary returned 3 rows.
+
+        | Status | Tickets |
+        |---|---|
+        | Open | 12 |
+        | Closed | 54 |
+        | Waiting for customer | 3 |
+        """;
+
+    [Theory]
+    [InlineData("| Closed | 54 |", 1)]
+    [InlineData("|closed|54|", 1)]
+    [InlineData("| Waiting  for customer | 3 |", 1)]
+    [InlineData("| Open | 12 |\n| Closed | 54 |", 2)]
+    [InlineData("| Status | Tickets |\n|---|---|\n| Closed | 54 |", 1)]
+    [InlineData("Closed | 54", 1)]
+    public void Finds_the_rows_a_quote_is_made_of(string quote, int rows) =>
+        Assert.Equal(rows, SourceText.CountQuotedRows(Summary, quote));
+
+    [Theory]
+    [InlineData("There are 54 closed tickets.")]
+    [InlineData("| Closed | 55 |")]
+    [InlineData("| Closed | 54 | extra | cells |")]
+    [InlineData("| Closed | 54 |\n| Waiting for cust")]
+    [InlineData("| Open | 12 |\n| Closed | 5")]
+    [InlineData("")]
+    [InlineData(null)]
+    public void Finds_no_rows_for_ordinary_text_or_a_row_that_isnt_there(string? quote) =>
+        Assert.Equal(0, SourceText.CountQuotedRows(Summary, quote));
+
+    [Fact]
+    public void Matches_a_run_of_a_rows_cells_but_not_cells_out_of_order()
+    {
+        IReadOnlyList<string> row = ["Maya Patel", "Kestrel", "June 2026"];
+
+        Assert.True(SourceText.IsQuoted(row, SourceText.QuoteRows("| Kestrel | June 2026 |")));
+        Assert.False(SourceText.IsQuoted(row, SourceText.QuoteRows("| June 2026 | Kestrel |")));
+        Assert.False(SourceText.IsQuoted(row, SourceText.QuoteRows("| Maya Patel | June 2026 |")));
+    }
+
+    [Fact]
+    public async Task Marks_the_quoted_row_in_the_table_instead_of_showing_its_bars()
+    {
+        var html = await ComponentHtml.RenderAsync<AgenticAi.Web.Components.SourceView>(new() { ["Text"] = Summary, ["Quote"] = "| Closed | 54 |" });
+
+        Assert.Contains("<tr class=\"quoted\"><td><mark>Closed</mark></td><td><mark>54</mark></td></tr>", html.Replace("\n", "").Replace(" ", "").Replace("trclass", "tr class"), StringComparison.Ordinal);
+        Assert.DoesNotContain("| Closed |", html, StringComparison.Ordinal);
+        Assert.Single(System.Text.RegularExpressions.Regex.Matches(html, "class=\"quoted\""));
+    }
 }

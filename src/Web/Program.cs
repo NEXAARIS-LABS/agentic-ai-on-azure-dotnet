@@ -12,6 +12,7 @@ builder.Services.AddRazorComponents().AddInteractiveServerComponents();
 var auth = builder.AddSignIn();
 builder.AddBranding();
 builder.Services.AddScoped<AccountRole>();
+builder.Services.Configure<HeaderOptions>(builder.Configuration.GetSection(HeaderOptions.Section));
 
 // A form post that isn't valid, such as one without its antiforgery token, gets 400 rather than an error page.
 builder.Services.Configure<RouteHandlerOptions>(options => options.ThrowOnBadRequest = false);

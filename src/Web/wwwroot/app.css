@@ -193,15 +193,9 @@ button.small {
   gap: 0.5rem 0.75rem;
   align-items: center;
   min-width: 0;
+  /* At the right, also when it wraps under the name on a narrow screen. */
+  margin-left: auto;
   font-size: 0.9rem;
-}
-
-.account .user {
-  min-width: 0;
-  max-width: 18rem;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
 .role {
@@ -214,8 +208,64 @@ button.small {
   white-space: nowrap;
 }
 
-.account form {
+/* The badge with the user's initials, and the account menu it opens. The menu is a popover, in the top layer, so it is
+   placed against the viewport: under the badge where the browser can anchor it there, otherwise at the top right. */
+.badge {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: 2.25rem;
+  height: 2.25rem;
+  padding: 0;
+  color: var(--accent-text);
+  background: var(--accent);
+  border: 0;
+  border-radius: 50%;
+  font-size: 0.85rem;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  anchor-name: --account-badge;
+}
+
+.account-menu {
+  position: fixed;
+  inset: 3.5rem 1rem auto auto;
+  width: max-content;
+  max-width: min(20rem, calc(100vw - 2rem));
   margin: 0;
+  padding: 0.75rem 1rem;
+  color: var(--text);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  box-shadow: 0 0.5rem 1.5rem rgb(0 0 0 / 0.18);
+  font-size: 0.9rem;
+}
+
+@supports (anchor-name: --a) {
+  .account-menu {
+    position-anchor: --account-badge;
+    inset: anchor(bottom) anchor(right) auto auto;
+    position-try-fallbacks: flip-inline;
+    margin-top: 0.4rem;
+  }
+}
+
+.account-menu p {
+  margin: 0 0 0.35rem;
+  overflow-wrap: anywhere;
+}
+
+.account-name {
+  font-weight: 700;
+}
+
+.account-detail {
+  color: var(--muted);
+}
+
+.account-menu form {
+  margin: 0.6rem 0 0;
 }
 
 /* The page's column. */
@@ -539,6 +589,11 @@ h3 {
   background: var(--mark-bg);
 }
 
+/* A quoted row: the whole row is marked, not only the text in each cell. */
+.rows-table tr.quoted td {
+  background: var(--mark-bg);
+}
+
 .passage {
   display: block;
   margin-top: 0.5rem;
@@ -788,10 +843,6 @@ h3 {
 @media (max-width: 30rem) {
   .site-header .bar {
     padding: 0.5rem 0.75rem;
-  }
-
-  .account .user {
-    max-width: 11rem;
   }
 
   main {

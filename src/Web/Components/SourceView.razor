@@ -1,4 +1,5 @@
-@* Shows the text of a source, with any rows from a data tool as a table. *@
+@* Shows the text of a source, with any rows from a data tool as a table. The rows a quote is made of are marked. *@
+@{ var quoteRows = SourceText.QuoteRows(Quote); }
 @foreach (var block in SourceText.Parse(Text))
 {
     @if (block is TableBlock table)
@@ -15,12 +16,24 @@
             <tbody>
                 @foreach (var row in table.Rows)
                 {
-                    <tr>
-                        @foreach (var cell in row)
-                        {
-                            <td>@cell</td>
-                        }
-                    </tr>
+                    @if (SourceText.IsQuoted(row, quoteRows))
+                    {
+                        <tr class="quoted">
+                            @foreach (var cell in row)
+                            {
+                                <td><mark>@cell</mark></td>
+                            }
+                        </tr>
+                    }
+                    else
+                    {
+                        <tr>
+                            @foreach (var cell in row)
+                            {
+                                <td>@cell</td>
+                            }
+                        </tr>
+                    }
                 }
             </tbody>
         </table>
@@ -34,4 +47,8 @@
 @code {
     [Parameter, EditorRequired]
     public string Text { get; set; } = "";
+
+    /// <summary>The verified quote, whose rows are marked when it is made of table rows.</summary>
+    [Parameter]
+    public string? Quote { get; set; }
 }

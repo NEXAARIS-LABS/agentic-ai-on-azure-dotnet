@@ -55,14 +55,22 @@ public static class DevelopmentTokens
     }
 }
 
-/// <summary>One of the two development users, each with one role.</summary>
-public sealed record DevelopmentUser(string Id, string Name, string Role)
+/// <summary>One of the two development users, each with one role, the initials the header shows and what it may do.</summary>
+public sealed record DevelopmentUser(string Id, string Name, string Role, string Initials = "", string Description = "")
 {
-    public static readonly DevelopmentUser DocumentsAndData =
-        new("development-documents-and-data", "Development user: documents and data", Roles.DocumentsAndData);
+    public static readonly DevelopmentUser DocumentsAndData = new(
+        "development-documents-and-data",
+        "Development user: documents and data",
+        Roles.DocumentsAndData,
+        "DD",
+        "May search the documents and use the customer, hire and ticket data.");
 
-    public static readonly DevelopmentUser DocumentsOnly =
-        new("development-documents-only", "Development user: documents only", Roles.DocumentsOnly);
+    public static readonly DevelopmentUser DocumentsOnly = new(
+        "development-documents-only",
+        "Development user: documents only",
+        Roles.DocumentsOnly,
+        "DO",
+        "May search the documents only.");
 
     public static IReadOnlyList<DevelopmentUser> All { get; } = [DocumentsAndData, DocumentsOnly];
 }

@@ -26,8 +26,15 @@
             </div>
             <button type="button" class="quiet small" aria-label="@($"Close source {source.Number}")" @onclick="CloseAsync">Close</button>
         </header>
-        <p>Quote-verified: <mark>@Statements[index].Quote</mark></p>
-        <SourceView Text="@source.Text" />
+        @if (SourceText.CountQuotedRows(source.Text, Statements[index].Quote) is > 0 and var rows)
+        {
+            <p>Quote-verified: the marked @(rows == 1 ? "row" : "rows") in the table below.</p>
+        }
+        else
+        {
+            <p>Quote-verified: <mark>@Statements[index].Quote</mark></p>
+        }
+        <SourceView Text="@source.Text" Quote="@Statements[index].Quote" />
     </section>
 }
 </div>

@@ -31,6 +31,7 @@ public sealed class WebEntraSessionTests
     private const string ClientId = "22222222-2222-2222-2222-222222222222";
     private const string ApiClientId = "44444444-4444-4444-4444-444444444444";
     private const string SignInAddress = "https://sign-in.example.test/authorize";
+    private const string SignInName = "made-up.user@example.test";
 
     private static CancellationToken Cancellation => TestContext.Current.CancellationToken;
 
@@ -80,6 +81,33 @@ public sealed class WebEntraSessionTests
         var call = Assert.Single(api.Calls);
         Assert.Equal("/account", call.Path);
         Assert.Equal($"Bearer {TokenInTheCache.Token}", call.Authorization);
+
+        // The header shows initials, and the sign-in address only inside the account menu.
+        Assert.Contains("aria-label=\"Account menu for Made-up user, MU\"", page, StringComparison.Ordinal);
+        Assert.Contains(">MU</button>", page, StringComparison.Ordinal);
+        Assert.Single(System.Text.RegularExpressions.Regex.Matches(page, System.Text.RegularExpressions.Regex.Escape(SignInName)));
+        var menu = page[page.IndexOf("id=\"account-menu\"", StringComparison.Ordinal)..];
+        Assert.Contains(SignInName, menu[..menu.IndexOf("</div>", StringComparison.Ordinal)], StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("Made-up user")]
+    [InlineData(null)]
+    public async Task A_setting_hides_the_sign_in_address_from_the_account_menu_too(string? name)
+    {
+        await using var factory = WebAppWithEntra(new RecordsCalls(), services =>
+            services.AddSingleton(DispatchProxy.Create<ITokenAcquisition, TokenInTheCache>()));
+        await using var hidden = factory.WithWebHostBuilder(host => host.UseSetting("Header:ShowSignInAddress", "false"));
+        using var http = hidden.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false });
+
+        using var request = new HttpRequestMessage(HttpMethod.Get, "/");
+        request.Headers.Add("Cookie", SignInCookie(hidden, name));
+        using var response = await http.SendAsync(request, Cancellation);
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var page = await response.Content.ReadAsStringAsync(Cancellation);
+        Assert.Contains(name ?? "Signed-in user", page, StringComparison.Ordinal);
+        Assert.DoesNotContain(SignInName, page, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -123,7 +151,7 @@ public sealed class WebEntraSessionTests
             }));
 
     // The cookie the web app gave a signed-in user, protected with the web app's own keys.
-    private static string SignInCookie(WebApplicationFactory<WebApp::Program> factory)
+    private static string SignInCookie(WebApplicationFactory<WebApp::Program> factory, string? name = "Made-up user")
     {
         var options = factory.Services.GetRequiredService<IOptionsMonitor<CookieAuthenticationOptions>>()
             .Get(CookieAuthenticationDefaults.AuthenticationScheme);
@@ -131,7 +159,8 @@ public sealed class WebEntraSessionTests
             [
                 new Claim(Roles.ObjectIdClaim, "55555555-5555-5555-5555-555555555555"),
                 new Claim("tid", TenantId),
-                new Claim(Roles.NameClaim, "Made-up user"),
+                new Claim("preferred_username", SignInName),
+                .. name is null ? Array.Empty<Claim>() : [new Claim(Roles.NameClaim, name)],
             ],
             "AuthenticationTypes.Federation",
             Roles.NameClaim,
