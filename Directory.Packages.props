@@ -70,6 +70,16 @@
     <PackageVersion Include="Newtonsoft.Json" Version="13.0.4" />
   </ItemGroup>
 
+  <ItemGroup Label="Security pins">
+    <!--
+      GHSA-jhxf-6qff-p2jg (CVE-2026-128145), a .NET denial of service: versions 10.0.0 to 10.0.15 are vulnerable, and
+      10.0.16 is the lowest patched version on the 10.0 line. It comes in through Microsoft.IdentityModel.Tokens 8.25.0,
+      which asks for 10.0.2, and Microsoft.Data.SqlClient 8.0.0, which asks for 10.0.15; transitive pinning lifts both.
+      Remove this pin once both packages ship a release that depends on 10.0.16 or later.
+    -->
+    <PackageVersion Include="Microsoft.Bcl.Cryptography" Version="10.0.16" />
+  </ItemGroup>
+
   <ItemGroup Label="Identity and secrets">
     <PackageVersion Include="Aspire.Azure.Security.KeyVault" Version="17.0.1" />
     <!-- Version 11 needs .NET 11, so these stay on the latest 10.0 release. -->
