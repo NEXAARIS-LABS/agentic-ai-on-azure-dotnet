@@ -31,7 +31,7 @@ In the order they are written:
 |---|---|---|
 | [Park, resume, automatic expiry and status](park-resume-expiry.md) | Nothing keeps running and costing money between sessions | Written |
 | Corpus v2 | A second corpus of openly licensed documents, beside the synthetic one | Planned, not written |
-| Event-driven ingestion | A file added to or deleted from storage is indexed without starting a job by hand | Planned, not written |
+| [Event-driven ingestion](event-driven-ingestion.md) | A file added to or deleted from storage is indexed without starting a job by hand | Written |
 | Upload from the chat page | Users with a role can upload a document, which is checked and approved before anyone can ask about it | Planned, not written |
 | A governance stage | Close the gaps in [issue 81](https://github.com/NEXAARIS-LABS/agentic-ai-on-azure-dotnet/issues/81) and the governance items in [issue 78](https://github.com/NEXAARIS-LABS/agentic-ai-on-azure-dotnet/issues/78) | Planned, not written |
 | A production-style environment | A per-session environment with private networking, in its own resource group, never running at the same time as the demo profile | Planned, not written |
