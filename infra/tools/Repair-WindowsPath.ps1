@@ -13,8 +13,9 @@ With -Apply, from an administrator window, it:
 1. backs up both PATHs to dated files, before anything else;
 2. removes empty entries, duplicates (the later copy), user entries that repeat a machine entry, and folders that no
    longer exist on a drive that is connected;
-3. keeps entries on drives that aren't connected, on network shares, and those naming a variable that isn't set,
-   because it can't tell whether they are still needed;
+3. keeps entries on drives that aren't connected, on network shares and mapped network drives, those naming a
+   variable that isn't set or has changed since the window opened, and folders it can't check, such as one this
+   account isn't allowed to read, because it can't tell whether they are still needed;
 4. keeps each kept entry exactly as written, %VARIABLES% included, and the value's kind, so an expandable PATH stays
    expandable;
 5. refuses, and changes nothing, if the result fails a sanity check: an empty machine PATH, System32 missing from it,
@@ -39,6 +40,7 @@ From an administrator window: backs up both PATHs, then repairs them.
 pwsh infra/tools/Repair-WindowsPath.ps1 -Restore "$env:USERPROFILE\Documents\PATH backups\windows-path-20261210-103000"
 
 From an administrator window: puts back both PATHs from a backup. The repair prints this command with its own backup.
+A PATH that didn't exist when the backup was made is deleted.
 #>
 [Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSAvoidUsingWriteHost', '', Justification = 'A report for a person.')]
 [CmdletBinding(DefaultParameterSetName = 'Repair')]
@@ -65,11 +67,17 @@ function Hide-Profile([string] $Text, [string] $As = '%USERPROFILE%') {
     [regex]::Replace($Text, [regex]::Escape($env:USERPROFILE.TrimEnd('\')), $As.Replace('$', '$$'), 'IgnoreCase')
 }
 
-# The form two entries are compared in: expanded, without quotes or a trailing backslash, in lower case.
+# The form two entries are compared in: expanded, without quotes or a trailing backslash, in lower case. An entry whose
+# variables can't be expanded safely, because one has changed since this window opened, is compared as written, so it
+# only matches an entry written the same way.
+$entryKeys = @{}
 function Get-EntryKey([string] $Entry) {
-    $expanded = [Environment]::ExpandEnvironmentVariables($Entry.Trim().Trim('"'))
+    if ($entryKeys.ContainsKey($Entry)) { return $entryKeys[$Entry] }
+    $expanded = Expand-PathEntry $Entry
+    if ($null -eq $expanded) { $expanded = $Entry.Trim().Trim('"') }
     if ($expanded.Length -gt 3) { $expanded = $expanded.TrimEnd('\', '/') }
-    $expanded.ToLowerInvariant()
+    $entryKeys[$Entry] = $expanded.ToLowerInvariant()
+    return $entryKeys[$Entry]
 }
 
 # Each PATH as read, split into its entries, with each entry's folder state.
@@ -239,6 +247,8 @@ if ($PSCmdlet.ParameterSetName -eq 'Restore') {
     $stem = Save-Backup
     foreach ($scope in $scopes) {
         if ($backups[$scope].exists) { Set-PathValue $scope "$($backups[$scope].value)" "$($backups[$scope].kind)" }
+        # That scope had no PATH when the backup was made, so one it has now goes.
+        elseif ($current[$scope].Exists) { Remove-PathValue $scope }
     }
     Send-EnvironmentChange
     Write-Host 'Both PATHs are back as they were in the backup.'

@@ -35,12 +35,21 @@ $script = Join-Path $copy 'Repair-WindowsPath.ps1'
 function Assert-WindowsHost { }
 function Get-PathValue([string] $Scope) {
     $entry = $global:PathFake.Registry[$Scope]
-    [pscustomobject]@{ Value = $entry.Value; Kind = $entry.Kind; Exists = $true }
+    [pscustomobject]@{ Value = $entry.Value; Kind = $entry.Kind; Exists = $entry.Exists }
 }
 function Set-PathValue([string] $Scope, [string] $Value, [string] $Kind) {
     $before = @(Get-ChildItem -LiteralPath $global:PathFake.BackupFolder -Filter '*.json' -ErrorAction SilentlyContinue).Count
     $global:PathFake.Writes.Add([pscustomobject]@{ Scope = $Scope; Value = $Value; Kind = $Kind; BackupsBefore = $before })
-    $global:PathFake.Registry[$Scope] = @{ Value = $Value; Kind = $Kind }
+    $global:PathFake.Registry[$Scope] = @{ Value = $Value; Kind = $Kind; Exists = $true }
+}
+function Remove-PathValue([string] $Scope) {
+    $before = @(Get-ChildItem -LiteralPath $global:PathFake.BackupFolder -Filter '*.json' -ErrorAction SilentlyContinue).Count
+    $global:PathFake.Writes.Add([pscustomobject]@{ Scope = $Scope; Value = $null; Kind = 'Deleted'; BackupsBefore = $before })
+    $global:PathFake.Registry[$Scope] = @{ Value = ''; Kind = 'ExpandString'; Exists = $false }
+}
+function Expand-PathEntry([string] $Entry) {
+    foreach ($name in $global:PathFake.Changed) { if ($Entry -like "*%$name%*") { return $null } }
+    [Environment]::ExpandEnvironmentVariables($Entry.Trim().Trim('"'))
 }
 function Send-EnvironmentChange { $global:PathFake.Broadcasts++ }
 function Test-Administrator { $global:PathFake.Administrator }
@@ -77,10 +86,13 @@ $folders = @{
     'C:\Users\made-up-person\AppData\Local\Gone' = 'Missing'
 }
 
-function Reset-Fake([string] $Machine = $machine, [string] $User = $user, [string] $UserKind = 'ExpandString', [bool] $Administrator = $true, [hashtable] $Folders = $folders) {
+# Changed: the variables that have changed since the window opened, so the stand-in can't expand them.
+function Reset-Fake([string] $Machine = $machine, [string] $User = $user, [string] $UserKind = 'ExpandString', [bool] $UserExists = $true, [bool] $Administrator = $true, [hashtable] $Folders = $folders, [string[]] $Changed = @()) {
     if (Test-Path $backups) { Remove-Item -Recurse -Force $backups }
+    $userValue = if ($UserExists) { @{ Value = $User; Kind = $UserKind; Exists = $true } } else { @{ Value = ''; Kind = 'ExpandString'; Exists = $false } }
     $global:PathFake = @{
-        Registry      = @{ Machine = @{ Value = $Machine; Kind = 'ExpandString' }; User = @{ Value = $User; Kind = $UserKind } }
+        Registry      = @{ Machine = @{ Value = $Machine; Kind = 'ExpandString'; Exists = $true }; User = $userValue }
+        Changed       = $Changed
         Folders       = $Folders
         Administrator = $Administrator
         BackupFolder  = $backups
@@ -228,6 +240,40 @@ try {
         $run.Exit -eq 0 -and -not $run.Text.Contains('made-up-person')
     }
 
+    # A variable changed since the window opened: this window still expands it to the old folder, which a PATH entry
+    # also names as written. Compared by this window's copy, the two would look like duplicates.
+    $env:MADE_UP_TOOL_HOME = 'C:\Tools\old'
+    Reset-Fake -Machine '%SystemRoot%\system32;%MADE_UP_TOOL_HOME%\bin;C:\Tools\old\bin' -User '' -Folders @{ '%MADE_UP_TOOL_HOME%\bin' = 'Unknown' } -Changed 'MADE_UP_TOOL_HOME'
+    $run = Invoke-Repair -Arguments @{ Apply = $true }
+    Remove-Item Env:MADE_UP_TOOL_HOME
+    Test-Case 'an entry naming a variable that has changed since the window opened is kept, and is no duplicate of its old folder' {
+        $run.Exit -eq 0 -and $run.Output -like '*already tidy*' -and $global:PathFake.Writes.Count -eq 0
+    }
+
+    Reset-Fake -Folders (@{ 'C:\Program Files\Docker\Docker\resources\bin' = 'Unknown' } + $folders)
+    $run = Invoke-Repair -Arguments @{ Apply = $true }
+    Test-Case 'a folder that could not be checked, such as one this account may not read, is kept' {
+        $machineWrite = @($global:PathFake.Writes | Where-Object Scope -eq 'Machine') | Select-Object -First 1
+        $run.Exit -eq 0 -and $machineWrite.Value -like '*C:\Program Files\Docker\Docker\resources\bin*' -and
+        $run.Output -notlike '*remove*Docker*'
+    }
+
+    Reset-Fake -UserExists $false
+    $run = Invoke-Repair -Arguments @{ Apply = $true }
+    Test-Case 'with no user PATH, -Apply writes only the machine PATH, and the backup records that the user PATH did not exist' {
+        $userBackup = Get-Content ((Get-Backups) | Where-Object Name -like '*-user.json').FullName -Raw | ConvertFrom-Json
+        $run.Exit -eq 0 -and @($global:PathFake.Writes | Where-Object Scope -eq 'User').Count -eq 0 -and $userBackup.exists -eq $false
+    }
+    Start-Sleep -Milliseconds 1100
+    $global:PathFake.Registry.User = @{ Value = 'C:\Added Later\bin'; Kind = 'ExpandString'; Exists = $true }
+    $stem = (Get-Backups)[0].FullName -replace '-(machine|user)\.json$', ''
+    $run = Invoke-Repair -Arguments @{ Restore = $stem }
+    Test-Case '-Restore deletes a user PATH that did not exist when the backup was made' {
+        $deleted = @($global:PathFake.Writes | Where-Object { $_.Scope -eq 'User' -and $_.Kind -eq 'Deleted' })
+        $run.Exit -eq 0 -and $deleted.Count -eq 1 -and $deleted[0].BackupsBefore -eq 4 -and
+        -not $global:PathFake.Registry.User.Exists -and $global:PathFake.Registry.Machine.Value -eq $machine
+    }
+
     Write-Host 'WindowsPathAccess.ps1'
 
     if ($IsWindows) {
@@ -245,6 +291,55 @@ try {
             (-not $free -or (Get-FolderState "$($free):\Tools") -eq 'Unreachable') -and
             (Get-FolderState '%MADE_UP_UNSET_VARIABLE%\bin') -eq 'Unknown'
         }
+
+        # Read-only too: this window's TEMP is changed, never the stored one.
+        if ($null -ne (Get-StoredVariable 'TEMP')) {
+            $savedTemp = $env:TEMP
+            try {
+                $env:TEMP = 'C:\made-up-old-temp'
+                Test-Case 'on Windows, a variable changed since the window opened is not expanded, and its folder is Unknown' {
+                    $null -eq (Expand-PathEntry '%TEMP%\bin') -and (Get-FolderState '%TEMP%\bin') -eq 'Unknown'
+                }
+                # Windows often gives a window TEMP in its short form, such as C:\Users\ABCDEF~1\..., which doesn't
+                # match the stored value as written, so this check sets this window's copy to the stored value itself.
+                $expected = [Environment]::ExpandEnvironmentVariables((Get-StoredVariable 'TEMP'))
+                $env:TEMP = $expected
+                Test-Case 'on Windows, a variable that matches its stored value is expanded' {
+                    (Expand-PathEntry '%TEMP%\bin') -eq "$expected\bin"
+                }
+            }
+            finally { $env:TEMP = $savedTemp }
+        }
+        else {
+            Skip-Case 'on Windows, a variable changed since the window opened is not expanded' 'this account stores no TEMP'
+            Skip-Case 'on Windows, a variable that matches its stored value is expanded' 'this account stores no TEMP'
+        }
+
+        # A folder this account may not read: its parent can't be listed and its own attributes can't be read. The deny
+        # rules are on folders the test made, and are taken off again.
+        $locked = Join-Path $work 'locked'
+        $child = Join-Path $locked 'bin'
+        New-Item -ItemType Directory -Path $child | Out-Null
+        $me = [Security.Principal.WindowsIdentity]::GetCurrent().User
+        $deny = @(@($child, 'ReadAttributes'), @($locked, 'ListDirectory'))
+        try {
+            foreach ($item in $deny) {
+                $acl = Get-Acl -LiteralPath $item[0]
+                $acl.AddAccessRule([Security.AccessControl.FileSystemAccessRule]::new($me, $item[1], 'None', 'None', 'Deny'))
+                Set-Acl -LiteralPath $item[0] -AclObject $acl
+            }
+            Test-Case 'on Windows, a folder this account may not read is Unknown, not Missing' {
+                -not [IO.Directory]::Exists($child) -and (Get-FolderState $child) -eq 'Unknown' -and
+                (Get-FolderState (Join-Path $locked 'not-there')) -eq 'Missing'
+            }
+        }
+        finally {
+            foreach ($path in $locked, $child) {
+                $acl = Get-Acl -LiteralPath $path
+                foreach ($rule in @($acl.Access | Where-Object { $_.AccessControlType -eq 'Deny' -and -not $_.IsInherited })) { [void]$acl.RemoveAccessRule($rule) }
+                Set-Acl -LiteralPath $path -AclObject $acl
+            }
+        }
     }
     else {
         $run = Invoke-Repair -Path (Join-Path $real 'Repair-WindowsPath.ps1')
@@ -252,6 +347,9 @@ try {
             "$($run.Error)" -like '*works on Windows only*Nothing was changed*'
         }
         Skip-Case 'on Windows, it reads the real machine PATH unexpanded, with its kind, and checks folders' 'this isn''t Windows'
+        Skip-Case 'on Windows, a variable changed since the window opened is not expanded' 'this isn''t Windows'
+        Skip-Case 'on Windows, a variable that matches its stored value is expanded' 'this isn''t Windows'
+        Skip-Case 'on Windows, a folder this account may not read is Unknown, not Missing' 'this isn''t Windows'
     }
 }
 finally {

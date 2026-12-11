@@ -63,7 +63,7 @@ It prints, for the machine and the user `PATH`: the entries, how many are unique
 
 If the tool's folder isn't on `PATH` at all, [step 1 of getting started](getting-started.md#when-a-tool-is-installed-but-not-recognised) lists the usual folders.
 
-**Fix.** `Repair-WindowsPath.ps1` removes empty entries, duplicates, user entries that repeat a machine entry, and folders that no longer exist. It keeps entries on drives that aren't connected and on network shares, and keeps each entry as written, `%VARIABLES%` included.
+**Fix.** `Repair-WindowsPath.ps1` removes empty entries, duplicates, user entries that repeat a machine entry, and folders that no longer exist. It keeps entries on drives that aren't connected, on network shares and on mapped network drives, entries naming a variable that has changed since the window opened, and folders it isn't allowed to check. It keeps each entry as written, `%VARIABLES%` included.
 
 1. Open PowerShell 7 with **Run as administrator**, and go to the repository's folder.
 2. Run the repair. It backs up both `PATH`s to dated files in `Documents\PATH backups` first, refuses if the result fails a sanity check (such as System32 missing), and prints the command that puts both back:
@@ -79,7 +79,7 @@ If the tool's folder isn't on `PATH` at all, [step 1 of getting started](getting
    pwsh infra/doctor.ps1
    ```
 
-To undo, run the `-Restore` command the repair printed, from an administrator window.
+To undo, run the `-Restore` command the repair printed, from an administrator window. A PATH that didn't exist when the backup was made is deleted.
 
 ### `wsl` isn't recognised, but `wsl.exe` works
 
@@ -341,11 +341,14 @@ The Azure CLI is signed in to a tenant that isn't the one in tenant.local.json. 
 (Get-Content infra/entra/tenant.local.json -Raw | ConvertFrom-Json).tenantId -eq (az account show --query id --output tsv)
 ```
 
-**Fix.** Sign in to the right tenant, then write the file from the CLI, which prints nothing:
+**Fix.** Sign in to the right tenant, then write its id into the file from the CLI, which prints nothing. Only `tenantId` changes; a `subscriptionId` already in the file stays, because the deploy scripts need both:
 
 ```powershell
 az login --tenant <your-tenant-id> --allow-no-subscriptions
-@{ tenantId = (az account show --query tenantId --output tsv) } | ConvertTo-Json | Set-Content infra/entra/tenant.local.json
+$file = 'infra/entra/tenant.local.json'
+$pin = if (Test-Path $file) { Get-Content $file -Raw | ConvertFrom-Json -AsHashtable } else { @{} }
+$pin.tenantId = az account show --query tenantId --output tsv
+$pin | ConvertTo-Json | Set-Content $file
 ```
 
 For the deploy, the file also holds `subscriptionId`: the [runbook](azure-runbook.md#pin-the-subscription-the-first-time-only) writes it. `pwsh infra/doctor.ps1 -Entra` checks the tenant. To keep this sign-in apart from others, see [4.1](getting-started.md#41-sign-in-with-the-azure-cli-to-the-right-tenant).
