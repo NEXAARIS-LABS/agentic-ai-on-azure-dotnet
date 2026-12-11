@@ -71,6 +71,10 @@ jobs:
       - name: Windows PATH repair tests
         shell: pwsh
         run: ./infra/tests/Test-RepairWindowsPath.ps1
+      # The Azure CLI profile script, against a stand-in for the Azure CLI. It reaches no tenant.
+      - name: Azure CLI profile tests
+        shell: pwsh
+        run: ./infra/tests/Test-UseAzureProfile.ps1
       # The Entra scripts, against stand-ins for the Azure CLI and Microsoft Graph. They reach no tenant.
       - name: Entra script tests
         shell: pwsh

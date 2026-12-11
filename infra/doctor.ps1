@@ -305,7 +305,7 @@ else {
                 Write-Check PASS 'Azure CLI tenant' 'Matches tenant.local.json.'
             }
             else {
-                Write-Check FAIL 'Azure CLI tenant' 'Doesn''t match tenant.local.json. Sign in to the right tenant, or fix the file. The scripts refuse to run until they match.'
+                Write-Check FAIL 'Azure CLI tenant' 'Doesn''t match tenant.local.json. The scripts refuse to run until they match. To give this project its own sign-in, apart from any other tenant''s, run . infra/tools/Use-AzureProfile.ps1 in this terminal, then the az login command it prints. Or fix the file: see 4.2 in docs/getting-started.md.'
             }
         }
         else {
