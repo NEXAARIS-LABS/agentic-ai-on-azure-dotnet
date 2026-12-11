@@ -42,7 +42,9 @@ public sealed class BrandingOptions
     /// <summary>Questions about the documents, offered on an empty chat to every user. Null for the defaults.</summary>
     public string[]? DocumentExamples { get; set; }
 
-    private static readonly string[] SampleDataExamples = ["How many support tickets are open?", "Which bike was hired most often in June 2026?"];
+    // Each default example is asked by the evaluation gate, as the role that sees it, and must be answered right on the
+    // small profile. Each must also be in the gate's tools or documents set, with its expected answer. See decision 23.
+    private static readonly string[] SampleDataExamples = ["Which bikes has Maya Patel hired?", "When did Priya Shah become a customer?"];
 
     private static readonly string[] SampleDocumentExamples =
     [

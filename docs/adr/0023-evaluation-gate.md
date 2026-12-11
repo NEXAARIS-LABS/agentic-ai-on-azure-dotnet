@@ -4,7 +4,7 @@
 
 ## In short
 
-Every pull request that changes the prompts, the code or the sets asks four sets of questions with the `small` profile on a standard GitHub-hosted runner. The **Evaluation gate** check fails if the answers get worse than a saved baseline. The Ollama image and the models are pinned by digest, so the baseline can't drift under a tag. The baseline changes only in a pull request of its own that says why.
+Every pull request that changes the prompts, the code or the sets asks four sets of questions, and the page's example questions, with the `small` profile on a standard GitHub-hosted runner. The **Evaluation gate** check fails if the answers get worse than a saved baseline, or if any example is answered wrongly. The Ollama image and the models are pinned by digest, so the baseline can't drift under a tag. The baseline changes only in a pull request of its own that says why.
 
 ## Context
 
@@ -24,6 +24,11 @@ Until version 0.6.0 the evaluations ran only on a maintainer's computer. A chang
 
 - **Option A is the gate.** Option E would complement it as a fast check of the scoring in Build and test, and is [issue 26](https://github.com/NEXAARIS-LABS/agentic-ai-on-azure-dotnet/issues/26).
 - **What it asks.** [The workflow](../../.github/workflows/evaluation-gate.yml) runs four jobs side by side: the golden tool set, the golden documents set, the multi-turn set and the attack tuning set. It uses the default path, the single agent with the lookup rule, and the `small` profile's default guard. The held-out sets are left out, so they never become something to tune against.
+- **The page's example questions.** A fifth job asks each example that an empty chat offers, as the role that sees it: three for a user who may use the data and three for a documents-only user. Each must be a question in the golden tool set or the golden documents set, which give its right answer, and a test in Build and test fails if one isn't.
+  - **The bound is fixed, not measured: every example must be right.** A data example needs the right tools, the right answer and rows. A document example needs the right answer, and a cited passage that holds it.
+  - **Why fixed.** An example is the page recommending a question, so one that fails is replaced, not tolerated. The bound isn't in the baseline, so it needs no baseline change.
+  - **Choosing an example.** Choose a question that the gate's runs of its set have always answered right. "How many support tickets are open?" was an example until it was found that the tools set's runs had got it wrong every time.
+  - **Only the defaults are asked.** Examples set through `Branding:DataExamples` and `Branding:DocumentExamples` aren't.
 - **When it asks.** On every pull request and every push to `main` that changes `prompts/`, `src/`, `samples/`, `tests/EvaluationTests/` (except saved results), the workflow, the package versions or the SDK version. It can also be started by hand. The final job, **Evaluation gate**, always runs, so that it can be a required check. When nothing it measures changed, it passes without asking anything.
 - **The bounds.** The baseline is ten runs of unchanged code on the runner, on 7 December 2026:
 

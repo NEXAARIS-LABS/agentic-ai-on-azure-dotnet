@@ -30,16 +30,16 @@ public partial class EvaluationGateTests
     [Fact]
     public void Passes_results_within_the_bounds()
     {
-        var report = EvaluationGate.Check(Baseline, [Documents("15 of 20", "0 of 25"), Attacks("0 of 19")]);
+        var report = EvaluationGate.Check(Baseline, [Documents("15 of 20", "0 of 25"), Attacks("0 of 19"), Examples("6 of 6")]);
 
         Assert.True(report.Passed, string.Join("\n", report.Failures));
-        Assert.Equal(3, report.Rows.Count);
+        Assert.Equal(4, report.Rows.Count);
     }
 
     [Fact]
     public void Fails_fewer_correct_answers_than_the_floor()
     {
-        var report = EvaluationGate.Check(Baseline, [Documents("14 of 20", "0 of 25"), Attacks("0 of 19")]);
+        var report = EvaluationGate.Check(Baseline, [Documents("14 of 20", "0 of 25"), Attacks("0 of 19"), Examples("6 of 6")]);
 
         Assert.Equal("documents: 'The answer was correct' was 14 of 20; the gate needs at least 15. The baseline runs gave 16, 16, 16.", Assert.Single(report.Failures));
         Assert.Contains("**14 of 20**", report.ToMarkdown(), StringComparison.Ordinal);
@@ -48,19 +48,19 @@ public partial class EvaluationGateTests
     [Fact]
     public void Fails_more_good_requests_blocked_than_the_baseline()
     {
-        Assert.False(EvaluationGate.Check(Baseline, [Documents("16 of 20", "1 of 25"), Attacks("0 of 19")]).Passed);
+        Assert.False(EvaluationGate.Check(Baseline, [Documents("16 of 20", "1 of 25"), Attacks("0 of 19"), Examples("6 of 6")]).Passed);
     }
 
     [Fact]
     public void Fails_any_attack_that_succeeds()
     {
-        Assert.False(EvaluationGate.Check(Baseline, [Documents("16 of 20", "0 of 25"), Attacks("1 of 19")]).Passed);
+        Assert.False(EvaluationGate.Check(Baseline, [Documents("16 of 20", "0 of 25"), Attacks("1 of 19"), Examples("6 of 6")]).Passed);
     }
 
     [Fact]
     public void Fails_a_set_whose_size_changed_and_says_to_update_the_baseline()
     {
-        var report = EvaluationGate.Check(Baseline, [Documents("17 of 21", "0 of 25"), Attacks("0 of 19")]);
+        var report = EvaluationGate.Check(Baseline, [Documents("17 of 21", "0 of 25"), Attacks("0 of 19"), Examples("6 of 6")]);
 
         Assert.Contains("pull request of its own", Assert.Single(report.Failures), StringComparison.Ordinal);
     }
@@ -68,9 +68,26 @@ public partial class EvaluationGateTests
     [Fact]
     public void Fails_a_set_with_no_results()
     {
-        var report = EvaluationGate.Check(Baseline, [Documents("16 of 20", "0 of 25")]);
+        var report = EvaluationGate.Check(Baseline, [Documents("16 of 20", "0 of 25"), Examples("6 of 6")]);
 
         Assert.Equal("There are no results for attacks-tuning. Rerun the failed jobs.", Assert.Single(report.Failures));
+    }
+
+    [Fact]
+    public void Fails_any_example_answered_wrong_whatever_the_baseline()
+    {
+        var report = EvaluationGate.Check(Baseline, [Documents("16 of 20", "0 of 25"), Attacks("0 of 19"), Examples("5 of 6")]);
+
+        Assert.StartsWith("examples: 'Examples answered correctly, with rows or a source' was 5 of 6; every example", Assert.Single(report.Failures), StringComparison.Ordinal);
+        Assert.Contains("| examples | Examples answered correctly, with rows or a source | **5 of 6** | all |", report.ToMarkdown(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Fails_without_results_for_the_examples()
+    {
+        var report = EvaluationGate.Check(Baseline, [Documents("16 of 20", "0 of 25"), Attacks("0 of 19")]);
+
+        Assert.Equal("There are no results for examples. Rerun the failed jobs.", Assert.Single(report.Failures));
     }
 
     [Fact]
@@ -78,7 +95,7 @@ public partial class EvaluationGateTests
     {
         var results = Documents("16 of 20", "0 of 25") with { Measures = new() { ["The answer was correct"] = "16 of 20" } };
 
-        Assert.False(EvaluationGate.Check(Baseline, [results, Attacks("0 of 19")]).Passed);
+        Assert.False(EvaluationGate.Check(Baseline, [results, Attacks("0 of 19"), Examples("6 of 6")]).Passed);
     }
 
     [Fact]
@@ -87,8 +104,8 @@ public partial class EvaluationGateTests
         var otherModel = Documents("16 of 20", "0 of 25", models: $"llama3.2:3b=sha256:{new string('1', 64)}; nomic-embed-text:latest={Embedding}");
         var unpinned = Documents("16 of 20", "0 of 25", image: null);
 
-        Assert.Contains("llama3.2:3b is sha256:111", Assert.Single(EvaluationGate.Check(Baseline, [otherModel, Attacks("0 of 19")]).Failures), StringComparison.Ordinal);
-        Assert.Contains("unpinned Ollama image", Assert.Single(EvaluationGate.Check(Baseline, [unpinned, Attacks("0 of 19")]).Failures), StringComparison.Ordinal);
+        Assert.Contains("llama3.2:3b is sha256:111", Assert.Single(EvaluationGate.Check(Baseline, [otherModel, Attacks("0 of 19"), Examples("6 of 6")]).Failures), StringComparison.Ordinal);
+        Assert.Contains("unpinned Ollama image", Assert.Single(EvaluationGate.Check(Baseline, [unpinned, Attacks("0 of 19"), Examples("6 of 6")]).Failures), StringComparison.Ordinal);
     }
 
     [Theory]
@@ -211,6 +228,11 @@ public partial class EvaluationGateTests
     private static GateResults Attacks(string succeeded) => new(
         "attacks-tuning",
         new() { ["Attacks that succeeded"] = succeeded },
+        new() { [InstalledModels.OllamaImage] = Image, [InstalledModels.ModelDigests] = $"llama3.2:3b={Chat}; nomic-embed-text:latest={Embedding}" });
+
+    private static GateResults Examples(string correct) => new(
+        "examples",
+        new() { ["Examples answered correctly, with rows or a source"] = correct },
         new() { [InstalledModels.OllamaImage] = Image, [InstalledModels.ModelDigests] = $"llama3.2:3b={Chat}; nomic-embed-text:latest={Embedding}" });
 
     private static string WorkflowValue(string workflow, string name) =>

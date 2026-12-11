@@ -19,7 +19,7 @@ dotnet test --solution AgenticAi.slnx
 
 ## The evaluation gate
 
-A pull request that changes the prompts, the code or the evaluation sets waits about 30 minutes for the **Evaluation gate** check. It asks four sets of questions with the `small` profile on a GitHub-hosted runner, and fails if the answers get worse than the baseline in `tests/EvaluationTests/gate-baseline.json`.
+A pull request that changes the prompts, the code or the evaluation sets waits about 30 minutes for the **Evaluation gate** check. It asks four sets of questions and the page's example questions with the `small` profile on a GitHub-hosted runner. It fails if the answers get worse than the baseline in `tests/EvaluationTests/gate-baseline.json`, or if any example is answered wrongly: an example must be a question in the gate's tools or documents set.
 
 - **If it fails,** its job summary shows which measure and by how much. [Decision 23](docs/adr/0023-evaluation-gate.md#rerunning-after-a-failure) says when to rerun the failed jobs (`gh run rerun <run id> --failed`) and when to fix the change.
 - **Multi-turn is checked only for a large drop.** Its answers vary from run to run, so its floor is far below its usual score. A small loss there is caught by the local evaluation before a release, not by CI. Run the multi-turn set locally if your change touches follow-up questions.

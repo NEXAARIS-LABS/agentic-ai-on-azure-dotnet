@@ -119,7 +119,7 @@ Then open **web** from the dashboard, or go to **http://localhost:5300**, and pi
 
 ![The empty chat for the documents and data user, with synthetic data: three example questions above the message box](images/chat-empty.png)
 
-An example question fills the message box; it doesn't send. Enter sends, and Shift+Enter starts a new line. The page follows the light or dark setting of your system, and fits a phone screen:
+An example question fills the message box; it doesn't send. The line under the box says that answers are written by AI and can be wrong. Enter sends, and Shift+Enter starts a new line. The page follows the light or dark setting of your system, and fits a phone screen:
 
 ![The chat page on a phone in dark mode, with synthetic data: the documents-only user's answer with its source and the tools used open](images/chat-phone-answer.png)
 
@@ -339,7 +339,7 @@ Set any of these for one run as `dotnet run --project src/AppHost -- --Name=Valu
 | `Branding:Name` | Plain text, up to 60 characters | `Agentic AI on Azure` | The page's name, in its header, browser tab and sign-in page |
 | `Branding:Description` | Plain text, up to 300 characters | A line about the sample company | The line under "Ask a question" on an empty chat |
 | `Branding:FooterText`, `Branding:FooterUrl` | Plain text; an absolute `https` address | `Source on GitHub`, linking to this repository | The footer link. Set both empty for no link. The footer always says that this is a reference sample |
-| `Branding:DataExamples:0`, `:1`, and `Branding:DocumentExamples:0` to `:2` | Questions, up to 200 characters each | Questions about the sample data and documents | The examples an empty chat offers: two about the data and one about the documents, or three about the documents for a documents-only role |
+| `Branding:DataExamples:0`, `:1`, and `Branding:DocumentExamples:0` to `:2` | Questions, up to 200 characters each | Questions about the sample data and documents | The examples an empty chat offers: two about the data and one about the documents, or three about the documents for a documents-only role. The evaluation gate checks only the defaults: see [decision 23](adr/0023-evaluation-gate.md) |
 | `Header:ShowSignInAddress` | `true`, `false` | `true` | Whether the account menu, which the badge with the user's initials opens, shows their sign-in address. The header itself never shows it |
 
 ## 6. Ports

@@ -44,10 +44,10 @@ public sealed class BrowserTests
         await Site.ScreenshotAsync(page, "chat-empty");
 
         // An example fills the composer and doesn't send.
-        var example = page.GetByRole(AriaRole.Button, new() { Name = "How many support tickets are open?" });
+        var example = page.GetByRole(AriaRole.Button, new() { Name = "Which bikes has Maya Patel hired?" });
         await example.ClickAsync();
         var composer = page.GetByRole(AriaRole.Textbox, new() { Name = "Your message" });
-        await Assertions.Expect(composer).ToHaveValueAsync("How many support tickets are open?");
+        await Assertions.Expect(composer).ToHaveValueAsync("Which bikes has Maya Patel hired?");
         Assert.Equal(0, await page.Locator(".message.user").CountAsync());
 
         await composer.FillAsync(Question);
