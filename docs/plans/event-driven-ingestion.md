@@ -150,7 +150,11 @@ The storage emulator offers queues but not Event Grid. Locally:
 
 ## Target time from upload to answerable
 
-**Target: 5 minutes,** from the end of an upload of one document of up to 10 pages, with today's corpus, to a question about it answered from it. It is made of:
+**Target: 5 minutes,** on the demo profile, from the end of an upload of one document of up to two pages, with today's corpus, to a question about it answered from it.
+
+Two pages is what the demo profile's Document Intelligence free tier analyses: it returns "only the first two pages" of each request ([service limits](https://learn.microsoft.com/azure/ai-services/document-intelligence/service-limits)). The indexer sends each document in one request ([`AzureDocumentExtractor`](../../src/Infrastructure/Documents/AzureDocumentExtractor.cs)), so on that tier a longer document is indexed only in part, however fast the trigger is. Longer documents depend on the extractor chosen for each corpus in the corpus v2 plan, which is listed in the [plans index](after-first-azure-session.md#the-plans) and not yet written.
+
+The target is made of:
 
 | Part | Expected | Source |
 |---|---|---|
@@ -171,7 +175,7 @@ The target is checked in a session, and each part is recorded so that a miss sho
 
 **The scale rule's polling costs the most.** At one queue operation per poll every 30 seconds, it makes 86,400 a month, about £0.03. That figure assumes one operation per poll, which is **not verified**. Events from a session's uploads are a few dozen, within Event Grid's free allowance. The daily reconcile reads every blob once a day: pennies at today's size, and still pennies at corpus v2's size of about 28 MB.
 
-While the workload is parked or torn down, there is nothing to poll: the job and the queue go with the resource group.
+**While parked, it depends on how.** After a full teardown (P1 in the [park and resume plan](park-resume-expiry.md#the-options)), there is nothing to poll: the jobs and the queue go with the resource group. Under the `parked` variable (P2), only API Management is removed, so the scale rule would keep polling the queue and the daily job would keep running, against an app that can't answer. So `parked = true` must also turn off both triggers: it removes the event-driven job, the scheduled job and the event subscription, which hold no state. `parked = false` creates them again, and the next event or daily reconcile picks up any change made while parked. Whether removing and recreating the event subscription on each park needs anything more than an apply is **not verified**.
 
 ## Risks
 
@@ -204,7 +208,7 @@ While the workload is parked or torn down, there is nothing to poll: the job and
   - the scale rule uses an identity, not a connection string;
   - the scheduled job exists.
 - **In a session,** recording each time:
-  - upload one document and time it until a question about it is answered from it, against the 5-minute target;
+  - upload one document of up to two pages and time it until a question about it is answered from it, against the 5-minute target;
   - delete it, and check that it is no longer answered;
   - upload the same document twice;
   - stage a document's blocks without committing them, check that no run indexes it, then commit them;

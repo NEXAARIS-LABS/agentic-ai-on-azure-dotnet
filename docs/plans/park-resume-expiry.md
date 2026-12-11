@@ -35,7 +35,7 @@ In the demo profile ([`demo.tfvars`](../../infra/terraform/profiles/demo.tfvars)
 ### The options
 
 - **P1, full teardown.** Park is today's teardown: `teardown.ps1`, then `teardown.ps1 -Apply`, then `leftovers.ps1`. Only the Terraform state storage is kept. Resume is the runbook from the plan before the apply (`deploy.ps1`, then `deploy.ps1 -Apply`) to the last check.
-- **P2, a `parked` Terraform variable.** With `parked = true`, the plan removes API Management and keeps everything else, data included. Resume is an apply with `parked = false`. While parked, the app can't answer: every call goes through the gateway.
+- **P2, a `parked` Terraform variable.** With `parked = true`, the plan removes API Management and keeps everything else, data included. Resume is an apply with `parked = false`. While parked, the app can't answer: every call goes through the gateway. If [event-driven ingestion](event-driven-ingestion.md#cost) is built, `parked = true` also removes the indexer's event-driven and scheduled jobs and the event subscription, so that nothing polls or runs while parked.
 
 ### Coming back, not only staying idle
 
