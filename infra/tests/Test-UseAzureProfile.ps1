@@ -97,7 +97,9 @@ function Get-Calls($Case) { if (Test-Path $Case.Log) { return ,@(Get-Content $Ca
 # Dot-sources the script with $Arguments, then prints what it left: AZURE_CONFIG_DIR, the exit code, and how many of its
 # variables and functions are still in the terminal.
 function Invoke-DotSourced($Case, [string] $Arguments = '', [string] $ConfigDir = $null) {
-    $command = ". '$script' $Arguments; " +
+    # In a terminal, an error ends only the command that raised it; here it would end them all, so it is caught and
+    # printed, and the lines after it still run. try is no new scope: dot-sourcing in it still reaches the terminal's.
+    $command = "try { . '$script' $Arguments } catch { 'ERROR: ' + `$_.Exception.Message }; " +
         "`$code = `$LASTEXITCODE; " +
         "'CONFIG=' + `$env:AZURE_CONFIG_DIR; 'EXIT=' + `$code; " +
         "'LEFT=' + @(Get-Variable UseAzureProfile*, Name, Clear, Timeout, Root, folder, account -ErrorAction SilentlyContinue).Count; " +
@@ -219,6 +221,16 @@ try {
     }
     $script:Last = $run = Invoke-DotSourced $case '-Clear'
     Test-Case '-Clear with nothing set says so' { $run.Output -like '*AZURE_CONFIG_DIR wasn''t set*' -and $run.Output -like '*EXIT=0*' }
+
+    # A file where the profile's folder would be: the script stops with an error, which is the way out that skips its
+    # last lines unless they are in a finally clause.
+    $case = New-Case
+    Set-Content -LiteralPath (Join-Path $case.Home '.azure-agentic-ai') -Value 'not a folder'
+    $script:Last = $run = Invoke-DotSourced $case
+    Test-Case 'a file where the folder should be stops it with an error, sets nothing, and still leaves no variable behind' {
+        $run.Output -like '*~/.azure-agentic-ai is a file, not a folder*AZURE_CONFIG_DIR wasn''t changed*' -and
+        $run.Output -match '(?m)^CONFIG=$' -and $run.Output -like '*LEFT=0*' -and $run.Output -like '*FUNCTIONS=0*' -and (Get-Calls $case).Count -eq 0
+    }
 
     $case = New-Case
     $script:Last = $run = Invoke-DotSourced $case "-Name '../elsewhere'"

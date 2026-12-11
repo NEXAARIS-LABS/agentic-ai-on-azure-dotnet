@@ -59,7 +59,9 @@ param(
 )
 
 # Everything runs in a child scope, so that nothing but AZURE_CONFIG_DIR is left in the terminal: environment
-# variables belong to the process, so setting one here still changes the terminal.
+# variables belong to the process, so setting one here still changes the terminal. The finally clause removes the
+# parameters even when something in the child scope fails.
+try {
 & {
     param([string] $Name, [bool] $Clear, [int] $Timeout, [string] $Invocation, [string] $Root)
 
@@ -101,6 +103,9 @@ param(
     $leaf = ".azure-$Name"
     $folder = Join-Path $HOME $leaf
     $shown = "~/$leaf"
+    if (Test-Path -LiteralPath $folder -PathType Leaf) {
+        throw "$shown is a file, not a folder, so it can't hold a sign-in. Move it, or choose another -Name. AZURE_CONFIG_DIR wasn't changed."
+    }
     if (-not (Test-Path -LiteralPath $folder)) {
         New-Item -ItemType Directory -Path $folder | Out-Null
         # The sign-in's tokens go here. A new folder in the home folder is the user's own on Windows already; elsewhere
@@ -162,8 +167,10 @@ param(
 
     $global:LASTEXITCODE = if ($failed) { 1 } else { 0 }
 } $UseAzureProfileName $UseAzureProfileClear.IsPresent $UseAzureProfileTimeout $MyInvocation.InvocationName (Split-Path (Split-Path $PSScriptRoot -Parent) -Parent)
-
-# Dot-sourced, the parameters are variables in the terminal. Run, they are this script's own and go when it ends.
-if ($MyInvocation.InvocationName -eq '.') {
-    Remove-Variable -Name UseAzureProfileName, UseAzureProfileClear, UseAzureProfileTimeout -ErrorAction SilentlyContinue
+}
+finally {
+    # Dot-sourced, the parameters are variables in the terminal. Run, they are this script's own and go when it ends.
+    if ($MyInvocation.InvocationName -eq '.') {
+        Remove-Variable -Name UseAzureProfileName, UseAzureProfileClear, UseAzureProfileTimeout -ErrorAction SilentlyContinue
+    }
 }
