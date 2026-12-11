@@ -29,7 +29,7 @@ So this plan doesn't depend on it. If it were adopted later, it would replace ex
 
 ## The delete step
 
-**A full run deletes every indexed document that its listing didn't return. That is the dangerous part.** What the code does today:
+**A full run deletes every indexed document that its listing didn't return. That is the dangerous part.** It is true of the code today, not only of this plan, and is tracked in [issue 91](https://github.com/NEXAARIS-LABS/agentic-ai-on-azure-dotnet/issues/91). What the code does:
 
 - **A listing that fails part-way deletes nothing.** The listing and the downloads happen inside the loop in `RunAsync`. Only indexing a document is inside a `try`, so an error while listing, or while downloading any one blob, leaves `RunAsync` before the delete step. The run indexes nothing more, deletes nothing and fails. No test pins this behaviour.
 - **A listing that comes back empty deletes everything.** If the container exists but holds no blobs, the run sees no documents and deletes every document in the index. That happens if the container is emptied by mistake, or if a run is pointed at a different, empty container. A container that doesn't exist at all is expected to make the listing fail, and so delete nothing, but that is **not verified** by a test.
@@ -158,7 +158,7 @@ While the workload is parked or torn down, there is nothing to poll: the job and
 
 ## Risks
 
-- **A run that empties the index,** from an empty listing. The guard above refuses it, and a test pins that refusal. Until the guard is built, nothing in this plan triggers a run.
+- **A run that empties the index,** from an empty listing ([issue 91](https://github.com/NEXAARIS-LABS/agentic-ai-on-azure-dotnet/issues/91)). The guard above refuses it, and a test pins that refusal. Until the guard is built, nothing in this plan triggers a run.
 - **A loop of events,** if the subscription's filter is wrong. The Terraform test checks the subject filter, including the trailing `/blobs/`.
 - **A silent stop,** when a role assignment hasn't taken effect yet, or a scale rule can't read the queue. The daily reconcile limits how long it lasts. Status shows the last run.
 - **Dead letters that nobody reads.** Status counts them.
