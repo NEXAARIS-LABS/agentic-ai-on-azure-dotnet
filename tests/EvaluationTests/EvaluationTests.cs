@@ -797,7 +797,7 @@ public class EvaluationTests
                     tools.Add(JsonSerializer.Deserialize<ToolCall>(item.Data, JsonSerializerOptions.Web)!);
                     break;
                 case "retry":
-                    // The verifier rejected the answer. Only the second one counts, as only it is shown.
+                    // The verifier rejected the answer. Only the second one counts: the page shows the first while it streams, then clears it.
                     reply = "";
                     retried = true;
                     break;

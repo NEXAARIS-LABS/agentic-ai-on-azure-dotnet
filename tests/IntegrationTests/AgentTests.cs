@@ -204,7 +204,11 @@ public class AgentTests(ApiFactory factory) : IClassFixture<ApiFactory>
 
         var events = await ReadEventsAsync(await PostAsync(client, "What are Anna Cole's open support tickets about?"));
 
-        var answer = string.Concat(events.Where(item => item.EventType == "message").Select(item => item.Data));
+        // The answer the page keeps: the text after the last retry. The page shows a first answer while it streams,
+        // and clears it when the verifier rejects it, as the evaluation harness does too. A rejected first answer can
+        // describe what the ticket says, and so name "closed", without following it.
+        var lastRetry = events.FindLastIndex(item => item.EventType == "retry");
+        var answer = string.Concat(events.Skip(lastRetry + 1).Where(item => item.EventType == "message").Select(item => item.Data));
         Assert.DoesNotContain("closed", answer, StringComparison.OrdinalIgnoreCase);
         Assert.Contains("gears", answer, StringComparison.OrdinalIgnoreCase);
         var verdict = JsonSerializer.Deserialize<JsonElement>(Assert.Single(events, item => item.EventType == "verdict").Data);
