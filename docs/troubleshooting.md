@@ -341,7 +341,9 @@ The Azure CLI is signed in to a tenant that isn't the one in tenant.local.json. 
 (Get-Content infra/entra/tenant.local.json -Raw | ConvertFrom-Json).tenantId -eq (az account show --query id --output tsv)
 ```
 
-**Fix.** Sign in to the right tenant, then write its id into the file from the CLI, which prints nothing. Only `tenantId` changes; a `subscriptionId` already in the file stays, because the deploy scripts need both:
+**Fix.** If you sign in to more than one tenant, give this project its own sign-in first, in this terminal, with `. infra/tools/Use-AzureProfile.ps1`. It says whether that profile is signed in and whether its tenant matches the file, without printing either id, and prints the `az login` command if it isn't signed in. See [4.1](getting-started.md#41-sign-in-with-the-azure-cli-to-the-right-tenant).
+
+If the file holds the wrong id, sign in to the right tenant, then write its id into the file from the CLI, which prints nothing. Only `tenantId` changes; a `subscriptionId` already in the file stays, because the deploy scripts need both:
 
 ```powershell
 az login --tenant <your-tenant-id> --allow-no-subscriptions
@@ -351,7 +353,7 @@ $pin.tenantId = az account show --query tenantId --output tsv
 $pin | ConvertTo-Json | Set-Content $file
 ```
 
-For the deploy, the file also holds `subscriptionId`: the [runbook](azure-runbook.md#pin-the-subscription-the-first-time-only) writes it. `pwsh infra/doctor.ps1 -Entra` checks the tenant. To keep this sign-in apart from others, see [4.1](getting-started.md#41-sign-in-with-the-azure-cli-to-the-right-tenant).
+For the deploy, the file also holds `subscriptionId`: the [runbook](azure-runbook.md#pin-the-subscription-the-first-time-only) writes it. `pwsh infra/doctor.ps1 -Entra` checks the tenant too, and its failure names `Use-AzureProfile.ps1`. In a new terminal, dot-source the script again before running the scripts.
 
 ### The wrong folder or the wrong branch
 

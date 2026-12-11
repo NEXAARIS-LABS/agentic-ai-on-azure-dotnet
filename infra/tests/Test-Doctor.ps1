@@ -202,6 +202,13 @@ try {
         Test-Stopped $run "*FAIL  Azure CLI signed in*az account show didn't answer within $limit seconds*az login*"
     }
 
+    $run = Invoke-Doctor -Change @{ az = @{ version = '{"azure-cli": "2.85.0"}'; account = '22222222-2222-2222-2222-222222222222' } } -Arguments '-Entra'
+    Test-Case 'with -Entra, a sign-in to another tenant fails, names Use-AzureProfile.ps1 as the fix, and prints neither id' {
+        $run.Finished -and $run.Exit -eq 1 -and
+        $run.Output -like "*FAIL  Azure CLI tenant*Doesn't match tenant.local.json*. infra/tools/Use-AzureProfile.ps1*" -and
+        -not $run.Output.Contains($tenant) -and -not $run.Output.Contains('22222222-2222-2222-2222-222222222222')
+    }
+
     $run = Invoke-Doctor -Change @{ git = @{ '--version' = 'git version 2.56.0' } } -Arguments '-Entra'
     Test-Case 'with -Entra, git check-ignore that never answers fails, and says not to commit the file meanwhile' {
         Test-Stopped $run "*FAIL  tenant.local.json ignored*git check-ignore didn't answer within $limit seconds*Don't commit the file meanwhile*"

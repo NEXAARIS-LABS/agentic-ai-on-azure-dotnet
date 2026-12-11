@@ -223,14 +223,16 @@ az account show --query tenantDisplayName --output tsv   # shows the tenant's na
 
 `--allow-no-subscriptions` lets you sign in to a tenant with no Azure subscription. The scripts need none.
 
-**To keep this sign-in separate** from the one you use for other work, give the Azure CLI its own folder in this terminal before `az login`:
+**To keep this sign-in separate** from the one you use for other work, such as another tenant, give this project its own Azure CLI profile in this terminal before `az login`:
 
 ```powershell
-$env:AZURE_CONFIG_DIR = "$HOME/.azure-agentic-ai"
+. infra/tools/Use-AzureProfile.ps1
 az login --tenant <your-tenant-id> --allow-no-subscriptions
 ```
 
-The scripts and the doctor use whatever this terminal's Azure CLI uses, so run them in the same terminal. A new terminal without `AZURE_CONFIG_DIR` goes back to your usual sign-in.
+The dot and the space at the start are needed. The script sets `AZURE_CONFIG_DIR` for this terminal to `~/.azure-agentic-ai`, creating the folder, and a script that is only run can't change the terminal it was started from. Then it says whether that profile is signed in, and whether its tenant is the one in `tenant.local.json`, without printing either id. The first time, before `az login` and [4.2](#42-name-the-only-tenant-the-scripts-may-change), both of those checks fail. It never signs in itself, and changes nothing in Azure or Entra ID.
+
+`-Name <name>` keeps another profile, in `~/.azure-<name>`. `-Clear` takes the terminal back to your usual sign-in. The scripts and the doctor use whatever this terminal's Azure CLI uses, so run them in the same terminal. In a new terminal, dot-source the script again first.
 
 ### 4.2 Name the only tenant the scripts may change
 
