@@ -84,17 +84,32 @@ The subscription therefore filters on the subject, with `subject_begins_with = "
 
 D1 doesn't depend on either. A run reads the container as it is now, so a duplicate or late event only causes a run that finds nothing to change.
 
-### One run at a time
+### One run at a time, and changes that arrive during a run
 
-Two runs at once could interleave their writes and deletes. The `max_executions` setting of the job's `scale` block is described as the "maximum number of job executions that are created for a trigger" ([azurerm `container_app_job`](https://github.com/hashicorp/terraform-provider-azurerm/blob/main/website/docs/r/container_app_job.html.markdown)). Whether that also limits executions already running is **not verified**.
+Two runs at once could interleave their writes and deletes. The `max_executions` setting of the job's `scale` block is described as the "maximum number of job executions that are created for a trigger" ([azurerm `container_app_job`](https://github.com/hashicorp/terraform-provider-azurerm/blob/main/website/docs/r/container_app_job.html.markdown)). Whether that also limits executions already running is **not verified**. So the run takes a lease on a lock blob, in a container of its own, and renews the lease while it runs. If the holder stops without releasing it, the lease runs out. The lock works the same way locally, because the storage emulator supports leases. The indexer needs write access to that one container only.
 
-So the run takes a lease on a lock blob in a container of its own, and an execution that can't get the lease stops at once and reports that another run is in progress. The lock works the same way locally, because the storage emulator supports leases. The indexer needs write access to that one container only.
+Each execution takes these steps, in this order:
+1. **Take the lock.** If another execution holds it, leave the queue untouched and exit with success.
+2. **Clear the queue:** receive and delete every message in it.
+3. **List the container** to the end.
+4. **Reconcile:** index what changed, and delete behind the [guard](#the-delete-step).
+5. **If the reconcile failed,** wait two minutes and go back to step 2, once.
+6. **Check the queue.** If it isn't empty, go back to step 2.
+7. **Release the lock** and exit: with a failure if the last reconcile failed, otherwise with success.
+
+One execution reconciles at most three times, the retry included. After the third, it releases the lock even if the queue isn't empty. The messages left there start the next execution.
+
+**Why a change that arrives during a run isn't lost.** Event Grid sends a blob event only after the blob is committed, and step 2 clears the queue before step 3 lists the container. So every message that step 2 deletes is about a change the following listing already sees. A message that arrives after step 2 is still in the queue at step 6, which starts another reconcile. If it arrives after step 6, or after the third reconcile, it is still there when the lock is released, and the next execution handles it. Only the lock holder deletes messages, and only before a listing.
+
+**Why an execution that can't get the lock doesn't lose the change.** It deletes nothing, so the message stays for the lock holder's step 6, or for the next execution.
+
+**Why the executions don't start in a loop.** While the lock holder runs, the scale rule still sees messages, so it may start an execution every polling interval, 30 seconds by default. Each one finds the lock held and exits within seconds, with success, so no alert is raised. They stop once the holder's step 6 empties the queue. Their number is bounded by the holder's run time divided by the polling interval, and the holder runs at most three reconciles. Whether `max_executions = 1` keeps them from starting at all while one execution is running is **not verified**.
 
 ### The daily reconcile
 
 The job keeps one trigger: a Container Apps job takes only one of manual, event or schedule ([azurerm `container_app_job`](https://github.com/hashicorp/terraform-provider-azurerm/blob/main/website/docs/r/container_app_job.html.markdown): "Only one of `manual_trigger_config`, `event_trigger_config` or `schedule_trigger_config` can be specified"). Two ways to add the daily run:
 - **A second rule on the same job,** with KEDA's `cron` type, which the provider lists among the rule types. How a cron rule behaves on a job, rather than an app, is **not verified**. It may start more than one execution during its window. The lock makes extra executions harmless, but they cost job time.
-- **A second, scheduled job** with the same image. The lock keeps it from running at the same time as an event-driven run.
+- **A second, scheduled job** with the same image and the same steps. The lock keeps it from running at the same time as an event-driven run. If it finds the lock held, it skips that day's run, because the holder is reconciling the whole container anyway.
 
 The plan prefers the second job, because its behaviour is documented, and keeps the first as an option to measure.
 
@@ -104,7 +119,9 @@ Changing the trigger from manual to event-driven forces Terraform to replace the
 
 There are two places where an event or a run can fail:
 - **Event Grid to the queue.** Dead-lettering is off by default: "By default, Event Grid doesn't turn on dead-lettering" ([delivery and retry](https://learn.microsoft.com/azure/event-grid/delivery-and-retry)). The subscription turns it on, to a container `dead-letters` in the same account, outside the filter. Event Grid retries for up to 24 hours or 30 attempts. It dead-letters five minutes after the last attempt, and drops the event if the dead-letter location is unavailable for four hours.
-- **The queue to the indexer.** Storage queues have no dead-letter queue of their own. A message that a run reads but doesn't delete becomes visible again and starts another run, which is a retry loop with no end. So each execution deletes the messages it finds before it reconciles. A run that then fails exits with a failure, which an alert on the job's failed executions reports. It doesn't retry by itself: the next event, or the daily reconcile, does.
+- **The queue to the indexer.** Storage queues have no dead-letter queue of their own. A message that a run reads but doesn't delete becomes visible again and starts another run, which is a retry loop with no end. So the lock holder deletes the messages before it lists the container (step 2 above). A reconcile that fails is retried once, after two minutes (step 5). If the retry fails too, the execution exits with a failure, which an alert on the job's failed executions reports. After that, the change waits for the next event or the daily reconcile, up to 24 hours.
+
+**One bounded retry is worth it, and a shorter schedule isn't.** The retry covers transient failures, such as throttling at the gateway or at Document Intelligence's one analysis a second, at the cost of one extra reconcile, and only when a reconcile has failed. An hourly schedule would list and download the whole container every hour even when nothing failed. A failure that the retry doesn't fix, such as a document that can't be read, needs a person, and the alert asks for one.
 
 The status command from the [park and resume plan](park-resume-expiry.md) would count the blobs in `dead-letters` and show the job's last failed execution.
 
@@ -162,7 +179,8 @@ While the workload is parked or torn down, there is nothing to poll: the job and
 - **A loop of events,** if the subscription's filter is wrong. The Terraform test checks the subject filter, including the trailing `/blobs/`.
 - **A silent stop,** when a role assignment hasn't taken effect yet, or a scale rule can't read the queue. The daily reconcile limits how long it lasts. Status shows the last run.
 - **Dead letters that nobody reads.** Status counts them.
-- **Runs that overlap,** from events and the schedule. The lock prevents them.
+- **Runs that overlap,** from events and the schedule. The lock prevents them. Executions that find the lock held exit at once, and stop once the holder empties the queue.
+- **A change left unindexed for up to 24 hours,** when a reconcile and its one retry both fail. The alert on failed executions reports it.
 - **A run started on a partial upload.** It can't index a blob the listing doesn't return. Whether the listing ever returns one is checked in the session.
 
 ## Tests that would prove it
@@ -172,6 +190,11 @@ While the workload is parked or torn down, there is nothing to poll: the job and
   - a run that would delete more than `Indexing:MaxDeleteShare` deletes nothing, unless `Indexing:AllowLargeDelete` is set;
   - a listing that fails part-way deletes nothing;
   - clearing a queue with duplicate and reordered messages leads to one run that changes nothing.
+  - with stand-ins for the queue and the lock as well:
+    - a message written to the queue during a reconcile leads to a second reconcile in the same execution, and the change is indexed, not lost;
+    - an execution reconciles at most three times, then leaves the remaining messages for the next execution;
+    - an execution that can't take the lock leaves the queue untouched, and exits with success;
+    - a failed reconcile is retried once after the wait, then the execution exits with a failure.
 - **Tests against the storage emulator:**
   - a second run can't take the lock while the first holds it;
   - messages shaped like Event Grid's blob events are cleared from the queue.
