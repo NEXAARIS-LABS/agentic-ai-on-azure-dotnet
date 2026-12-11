@@ -12,7 +12,7 @@ You need the [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0), G
 
 **Every script in `infra` needs [PowerShell 7](https://learn.microsoft.com/powershell/scripting/install/installing-powershell), version 7.2 or later, on every platform:** Windows, macOS and Linux. That covers the doctor, the Entra ID setup and the deploy scripts. Windows PowerShell 5.1, the version built into Windows, can't run them. Start it with `pwsh`.
 
-[Run it locally](docs/getting-started.md) is the full guide: the prerequisites and the PATH problem, the two model profiles and Ollama modes, the Entra ID sign-in step by step, every setting and port, the errors people have hit with their fixes, and how long the tests and evaluations take.
+[Run it locally](docs/getting-started.md) is the full guide: the prerequisites and the PATH problem, the two model profiles and Ollama modes, the Entra ID sign-in step by step, every setting and port, and how long the tests and evaluations take. [Troubleshooting](docs/troubleshooting.md) lists the problems people have hit, each with how to confirm it and the fix.
 
 ```shell
 git clone https://github.com/NEXAARIS-LABS/agentic-ai-on-azure-dotnet.git

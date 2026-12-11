@@ -1,6 +1,6 @@
 # Run it locally
 
-This guide takes you from a fresh clone to a working chat: first with the development sign-in, which needs no tenant, then with Entra ID in your own tenant. Each step ends with a check. The [troubleshooting](#7-troubleshooting) section lists the problems people have actually hit, with their causes and fixes.
+This guide takes you from a fresh clone to a working chat: first with the development sign-in, which needs no tenant, then with Entra ID in your own tenant. Each step ends with a check. [Troubleshooting](troubleshooting.md) lists the problems people have actually hit, with their causes and fixes.
 
 Everything runs on your own computer. Nothing is created in Azure and nothing costs money. The Entra ID steps create app registrations in a tenant you choose, and nothing else.
 
@@ -50,11 +50,13 @@ For the current terminal only:
 $env:Path += ';C:\Program Files\Docker\Docker\resources\bin;C:\Program Files\Git\cmd'
 ```
 
-Permanently, for your user. Then open a new terminal; editors such as VS Code need restarting too:
+Permanently, for your user: open Windows' editor for environment variables, select **Path** under your user's variables, choose **Edit**, and add with **New** each folder that isn't listed already. It keeps entries such as `%USERPROFILE%\...` as they are. Then open a new terminal; editors such as VS Code need restarting too:
 
 ```powershell
-[Environment]::SetEnvironmentVariable('Path', [Environment]::GetEnvironmentVariable('Path', 'User') + ';C:\Program Files\Docker\Docker\resources\bin;C:\Program Files\Git\cmd', 'User')
+rundll32.exe sysdm.cpl,EditEnvironmentVariables
 ```
+
+If the folders are on `PATH` and a tool still isn't recognised, `PATH` may have grown too long: see [a tool is installed but "not recognised"](troubleshooting.md#a-tool-is-installed-but-not-recognised).
 
 **Check:** `docker version` and `git --version` both work in a new terminal, and `pwsh infra/doctor.ps1` passes its Tools section.
 
@@ -359,23 +361,7 @@ The containers get free ports each time; the dashboard shows them. The doctor ch
 
 ## 7. Troubleshooting
 
-| What you see | Cause | Fix |
-|---|---|---|
-| `git: The term 'git' is not recognized` | Git is installed but its folder isn't on `PATH` | Add `C:\Program Files\Git\cmd`, as in [step 1](#when-a-tool-is-installed-but-not-recognised) |
-| The app starts but no containers ever appear, and the page never opens. The Aspire log says `Container runtime 'docker' could not be found` | Docker Desktop is running, but `docker` isn't on the `PATH` of the terminal that started the app | Add Docker's folder to `PATH`, stop the app with Ctrl+C, and start it again in a new terminal. `pwsh infra/doctor.ps1` shows this as a FAIL |
-| `docker` commands, such as `docker info` or `docker ps`, never return, and the app never starts its containers. The doctor prints `FAIL Docker engine running` with "docker info didn't answer within 10 seconds. Docker is installed but its engine isn't responding" | Docker Desktop is open, but its engine has stopped responding. Every `docker` command waits for the engine with no time limit of its own. Before the doctor had a time limit on each check, it hung at this check too; it now stops after 10 seconds and reports the FAIL | Restart Docker Desktop from its menu, wait until it says the engine is running, and run the doctor again. If it still fails, restart the computer. On Linux, run `sudo systemctl restart docker`. Stop any `docker` command left waiting with Ctrl+C |
-| `setup.ps1`: "The Azure CLI is signed in to a tenant that isn't the one in tenant.local.json" | The CLI's current tenant differs from the file. Either you are signed in elsewhere, or the file holds another id, such as a subscription id | `az login --tenant <your-tenant-id> --allow-no-subscriptions`, or a separate `AZURE_CONFIG_DIR` ([4.1](#41-sign-in-with-the-azure-cli-to-the-right-tenant)). Rewrite the file from the CLI ([4.2](#42-name-the-only-tenant-the-scripts-may-change)). `pwsh infra/doctor.ps1 -Entra` checks it |
-| `setup.ps1`: "The property 'Count' cannot be found on this object" | A fault in versions before [#25](https://github.com/NEXAARIS-LABS/agentic-ai-on-azure-dotnet/pull/25), on a tenant with none of the app registrations. It stopped before creating anything | Fixed. Run `git pull`, then the setup again |
-| `setup.ps1` stops part way with "Insufficient privileges" | Your account can't create app registrations or assign app roles | Use an account with one of the roles in [step 4](#4-entra-id-step-by-step), then run `teardown.ps1` and `setup.ps1` |
-| `https://localhost:5301` or `http://localhost:5300` says it can't open the page | The web app isn't running yet: it waits for the API, which waits for the models. Or the app wasn't started with `--Auth:Mode=Entra`, which is what opens 5301. Or Docker isn't on `PATH` (above) | Wait until **web** is healthy in the dashboard, and check the command line |
-| Microsoft's page says the redirect URI doesn't match (`AADSTS50011`) | The chat was opened at another address, such as `127.0.0.1` or another port | Open exactly `https://localhost:5301` |
-| The header says "No chat role" for a user who has a role | Before [#29](https://github.com/NEXAARIS-LABS/agentic-ai-on-azure-dotnet/pull/29), the bar read the web app's own sign-in token, which never carries the API's roles. Since then, the role takes a few minutes to reach a new sign-in | Run `git pull`. Sign out, wait a few minutes and sign in again. Check the assignment under `agenticai-api` in **Enterprise applications** |
-| The page says your account has no chat role | The user has neither role | Assign one ([4.5](#45-give-the-roles-and-try-each)) |
-| Sign-in fails about a month after the setup | The client secrets expired after 30 days | `teardown.ps1`, then `setup.ps1` |
-| The browser warns about the certificate on 5301 | The .NET developer certificate isn't trusted | `dotnet dev-certs https --trust`, then restart the app |
-| `dotnet test` fails at once with "A new handshake ... was received for the test application that doesn't match the previous handshake", or hangs | Not fully known. It is intermittent: the next runs passed. [Issue 12](https://github.com/NEXAARIS-LABS/agentic-ai-on-azure-dotnet/issues/12) tracks whether `--hangdump` triggers it | Run the tests again, once no other test run is still going. If test processes are left running, stop each by its process id, never every `dotnet` process |
-| An evaluation stops part way with a network error, or a model download fails | The connection dropped while pulling a model or calling one | Run it again. On GitHub, use **Re-run failed jobs** ([decision 23](adr/0023-evaluation-gate.md#rerunning-after-a-failure)) |
-| The first answer takes a long time | The models load on the first question. On the processor an answer's text takes about 11 seconds | Wait, or [use a graphics card](#3-model-profiles-and-ollama-modes) |
+[Troubleshooting](troubleshooting.md) lists the problems people have actually hit, each with what you see, the cause, how to confirm it and the fix. Start with its [before you ask for help](troubleshooting.md#before-you-ask-for-help) list.
 
 ## 8. Tests and evaluations
 
