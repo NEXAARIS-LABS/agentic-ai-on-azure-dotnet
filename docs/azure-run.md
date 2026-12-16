@@ -1,6 +1,6 @@
 # Running on Azure
 
-Nothing has been deployed yet. This page will hold the evidence from the first session on Azure: what was deployed, what it cost according to Cost Management, and the result of each check. Every id, domain and name will be hidden. The steps are in the README's [Deploy to Azure](../README.md#deploy-to-azure) section.
+No session has yet got past the deploy. The first, on 16 December 2026, stopped during the apply: see [below](#first-session-16-december-2026-stopped-during-the-apply). This page holds the evidence from each session on Azure: what was deployed, what it cost according to Cost Management, and the result of each check. Every id, domain and name is hidden. The steps are in the README's [Deploy to Azure](../README.md#deploy-to-azure) section.
 
 ## Rehearsal: runbook steps 1 to 9, 9 December 2026
 
@@ -20,6 +20,48 @@ These steps create nothing billed by the hour. The only thing they leave in Azur
 - **The plan's ending:** a plan ended with "Deploy finished", the cost warning and the teardown commands, although nothing had been deployed. It now ends with "Plan finished". Only an apply prints "Deploy finished", the warning and the teardown commands.
 - **Terraform's separator line** was garbled in a Windows console. PowerShell read Terraform's UTF-8 output in the console's older code page. The scripts now read Terraform's output as UTF-8.
 - **The storage account's network setting:** it used `public_network_access_enabled`, which azurerm 5.x deprecates for storage accounts, and now uses `public_network_access`.
+
+## First session, 16 December 2026: stopped during the apply
+
+The maintainer ran the session. Azure refused the SQL server in UK South four minutes into the apply, and the apply stopped there. Everything was torn down the same day, and `leftovers.ps1` found nothing of the workload left. Times are UK time, which in December is UTC.
+
+| Step | Result | Time |
+|---|---|---|
+| The preflight | PASS for every check | 14:23 |
+| The plan | Saved: 80 to create, 0 to change, 0 to replace, 0 to delete | 14:25 |
+| The apply | Stopped. Azure refused the SQL server with `ProvisioningDisabled: Subscriptions are restricted from provisioning in this region`. Which resources the apply had created by then is not recorded | Started about 14:28, stopped 14:32 |
+| The first teardown | Failed at the end: the resource group was not deleted, because "the Resource Group still contains Resources" | Start not recorded. Ended about 16:10 |
+| The two resources Azure had added | Deleted with `az resource delete`, by their ids, after the group was listed and they were confirmed to be the only two things in it | 16:13 |
+| A fresh destroy plan, then its apply | Applied. Deleting the resource group took 1 min 26 s | 16:15 to 16:20 |
+| `leftovers.ps1` | Clean | 16:20 |
+
+**Cost:** not yet read from Cost Management.
+
+None of the rows under [Must confirm on Azure](#must-confirm-on-azure) is settled by this session: it stopped during the apply, and which resources it created is not recorded.
+
+### Why the SQL server was refused
+
+The restriction is on the subscription in those regions, not on anything in the deployment. After the session, the SQL capabilities API (`Microsoft.Sql/locations/<region>/capabilities`, API version 2023-08-01) gave this for the subscription:
+
+| Region | `status` | `reason` |
+|---|---|---|
+| UK South, UK West | Visible | "Subscriptions are restricted from provisioning in this region. Please choose a different region. For exceptions to this rule please open a support request with Issue type of 'Service and subscription limits'. …" |
+| North Europe, West Europe | Visible | Begins "Provisioning is restricted in this region. …" |
+| Sweden Central | Available | None |
+
+A restricted region shows as Visible with a reason, not as Disabled. The preflight passed because it checks only that each resource provider lists UK South for its resource type, and that list doesn't show this restriction. It doesn't check whether this subscription may create one there.
+
+### Why the first teardown failed
+
+When Application Insights is created, Azure adds two resources to its resource group: a smart detector alert rule named "Failure Anomalies - " followed by the Application Insights name, and an action group named "Application Insights Smart Detection". Terraform didn't create them, so they aren't in its state, and the destroy plan doesn't delete them. The azurerm provider refuses to delete a resource group that still holds resources (its `prevent_deletion_if_contains_resources` setting, on by default), so the destroy deleted everything else and stopped at the group.
+
+The order that worked was to delete both resources first, then make a fresh destroy plan and apply it. A fresh plan is needed in any case: `teardown.ps1` deletes the saved plan after applying it, whether or not the apply succeeded.
+
+### Found in this session, still to fix
+
+- **The region.** The deploy is limited to UK South, and the preflight doesn't check whether the subscription may create an Azure SQL server there. Planned: the region becomes the reader's setting, and the preflight reads the SQL capabilities API, fails on a restriction before anything is created, and names regions that are open.
+- **The teardown.** The two resources Azure adds stop the resource group from being deleted. Planned: the provider's `disable_generated_rule` setting for the rule, and `teardown.ps1` deleting the action group by its exact name before the destroy. The provider's check on the resource group stays on, so anything else left in the group still stops the destroy.
+- **Hiding ids.** Terraform shortens a long id in its progress lines, such as `Still destroying... [id=...]`, to its first 39 characters, then `...`, then its last 38. A subscription id cut part-way through isn't recognised as an id, so its first part was shown on the screen. Planned: hide the whole id in those lines, and any part of an id next to the `...`.
 
 ## Must confirm on Azure
 
