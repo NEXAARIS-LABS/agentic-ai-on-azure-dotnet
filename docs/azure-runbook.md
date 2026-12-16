@@ -38,8 +38,14 @@ $ids = @{}
 dotnet user-secrets list --project src/AppHost |
     Select-String '^EntraTests:(\w+):ClientId = (.+)$' |
     ForEach-Object { $ids[$_.Matches[0].Groups[1].Value] = $_.Matches[0].Groups[2].Value.Trim() }
-foreach ($client in $ids.Keys) { "$client expires " + (az ad app credential list --id $ids[$client] --query "max([].endDateTime)" --output tsv) }
+foreach ($client in $ids.Keys) {
+    $latest = az ad app credential list --id $ids[$client] --output json | ConvertFrom-Json |
+        ForEach-Object { [datetimeoffset]$_.endDateTime } | Sort-Object | Select-Object -Last 1
+    "$client expires {0:d MMMM yyyy HH:mm zzz}" -f $latest
+}
 ```
+
+The latest date is found in PowerShell, not with `--query`. On Windows, `--query "max([].endDateTime)"` stops with "--output was unexpected at this time", and the failed command shows an application id on the screen.
 
 You should see `DocumentsAndData expires …` and `DocumentsOnly expires …`. If either date is before the end of the session, renew them before deploying: `pwsh infra/entra/teardown.ps1`, then `pwsh infra/entra/setup.ps1`. **[Entra]** That deletes the app registrations and makes new ones with new client ids, which step 6 below then picks up.
 

@@ -323,6 +323,8 @@ $refusals = @(
     @{ Name = 'there is no tenant.local.json'; Setup = { Remove-Item $pinFile }; Message = '*Create infra/entra/tenant.local.json*' },
     @{ Name = 'tenant.local.json has no subscriptionId'; Setup = { Set-Pins @{ tenantId = $tenant } }; Message = '*must hold a subscriptionId*' },
     @{ Name = 'the subscriptionId is not a GUID'; Setup = { Set-Pins @{ tenantId = $tenant; subscriptionId = 'my-subscription' } }; Message = '*must hold a subscriptionId*' },
+    @{ Name = 'tenant.local.json is not valid JSON'; Setup = { Set-Content $pinFile "{ `"tenantId`": `"$tenant`" `"subscriptionId`": `"$subscription`" }" }; Message = "*tenant.local.json isn't valid JSON (line 1, position *). Write it again as in 4.2 of docs/getting-started.md*" },
+    @{ Name = 'tenant.local.json is empty'; Setup = { Set-Content $pinFile '' }; Message = "*tenant.local.json doesn't hold a JSON object*" },
     @{ Name = 'the CLI is signed in to another tenant'; Setup = { $global:DeployFake.Tenant = $otherTenant }; Message = "*isn't the one in tenant.local.json*" },
     @{ Name = 'the CLI''s default subscription is another one'; Setup = { $global:DeployFake.Default = $otherSubscription }; Message = "*default subscription isn't the one in tenant.local.json*" },
     @{ Name = 'TF_VAR_location names another region'; Setup = { $env:TF_VAR_location = 'ukwest' }; Message = '*UK South only*' }
@@ -830,6 +832,47 @@ try {
         $line = "Created rg-agenticai-demo-uksouth-001 and kvagenticaidemoab12 at https://srch-agenticai-demo-uksouth-001-ab12.search.windows.net for someone@example.org in /subscriptions/$subscription from 51.140.0.1"
         $hidden = $line | Protect-Output
         $hidden -eq 'Created rg-{name} and kv{name} at https://{host}.search.windows.net for {user} in /subscriptions/{id} from {ip}'
+    }
+
+    # As Terraform 1.17 shortens an id longer than 80 characters in its progress lines: the first 39 characters, "...",
+    # then the last 38 (truncateId in internal/command/views/hook_ui.go).
+    function Get-ShortId([string] $Id) { if ($Id.Length -le 80) { $Id } else { $Id.Substring(0, 39) + '...' + $Id.Substring($Id.Length - 38) } }
+    # No run of four or more characters of the made-up subscription id may be left, whole or cut.
+    function Test-NoIdPart([string] $Text) { -not ($subscription -split '-' | Where-Object { $Text.Contains($_.Substring(0, 4)) }) }
+    $server = "/subscriptions/$subscription/resourceGroups/rg-$suffix/providers/Microsoft.Sql/servers/sql-$suffix-$unique"
+    $group = "/subscriptions/$subscription/resourceGroups/rg-$suffix"
+
+    Test-Case 'the made-up id is long enough for Terraform to cut it inside the subscription id' {
+        (Get-ShortId $server) -match '^/subscriptions/[0-9a-f-]{24}\.\.\.'
+    }
+
+    Test-Case 'Protect-Output hides an id that Terraform shortened in a progress line, and keeps the resource and the time' {
+        . (Join-Path $deploy 'Guard.ps1')
+        $hidden = "module.sql.azurerm_mssql_server.main: Still destroying... [id=$(Get-ShortId $server), 10s elapsed]" | Protect-Output
+        $hidden -eq 'module.sql.azurerm_mssql_server.main: Still destroying... [id={id}, 10s elapsed]' -and (Test-NoIdPart $hidden)
+    }
+
+    Test-Case 'Protect-Output hides a whole id in the lines that start and finish a change' {
+        . (Join-Path $deploy 'Guard.ps1')
+        $lines = @(
+            "azurerm_resource_group.main: Destroying... [id=$group]",
+            "module.sql.azurerm_mssql_server.main: Creation complete after 2m10s [id=$(Get-ShortId $server)]",
+            'azurerm_resource_group.main: Destruction complete after 1m26s'
+        ) | Protect-Output
+        $lines[0] -eq 'azurerm_resource_group.main: Destroying... [id={id}]' -and
+        $lines[1] -eq 'module.sql.azurerm_mssql_server.main: Creation complete after 2m10s [id={id}]' -and
+        $lines[2] -eq 'azurerm_resource_group.main: Destruction complete after 1m26s'
+    }
+
+    Test-Case 'Protect-Output hides the part of a GUID on either side of a "..." outside a Terraform progress line' {
+        . (Join-Path $deploy 'Guard.ps1')
+        $short = Get-ShortId $server
+        $cut = "scope=$($subscription.Substring(0, 24))...$($subscription.Substring(24))/resourceGroups/other"
+        $hidden = @("Error: deleting /subscriptions/$($subscription.Substring(0, 24))...osoft.Sql/servers/x", $cut, "at $short") | Protect-Output
+        $hidden[0] -eq 'Error: deleting /subscriptions/{id}...osoft.Sql/servers/x' -and
+        $hidden[1] -eq 'scope={id}...{id}/resourceGroups/other' -and
+        $hidden[2] -like 'at /subscriptions/{id}...*' -and
+        -not ($hidden | Where-Object { -not (Test-NoIdPart $_) })
     }
 
     Test-Case 'the example pin file has both fields and holds no real id' {

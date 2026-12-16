@@ -166,6 +166,22 @@ try {
         $run.Output -notlike "*didn't answer*" -and -not $run.Output.Contains($tenant)
     }
 
+    $pinFile = Join-Path $root 'infra/entra/tenant.local.json'
+    foreach ($case in @(
+            @{ Name = 'isn''t valid JSON'; Text = "{ `"tenantId`": `"$tenant`" `"subscriptionId`": `"44444444-4444-4444-4444-444444444444`" }"; Expected = "*FAIL  tenant.local.json*Isn't valid JSON (line 1, position *). Write it again as in 4.2 of docs/getting-started.md.*" },
+            @{ Name = 'is empty'; Text = ''; Expected = "*FAIL  tenant.local.json*Doesn't hold a JSON object. Write it again as in 4.2 of docs/getting-started.md.*" })) {
+        Set-Content $pinFile $case.Text
+        try { $run = Invoke-Doctor -Arguments '-Entra' }
+        finally { @{ tenantId = $tenant } | ConvertTo-Json | Set-Content $pinFile }
+        Test-Case "with -Entra, a tenant.local.json that $($case.Name) fails with a message of its own, without PowerShell's error or the id, and the checks go on" {
+            $run.Finished -and $run.Exit -eq 1 -and
+            $run.Output -like $case.Expected -and
+            $run.Output -like '*PASS  tenant.local.json ignored*' -and
+            $run.Output -like '*SKIP  Azure CLI tenant*Needs a valid tenant.local.json.*' -and
+            $run.Output -notlike '*ConvertFrom-Json*' -and $run.Output -notlike '*Conversion from JSON*' -and -not $run.Output.Contains($tenant)
+        }
+    }
+
     $run = Invoke-Doctor -Change @{ docker = @{ '--version' = 'Docker version 29.0.0' } }
     Test-Case 'a Docker engine that never answers fails, says to start or restart Docker Desktop, and stops there' {
         (Test-Stopped $run "*FAIL  Docker engine running*docker info didn't answer within $limit seconds. Docker is installed but its engine isn't responding: start or restart Docker Desktop*") -and

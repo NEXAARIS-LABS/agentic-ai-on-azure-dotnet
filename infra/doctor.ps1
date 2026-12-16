@@ -276,8 +276,22 @@ else {
     }
     else {
         $parsed = [guid]::Empty
-        $value = (Get-Content $file -Raw | ConvertFrom-Json).PSObject.Properties['tenantId']?.Value
-        if ([guid]::TryParse("$value", [ref]$parsed) -and $parsed -ne [guid]::Empty) {
+        # PowerShell's own error quotes the text around the mistake, and the file holds ids, so only where it is is shown.
+        $pins = $null
+        $unreadable = $null
+        try { $pins = Get-Content $file -Raw | ConvertFrom-Json -ErrorAction Stop }
+        catch {
+            $where = if ("$($_.Exception.Message)" -match 'line (\d+), position (\d+)' -and [int]$Matches[1] -gt 0) { " (line $($Matches[1]), position $($Matches[2]))" } else { '' }
+            $unreadable = "Isn't valid JSON$where. Write it again as in 4.2 of docs/getting-started.md."
+        }
+        if (-not $unreadable -and $pins -isnot [Management.Automation.PSCustomObject]) {
+            $unreadable = 'Doesn''t hold a JSON object. Write it again as in 4.2 of docs/getting-started.md.'
+        }
+        $value = if ($unreadable) { $null } else { $pins.PSObject.Properties['tenantId']?.Value }
+        if ($unreadable) {
+            Write-Check FAIL 'tenant.local.json' $unreadable
+        }
+        elseif ([guid]::TryParse("$value", [ref]$parsed) -and $parsed -ne [guid]::Empty) {
             $allowed = $parsed.ToString()
             Write-Check PASS 'tenant.local.json' 'Holds a tenant id.'
         }

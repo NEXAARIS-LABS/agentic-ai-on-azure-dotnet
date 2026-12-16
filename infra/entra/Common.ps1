@@ -33,6 +33,23 @@ function Invoke-AzCli([string[]] $Arguments) {
     return $run
 }
 
+# Reads tenant.local.json. A file that isn't a JSON object stops with a message that says only where the error is:
+# PowerShell's own message quotes the text around it, and the file holds ids.
+function Read-PinFile([string] $File) {
+    $pins = $null
+    try {
+        $pins = Get-Content $File -Raw | ConvertFrom-Json -ErrorAction Stop
+    }
+    catch {
+        $where = if ("$($_.Exception.Message)" -match 'line (\d+), position (\d+)' -and [int]$Matches[1] -gt 0) { " (line $($Matches[1]), position $($Matches[2]))" } else { '' }
+        throw "tenant.local.json isn't valid JSON$where. Write it again as in 4.2 of docs/getting-started.md. Nothing was changed."
+    }
+    if ($pins -isnot [Management.Automation.PSCustomObject]) {
+        throw "tenant.local.json doesn't hold a JSON object. Write it again as in 4.2 of docs/getting-started.md. Nothing was changed."
+    }
+    return $pins
+}
+
 # Stops unless the Azure CLI is signed in to the one tenant named in tenant.local.json, which git ignores.
 function Assert-AllowedTenant {
     $file = Join-Path $script:Here 'tenant.local.json'
@@ -40,7 +57,8 @@ function Assert-AllowedTenant {
         throw "Create infra/entra/tenant.local.json from tenant.local.json.example, with the id of the only tenant these scripts may change. Nothing was changed."
     }
 
-    $allowed = (Get-Content $file -Raw | ConvertFrom-Json).tenantId
+    $pins = Read-PinFile $file
+    $allowed = if ($pins.PSObject.Properties['tenantId']) { "$($pins.tenantId)" } else { '' }
     $parsed = [guid]::Empty
     if (-not [guid]::TryParse($allowed, [ref]$parsed) -or $parsed -eq [guid]::Empty) {
         throw "tenant.local.json must hold a tenantId that is a GUID. Nothing was changed."
