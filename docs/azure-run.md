@@ -35,7 +35,7 @@ The maintainer ran the session. Azure refused the SQL server in UK South four mi
 | A fresh destroy plan, then its apply | Applied. Deleting the resource group took 1 min 26 s | 16:15 to 16:20 |
 | `leftovers.ps1` | Clean | 16:20 |
 
-**Cost:** not yet read from Cost Management.
+**Cost:** not yet read from Cost Management, which was throttling queries after the teardown. By the clock alone, at most £0.29: the hours from the apply to the cost check at API Management's hourly rate, as if it had existed the whole time.
 
 None of the rows under [Must confirm on Azure](#must-confirm-on-azure) is settled by this session: it stopped during the apply, and which resources it created is not recorded.
 
@@ -62,6 +62,8 @@ The order that worked was to delete both resources first, then make a fresh dest
 - **The region.** The deploy is limited to UK South, and the preflight doesn't check whether the subscription may create an Azure SQL server there. Planned: the region becomes the reader's setting, and the preflight reads the SQL capabilities API, fails on a restriction before anything is created, and names regions that are open.
 - **The teardown.** The two resources Azure adds stop the resource group from being deleted. Planned: the provider's `disable_generated_rule` setting for the rule, and `teardown.ps1` deleting the action group by its exact name before the destroy. The provider's check on the resource group stays on, so anything else left in the group still stops the destroy.
 - **Hiding ids.** Terraform shortens a long id in its progress lines, such as `Still destroying... [id=...]`, to its first 39 characters, then `...`, then its last 38. A subscription id cut part-way through isn't recognised as an id, so its first part was shown on the screen. Planned: hide the whole id in those lines, and any part of an id next to the `...`.
+- **The test clients' secrets check.** The runbook's command failed on Windows with "--output was unexpected at this time", because of the brackets in `--query "max([].endDateTime)"`. The failed command also showed an application id on the screen. Sorting the dates in PowerShell worked. Planned: the runbook sorts the dates in PowerShell.
+- **The doctor and a broken `tenant.local.json`.** `doctor.ps1 -Entra` stopped with PowerShell's raw `ConvertFrom-Json` error, because `tenant.local.json` wasn't valid JSON: it had been overwritten by mistake before the session. The file was rebuilt from the signed-in Azure CLI after two checks: that the tenant matched the one the Entra ID setup used, and that the subscription held the Terraform state group from the rehearsal. Planned: the doctor prints a FAIL that says the file isn't valid JSON, and the deploy scripts stop with the same message.
 
 ## Must confirm on Azure
 
