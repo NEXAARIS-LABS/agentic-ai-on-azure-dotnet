@@ -332,6 +332,17 @@ try {
         -not $run.Output.Contains($otherTenant) -and -not "$($run.Error)".Contains($otherTenant)
     }
 
+    $pinFile = Join-Path $scripts 'tenant.local.json'
+    # A comma missing between the two fields.
+    Set-Content $pinFile "{ `"tenantId`": `"$tenant`" `"subscriptionId`": `"$subscription`" }"
+    Reset-Fake
+    try { $run = Invoke-Script 'setup.ps1' }
+    finally { @{ tenantId = $tenant; subscriptionId = $subscription } | ConvertTo-Json | Set-Content $pinFile }
+    Test-Case 'it refuses a tenant.local.json that isn''t valid JSON before calling Graph, and says where the error is, not what is in the file' {
+        $run.Error -like "*tenant.local.json isn't valid JSON (line 1, position *). Write it again as in 4.2 of docs/getting-started.md. Nothing was changed.*" -and
+        $global:EntraFake.Requests.Count -eq 0 -and -not "$($run.Output)$($run.Error)".Contains($tenant)
+    }
+
     Reset-Fake -NotYetSeen @('^POST /servicePrincipals$', '^POST /servicePrincipals/[^/]+/appRoleAssignedTo$')
     $run = Invoke-Script 'setup.ps1'
     Test-Case 'it tries again when Graph doesn''t yet know an object it has just made' {

@@ -21,7 +21,16 @@ function Protect-Output {
     process {
         if ($null -eq $Line) { return }
         $text = "$Line"
+        # Terraform shortens an id longer than 80 characters to its first 39, then "...", then its last 38, in lines such
+        # as "Still destroying... [id=...]". A GUID cut there isn't whole, so those ids are hidden whole. The resource's
+        # address, at the start of the line, still says which one it was.
+        $text = $text -replace '(?<=\bid=)[^,\]\s]+', '{id}'
         $text = $text -replace '[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}', '{id}'
+        # Whatever follows /subscriptions/ is a subscription id, whole or not.
+        $text = $text -replace '(?<=/subscriptions/)[^/\s\]),''".]+', '{id}'
+        # Anywhere else, the part of a GUID on either side of a "..." that shortened it.
+        $text = $text -replace '(?<=[/=])[0-9a-fA-F][0-9a-fA-F-]*(?=\.\.\.)', '{id}'
+        $text = $text -replace '(?<=\.\.\.)[0-9a-fA-F-]*[0-9a-fA-F](?=[/\s,\]]|$)', '{id}'
         $text = $text -replace '[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}', '{user}'
         # The shortest suffix that names the service is kept, so a reader can still tell which service it was.
         $suffixes = @(
@@ -58,7 +67,7 @@ function Get-Pins {
         throw 'Create infra/entra/tenant.local.json from tenant.local.json.example, with the tenant id and the subscription id that these scripts may use. Nothing was changed.'
     }
 
-    $pins = Get-Content $file -Raw | ConvertFrom-Json
+    $pins = Read-PinFile $file
     $result = @{}
     foreach ($field in 'tenantId', 'subscriptionId') {
         $value = if ($pins.PSObject.Properties[$field]) { "$($pins.$field)" } else { '' }
