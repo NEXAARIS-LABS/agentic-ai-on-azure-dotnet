@@ -66,7 +66,7 @@ The order that worked was to delete both resources first, then make a fresh dest
 
 ### Fixed since the session
 
-- **The teardown** ([pull request PRNUM](https://github.com/NEXAARIS-LABS/agentic-ai-on-azure-dotnet/pull/PRNUM)). The two resources Azure adds stopped the resource group from being deleted.
+- **The teardown** ([pull request 98](https://github.com/NEXAARIS-LABS/agentic-ai-on-azure-dotnet/pull/98)). The two resources Azure adds stopped the resource group from being deleted.
   - **The rule:** the provider's `disable_generated_rule` setting turns it off as soon as Azure has made it, and deletes it on destroy. Azure still makes it.
   - **The action group:** `teardown.ps1 -Apply` deletes "Application Insights Smart Detection" by that exact name, in the workload's resource group only, after the policy's destroy and before the workload's. Without `-Apply`, it only says whether the action group is there.
   - **The safety check:** the provider's check on the resource group stays on, so anything else left in the group still stops the destroy.
