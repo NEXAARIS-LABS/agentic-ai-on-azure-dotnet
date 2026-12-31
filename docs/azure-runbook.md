@@ -375,13 +375,13 @@ That is about **£0.01 a question on the default path.** `evaluate.ps1` uses the
 | | Marks | Command | What you should see | Time |
 |---|---|---|---|---|
 | 20 | **[Entra]** | `pwsh infra/entra/teardown.ps1 -Azure` | "Removed the deployed sign-in and sign-out addresses…", "Removed the federated credential…", and the two roles removed. The app registrations stay, for local use | 1 min |
-| 21 | | `pwsh infra/deploy/teardown.ps1` | A destroy plan for the policy and one for the workload: "Saved the … destroy plan: *n* to delete." Check that nothing is to be created | 3–5 min |
-| 22 | **[Azure]** | `pwsh infra/deploy/teardown.ps1 -Apply`. Deletes everything the deploy made | "Destroyed the policy configuration." and "Destroyed the workload configuration." **Note the time: API Management's charge stops here** | 20–40 min |
+| 21 | | `pwsh infra/deploy/teardown.ps1` | A destroy plan for the policy and one for the workload: "Saved the … destroy plan: *n* to delete." Check that nothing is to be created. If the resource group holds the action group that Azure adds with Application Insights, it also says: "The resource group also holds the action group "Application Insights Smart Detection"… -Apply deletes it, by that name, before the destroy." Nothing has been changed yet | 3–5 min |
+| 22 | **[Azure]** | `pwsh infra/deploy/teardown.ps1 -Apply`. Deletes everything the deploy made, and that action group | "Destroyed the policy configuration.", then "Deleted the action group "Application Insights Smart Detection"…" if step 21 said it was there, then "Destroyed the workload configuration." **Note the time: API Management's charge stops here** | 20–40 min |
 | 23 | | `pwsh infra/deploy/leftovers.ps1` | "None." under resources and policy objects. Under soft-deleted resources: the Key Vault, which purge protection keeps for 90 days at no cost, and perhaps the AI services accounts and API Management | 1–2 min |
 | 24 | **[Azure]** | `pwsh infra/deploy/leftovers.ps1 -Purge`, then `pwsh infra/deploy/leftovers.ps1` again | "Purged by this run: …", then only the Key Vault under soft-deleted resources | 2–5 min |
 | 25 | | Close the window, or `Remove-Item env:TF_VAR_*` | Nothing | – |
 
-**If the destroy stops part-way,** it says so and prints the commands to make a new destroy plan and apply it. Run them, then step 23. **If it fails twice:**
+**If the destroy stops part-way,** it says so. The saved plan has already been deleted, so a fresh one is needed: run step 21 again, read the plan, then step 22, then step 23. If it stops at the resource group with "the Resource Group still contains Resources", open the group in the portal and note the type and name of each resource left: the destroy deletes the group only once it is empty. **If it fails twice:**
 - run `pwsh infra/deploy/leftovers.ps1`, which lists by tag what is still there;
 - in the portal, open the resource group and delete what is left. API Management is the one that costs by the hour, so check it first;
 - run step 23 again, until it says "None." under resources.

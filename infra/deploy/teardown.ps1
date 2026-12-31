@@ -11,6 +11,15 @@ Without -Apply it makes a destroy plan for each configuration that still holds r
 changes nothing. With -Apply it applies exactly those saved plans, after checking that each was made for the pinned
 subscription.
 
+When Azure creates Application Insights it also adds an action group named "Application Insights Smart Detection" to
+the resource group. Terraform didn't create it, so it isn't in the state or the plan, and the provider won't delete a
+resource group that still holds anything. So -Apply deletes that one action group first, by its exact name, in the
+workload's resource group only, and then destroys the workload. Without -Apply it only says whether the action group is
+there. It prints the name only, never an id.
+
+If a destroy stops part-way, the saved plan has already been deleted: run this script again without -Apply for a fresh
+plan, then with -Apply.
+
 It leaves the Terraform state storage from bootstrap-state.ps1, which costs pennies a month; bootstrap-state.ps1
 -Remove deletes it. Run leftovers.ps1 afterwards to check by tag that nothing else is left, including soft-deleted
 resources.
@@ -39,6 +48,21 @@ Assert-AllowedSubscription -Cleanup
 
 $planFile = "$DeployProfile.destroy.tfplan"
 
+# The action group Azure adds with Application Insights. Only an action group with exactly this name, in the workload's
+# resource group, is ever deleted.
+$smartDetection = 'Application Insights Smart Detection'
+
+# Whether the workload's resource group holds that action group: $true, $false, or $null if the list can't be read.
+function Test-SmartDetectionGroup([string] $ResourceGroup) {
+    try {
+        $groups = @(Invoke-Az -Arguments @('monitor', 'action-group', 'list', '--resource-group', $ResourceGroup))
+    }
+    catch {
+        return $null
+    }
+    return @($groups | Where-Object { "$($_.name)" -ceq $smartDetection }).Count -gt 0
+}
+
 # The workload is read first, because the policy needs the name of its resource group.
 Initialize-Terraform -Part 'workload' -DeployProfile $DeployProfile
 $resourceGroup = Get-WorkloadResourceGroup $DeployProfile
@@ -63,6 +87,15 @@ foreach ($part in 'policy', 'workload') {
         Assert-PlanForPinnedSubscription $plan
         $summary = Get-PlanSummary $plan
         Write-Host "Saved the $part destroy plan: $($summary.delete) to delete. Nothing has been changed yet."
+        if ($part -eq 'workload') {
+            $found = Test-SmartDetectionGroup $resourceGroup
+            if ($found) {
+                Write-Host "The resource group also holds the action group `"$smartDetection`", which Azure adds with Application Insights. It isn't in the plan. -Apply deletes it, by that name, before the destroy."
+            }
+            elseif ($null -eq $found) {
+                Write-Host "The resource group's action groups couldn't be listed, so whether it holds `"$smartDetection`" isn't known. -Apply tries again."
+            }
+        }
         $planned++
         continue
     }
@@ -74,12 +107,32 @@ foreach ($part in 'policy', 'workload') {
 
     $plan = Get-PlanJson -Part $part -PlanFile $planFile
     Assert-PlanForPinnedSubscription $plan
+
+    # A failure here doesn't stop the destroy: it still removes everything else, API Management included, and only the
+    # resource group is left if the action group is still in it.
+    if ($part -eq 'workload') {
+        $found = Test-SmartDetectionGroup $resourceGroup
+        if ($found) {
+            try {
+                Invoke-Az -Arguments @('monitor', 'action-group', 'delete', '--resource-group', $resourceGroup, '--name', $smartDetection) | Out-Null
+                Write-Host "Deleted the action group `"$smartDetection`", which Azure adds with Application Insights."
+            }
+            catch {
+                Write-Safe "The action group `"$smartDetection`" couldn't be deleted: $($_.Exception.Message) The destroy goes on, but may stop at the resource group."
+            }
+        }
+        elseif ($null -eq $found) {
+            Write-Host "The resource group's action groups couldn't be listed, so `"$smartDetection`" may still be in it. The destroy goes on, but may stop at the resource group."
+        }
+    }
+
     try {
         Invoke-Terraform -Part $part -Command 'apply' -Arguments @($planFile)
     }
     catch {
         Write-CostWarning
-        Write-Host "Destroying the $part configuration stopped part-way. What is left may be costing money. Make a new destroy plan and apply it:"
+        Write-Host "Destroying the $part configuration stopped part-way. What is left may be costing money."
+        Write-Host 'The saved plan has been deleted, so a fresh one is needed. Make it, read it, apply it, then check what is left:'
         Write-Host '  pwsh infra/deploy/teardown.ps1'
         Write-Host '  pwsh infra/deploy/teardown.ps1 -Apply'
         Write-Host '  pwsh infra/deploy/leftovers.ps1'

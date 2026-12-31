@@ -74,6 +74,8 @@ function Reset-Fake {
         [object[]] $Cosmos = @(),
         [object[]] $SearchServices = @(),
         [object[]] $Accounts = @(),
+        # The action groups in the workload's resource group.
+        [object[]] $ActionGroups = @(),
         [bool] $StateExists = $false,
         # What the tools print for their versions. $null means the tool isn't installed.
         [object] $AzVersion = '2.85.0',
@@ -94,8 +96,11 @@ function Reset-Fake {
         # so a name like $tenant would find the scripts' own variables and parameters first.
         Printed = $secretsInOutput
         Ids = @{ Tenant = $tenant; Subscription = $subscription; OtherTenant = $otherTenant; Me = $me }
+        ActionGroups = $ActionGroups
         AzCalls = [Collections.Generic.List[object]]::new()
         TfCalls = [Collections.Generic.List[object]]::new()
+        # Every Azure CLI and Terraform call, in the order they were made.
+        Order = [Collections.Generic.List[string]]::new()
         Plans = @{}
     }
     foreach ($name in 'ARM_SUBSCRIPTION_ID', 'ARM_TENANT_ID', 'TF_VAR_subscription_id', 'TF_VAR_location') {
@@ -142,6 +147,7 @@ function global:az {
     $call = @($args | ForEach-Object { "$_" })
     $fake.AzCalls.Add($call)
     $line = $call -join ' '
+    $fake.Order.Add("az $line")
     if ($null -eq $fake.AzVersion) { throw (New-NotInstalled 'az') }
     if ($line -eq 'version --output json') { return ConvertTo-FakeJson @{ 'azure-cli' = $fake.AzVersion; 'azure-cli-core' = $fake.AzVersion; extensions = @{} } }
     if (@($fake.AzFail | Where-Object { $line -like $_ }).Count -gt 0) { $global:LASTEXITCODE = 1; return }
@@ -203,6 +209,8 @@ function global:az {
     if ($line -like 'keyvault list-deleted*') { return ConvertTo-FakeJson @($fake.DeletedVaults) }
     if ($line -like 'monitor log-analytics workspace list-deleted-workspaces*') { return '[]' }
     if ($line -like 'policy set-definition list*' -or $line -like 'policy assignment list*') { return '[]' }
+    if ($line -like 'monitor action-group list*') { return ConvertTo-FakeJson @($fake.ActionGroups) }
+    if ($line -like 'monitor action-group delete*') { return '' }
     throw "The az stand-in doesn't know: $line"
 }
 
@@ -214,6 +222,7 @@ function global:terraform {
     $folder = if ($call[0] -like '-chdir=*') { $call[0].Substring(7) } else { $null }
     $rest = if ($folder) { @($call | Select-Object -Skip 1) } else { $call }
     $fake.TfCalls.Add([pscustomobject]@{ Folder = $folder; Args = $rest; Subscription = $env:ARM_SUBSCRIPTION_ID; Variable = $env:TF_VAR_subscription_id; CodePage = [Console]::OutputEncoding.CodePage })
+    $fake.Order.Add("terraform $($rest[0]) $(if ($folder) { Split-Path $folder -Leaf })")
     if ($fake.TfFail -contains $rest[0]) { $global:LASTEXITCODE = 1; return 'Error: a made-up failure' }
 
     switch ($rest[0]) {
@@ -555,6 +564,75 @@ try {
     Test-Case 'when a destroy stops part-way it warns about the cost and says how to finish, and removes the used plan' {
         $null -ne $run.Error -and $run.Output -like "*about $($pound)3.76 a day*" -and $run.Output -like '*stopped part-way*' -and
         $run.Output -like '*pwsh infra/deploy/teardown.ps1 -Apply*' -and -not (Test-Path (Join-Path $policy 'demo.destroy.tfplan')) -and (Test-NothingPrinted $run.Text)
+    }
+    Test-Case 'when a destroy stops part-way it says the saved plan has been deleted and a fresh teardown.ps1 is needed first' {
+        $run.Output -like '*The saved plan has been deleted, so a fresh one is needed*pwsh infra/deploy/teardown.ps1*pwsh infra/deploy/teardown.ps1 -Apply*'
+    }
+
+    # The action group Azure adds with Application Insights, and others whose names are close to it. Their ids name the
+    # subscription, so a check that nothing is printed also shows that no id is.
+    $actionGroupIds = "/subscriptions/$subscription/resourceGroups/rg-$suffix/providers/microsoft.insights/actionGroups"
+    $smartDetection = @{ name = 'Application Insights Smart Detection'; id = "$actionGroupIds/Application Insights Smart Detection" }
+    $lookalikes = @(
+        @{ name = 'Application Insights Smart Detection (copy)'; id = "$actionGroupIds/Application Insights Smart Detection (copy)" },
+        @{ name = 'Application Insights Smart Detection 2'; id = "$actionGroupIds/Application Insights Smart Detection 2" },
+        @{ name = 'ag-alerts'; id = "$actionGroupIds/ag-alerts" }
+    )
+    function Get-OrderIndex([string] $Pattern) {
+        $order = @($global:DeployFake.Order)
+        @(0..($order.Count - 1) | Where-Object { $order[$_] -like $Pattern }) | Select-Object -First 1
+    }
+
+    Reset-Fake -Deployed $true -ActionGroups (@($smartDetection) + $lookalikes)
+    $run = Invoke-Script 'teardown.ps1'
+    Test-Case 'without -Apply it says the action group Azure added is there, by name only, and deletes nothing' {
+        $null -eq $run.Error -and (Get-AzChanges).Count -eq 0 -and
+        $run.Output -like '*holds the action group "Application Insights Smart Detection"*-Apply deletes it*' -and
+        $run.Output -notlike '*actionGroups*' -and (Test-NothingPrinted $run.Text)
+    }
+
+    $global:DeployFake.Order.Clear()
+    $run = Invoke-Script 'teardown.ps1' @{ Apply = $true }
+    $changes = @(Get-AzChanges | ForEach-Object { $_ -join ' ' })
+    Test-Case '-Apply deletes only the action group named exactly "Application Insights Smart Detection", in the workload''s resource group' {
+        $null -eq $run.Error -and $changes.Count -eq 1 -and
+        $changes[0] -like "monitor action-group delete --resource-group rg-$suffix --name Application Insights Smart Detection --subscription $subscription *"
+    }
+    Test-Case '-Apply deletes it after the policy''s destroy and before the workload''s' {
+        $delete = Get-OrderIndex 'az monitor action-group delete *'
+        $null -ne $delete -and (Get-OrderIndex 'terraform apply policy') -lt $delete -and (Get-OrderIndex 'terraform apply terraform') -gt $delete
+    }
+    Test-Case '-Apply says it deleted the action group by name, and prints no id' {
+        $run.Output -like '*Deleted the action group "Application Insights Smart Detection"*' -and
+        $run.Output -notlike '*actionGroups*' -and (Test-NothingPrinted $run.Text)
+    }
+
+    Reset-Fake -Deployed $true -ActionGroups $lookalikes
+    $plan = Invoke-Script 'teardown.ps1'
+    $run = Invoke-Script 'teardown.ps1' @{ Apply = $true }
+    Test-Case 'when that action group isn''t there, it deletes nothing, says nothing about it, and destroys as before' {
+        $null -eq $plan.Error -and $null -eq $run.Error -and (Get-AzChanges).Count -eq 0 -and
+        @($global:DeployFake.TfCalls | Where-Object { $_.Args[0] -eq 'apply' }).Count -eq 2 -and
+        "$($plan.Output)$($run.Output)" -notlike '*Smart Detection*'
+    }
+
+    Reset-Fake -Deployed $true -ActionGroups @($smartDetection)
+    Invoke-Script 'teardown.ps1' | Out-Null
+    $global:DeployFake.AzFail = @('monitor action-group list*')
+    $run = Invoke-Script 'teardown.ps1' @{ Apply = $true }
+    Test-Case 'when the action groups can''t be listed, it deletes nothing, says the destroy may stop at the group, and still destroys' {
+        $null -eq $run.Error -and (Get-AzChanges).Count -eq 0 -and
+        @($global:DeployFake.TfCalls | Where-Object { $_.Args[0] -eq 'apply' }).Count -eq 2 -and
+        $run.Output -like '*couldn''t be listed*may stop at the resource group*' -and (Test-NothingPrinted $run.Text)
+    }
+
+    Reset-Fake -Deployed $true -ActionGroups @($smartDetection)
+    Invoke-Script 'teardown.ps1' | Out-Null
+    $global:DeployFake.AzFail = @('monitor action-group delete*')
+    $run = Invoke-Script 'teardown.ps1' @{ Apply = $true }
+    Test-Case 'when the action group can''t be deleted, it says so without an id and still destroys' {
+        $null -eq $run.Error -and @($global:DeployFake.TfCalls | Where-Object { $_.Args[0] -eq 'apply' }).Count -eq 2 -and
+        $run.Output -like '*"Application Insights Smart Detection" couldn''t be deleted*may stop at the resource group*' -and (Test-NothingPrinted $run.Text)
     }
 
     Write-Host 'bootstrap-state.ps1'

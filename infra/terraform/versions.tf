@@ -48,6 +48,19 @@ provider "azurerm" {
     log_analytics_workspace {
       permanently_delete_on_destroy = true
     }
+
+    # Azure adds a "Failure Anomalies" smart detector alert rule when it creates Application Insights. The provider turns
+    # that rule off as soon as Azure has made it, and deletes it on destroy. Azure also adds an action group,
+    # "Application Insights Smart Detection", which the provider leaves alone: infra/deploy/teardown.ps1 deletes it.
+    application_insights {
+      disable_generated_rule = true
+    }
+
+    # The provider's default, written out: a resource group that still holds anything is not deleted. So a destroy never
+    # removes something its plan didn't show, such as a resource added by hand.
+    resource_group {
+      prevent_deletion_if_contains_resources = true
+    }
   }
 }
 
