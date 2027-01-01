@@ -20,13 +20,12 @@ variable "profile" {
 }
 
 variable "location" {
-  description = "Azure region. Policy allows UK South and UK West only."
+  description = "Azure region for every resource, as Azure Resource Manager names it, such as uksouth or swedencentral. The deploy scripts set it from location in infra/entra/tenant.local.json (uksouth if it names none), and the policy allows only this region in the workload's resource group."
   type        = string
-  default     = "uksouth"
 
   validation {
-    condition     = contains(["uksouth", "ukwest"], var.location)
-    error_message = "The location must be uksouth or ukwest."
+    condition     = can(regex("^[a-z][a-z0-9]{1,39}$", var.location))
+    error_message = "The location must be an Azure region's name in lower case with no spaces, such as uksouth or swedencentral."
   }
 }
 

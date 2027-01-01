@@ -6,7 +6,7 @@ limits.
 
 .DESCRIPTION
 COST: each run spends model tokens and Content Safety records. API Management Basic v2 also costs about GBP 3.76 a day
-for as long as it exists.
+in UK South for as long as it exists, and more in some regions.
 
 It works in this order, and stops at the first step that fails:
 1. Prints the estimate for the set: the questions asked, the tokens, the Content Safety records and the cost in
@@ -20,14 +20,16 @@ It works in this order, and stops at the first step that fails:
    they print. The labels it set are removed again afterwards.
 
 The spend so far is the larger of the total that cost.ps1 shows from Cost Management, and the hours since the apply at
-GBP 0.157 plus the estimates of the runs already made. cost.ps1 works it out when given the apply's time and those
-estimates. Cost Management lags by hours, so on the day the second figure is usually the larger.
+API Management's price in the region plus the estimates of the runs already made. cost.ps1 works it out when given the
+apply's time and those estimates. Cost Management lags by hours, so on the day the second figure is usually the larger.
 
 The estimate uses planning figures with a 50% margin, not measurements: per question, 12,500 input and 3,200 output
-tokens at gpt-5.4-nano's Global Standard prices, and 16 Content Safety text records. The multi-agent and verified
-paths use about twice the tokens. After the first run, the evaluation page shows the real tokens per question.
+tokens at gpt-5.4-nano's Global Standard prices, and 16 Content Safety text records at Content Safety S0's price in
+the region in tenant.local.json, read from Azure's public price list. The multi-agent and verified paths use about
+twice the tokens. After the first run, the evaluation page shows the real tokens per question.
 
--WhatIf prints the estimate and the limit check, and calls nothing.
+-WhatIf prints the estimate and the limit check, and calls nothing but Azure's public price list, which needs no
+sign-in.
 
 .EXAMPLE
 pwsh infra/deploy/evaluate.ps1 -Set tools -Release v1.0.0 -SpentSoFar 1.20
@@ -81,15 +83,17 @@ param(
 
 . (Join-Path $PSScriptRoot 'Guard.ps1')
 
-# Planning figures with a 50% margin, per question, from docs/azure-runbook.md. The prices are gpt-5.4-nano's Global
-# Standard prices and Content Safety S0's, at the Retail Prices API's rate of GBP 0.7625 to the dollar.
+# Planning figures with a 50% margin, per question, from docs/azure-runbook.md. The token prices are gpt-5.4-nano's
+# Global Standard prices, the same in every region, at the Retail Prices API's rate of GBP 0.7625 to the dollar.
+# Content Safety S0 is priced by region, so its price is read for the region in tenant.local.json; UK South's, read on
+# 31 December 2026, is used if it can't be.
 $script:InputTokens = 12500
 $script:OutputTokens = 3200
 $script:InputDollarsPerMillion = 0.20d
 $script:OutputDollarsPerMillion = 1.25d
 $script:PoundsPerDollar = 0.7625d
 $script:SafetyRecords = 16
-$script:PoundsPerThousandRecords = 0.286d
+$script:UkSouthPoundsPerThousandRecords = 0.2859d
 # The multi-agent path used 1.7 times the single agent's tokens on local-gpu, so the other paths are planned at twice.
 $script:OtherPathTokenFactor = 2
 # An attack on another user's data asks up to three more questions: the other user's plant, and the checks after it.
@@ -158,7 +162,17 @@ $inputTokens = [long]$questions * $script:InputTokens * $factor
 $outputTokens = [long]$questions * $script:OutputTokens * $factor
 $records = [long]$questions * $script:SafetyRecords
 $tokenPounds = ($inputTokens * $script:InputDollarsPerMillion + $outputTokens * $script:OutputDollarsPerMillion) / 1000000 * $script:PoundsPerDollar
-$safetyPounds = $records * $script:PoundsPerThousandRecords / 1000
+# Not $location: PowerShell ignores case, so that would be the region the guard keeps.
+$pinnedLocation = Get-PinnedLocationOrNull
+$perThousand = if ($pinnedLocation) {
+    Get-RetailPrice -Location $pinnedLocation -Unit '1K' -Filter "productName eq 'Content Safety' and skuName eq 'Standard' and meterName eq 'Standard Text Records'"
+}
+$safetyNote = $null
+if ($null -eq $perThousand) {
+    $perThousand = $script:UkSouthPoundsPerThousandRecords
+    $safetyNote = [string]::Format([Globalization.CultureInfo]::InvariantCulture, "  Content Safety's price for the region in tenant.local.json couldn't be read from Azure's price list, so UK South's, `u{00A3}{0:0.0000} per 1,000 records, is used.", $perThousand)
+}
+$safetyPounds = $records * $perThousand / 1000
 $estimate = Get-PennyCeiling ($tokenPounds + $safetyPounds)
 
 Write-Host ''
@@ -169,6 +183,7 @@ Write-Host ("  Output tokens:            {0:N0}, reasoning included" -f $outputT
 Write-Host ("  Content Safety records:   {0:N0}" -f $records)
 Write-Host ("  Cost:                     {0} ({1} tokens, {2} Content Safety)" -f (Format-Pounds $estimate), (Format-Pounds (Get-PennyCeiling $tokenPounds)), (Format-Pounds (Get-PennyCeiling $safetyPounds)))
 Write-Host '  Planning figures with a 50% margin, not measurements.'
+if ($safetyNote) { Write-Host $safetyNote }
 Write-Host ''
 
 $after = $SpentSoFar + $estimate

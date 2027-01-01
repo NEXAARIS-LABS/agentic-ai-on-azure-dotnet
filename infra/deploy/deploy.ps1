@@ -4,8 +4,12 @@
 Plans, then applies, the demo profile in the one subscription named in infra/entra/tenant.local.json.
 
 .DESCRIPTION
-COST: API Management Basic v2 costs about GBP 3.76 a day (GBP 0.157 an hour) for as long as it exists, with or without
-traffic. Tear down after each session with teardown.ps1.
+COST: API Management Basic v2 costs about GBP 3.76 a day (GBP 0.157 an hour) in UK South for as long as it exists, with
+or without traffic, and more in some regions. The cost warning gives the price in the region in tenant.local.json, read
+from Azure's public price list. Tear down after each session with teardown.ps1.
+
+Every resource goes to the region named as location in tenant.local.json, uksouth if it names none. It stops if the
+workload is already deployed in another region.
 
 Without -Apply it makes a plan, saves it and shows it, changes nothing, and ends with "Plan finished". With -Apply it
 applies exactly that saved plan, and nothing else, after checking that it was made for the pinned subscription. Only
@@ -55,6 +59,7 @@ if ($DeployProfile -eq 'secure') {
 
 Assert-Terraform
 Assert-AllowedSubscription
+Assert-DeployedRegion
 
 # Checked before anything is planned or created: Azure would refuse the second free resource part-way through an apply.
 if ($Part -eq 'workload') {
@@ -93,7 +98,13 @@ if (-not $Apply) {
     $applyCommand = if ($Part -eq 'policy') { 'pwsh infra/deploy/deploy.ps1 -Part policy -Apply' } else { 'pwsh infra/deploy/deploy.ps1 -Apply' }
     Write-Host "Read the plan above. To apply exactly this plan: $applyCommand"
     if ($Part -eq 'workload') {
-        Write-Host "Applying it creates API Management, which costs about $([char]0xA3)0.157 an hour until the teardown."
+        $hourly = Get-ApiManagementHourlyPrice
+        if ($null -ne $hourly) {
+            Write-Host ([string]::Format([Globalization.CultureInfo]::InvariantCulture, "Applying it creates API Management, which costs about $([char]0xA3){0:0.000} an hour in {1} until the teardown.", $hourly, $script:Location))
+        }
+        else {
+            Write-Host 'Applying it creates API Management, which is billed by the hour until the teardown. Its price could not be read from Azure''s price list just now.'
+        }
     }
 }
 else {

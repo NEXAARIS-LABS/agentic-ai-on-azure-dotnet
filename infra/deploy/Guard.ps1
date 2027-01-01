@@ -6,12 +6,16 @@
 
 $script:DeployRoot = $script:Root
 $script:Workload = 'agenticai'
-$script:Location = 'uksouth'
+# The region when tenant.local.json names none (decision 27). Every resource goes to the region in tenant.local.json,
+# which Assert-AllowedSubscription puts here.
+$script:DefaultLocation = 'uksouth'
+$script:Location = $script:DefaultLocation
 # The only kind of subscription these scripts deploy to. Visual Studio subscriptions have a spending limit, so a
 # mistake stops the services instead of running up a bill.
 $script:AllowedSubscriptionName = 'Visual Studio Enterprise*'
-# The pound sign is written as an escape, so the file stays plain ASCII.
-$script:CostWarning = "COST: API Management Basic v2 costs about `u{00A3}3.76 a day (`u{00A3}0.157 an hour) for as long as it exists, with or without traffic. Tear down after each session."
+# Azure's public price list, which needs no sign-in. Prices are read for the region in tenant.local.json.
+$script:RetailPricesUrl = 'https://prices.azure.com/api/retail/prices'
+$script:RetailPrices = @{}
 
 # Hides what must not appear in a log, a pull request or a doc: GUIDs (tenant, subscription, object and client ids),
 # user names, the host names of the deployed services, IP addresses and the names of this workload's resources, which
@@ -56,11 +60,65 @@ function Write-Safe {
 
 function Write-CostWarning {
     Write-Host ''
-    Write-Host $script:CostWarning -ForegroundColor Yellow
+    Write-Host (Get-CostWarning) -ForegroundColor Yellow
     Write-Host ''
 }
 
-# The tenant and subscription that the deploy scripts may use, from infra/entra/tenant.local.json, which git ignores.
+# A pay-as-you-go price in pounds from Azure's public price list, for one region, or $null if it can't be read. The
+# filter names the service, the SKU and the meter; nothing about the subscription is sent.
+function Get-RetailPrice {
+    param(
+        [Parameter(Mandatory)] [string] $Location,
+        # Without the region and the price type, which are added here.
+        [Parameter(Mandatory)] [string] $Filter,
+        [Parameter(Mandatory)] [string] $Unit
+    )
+
+    $key = "$Location|$Filter|$Unit"
+    if ($script:RetailPrices.ContainsKey($key)) { return $script:RetailPrices[$key] }
+
+    $query = "$Filter and armRegionName eq '$Location' and type eq 'Consumption'"
+    $uri = "$($script:RetailPricesUrl)?currencyCode=GBP&`$filter=$([uri]::EscapeDataString($query))"
+    $price = $null
+    try {
+        $answer = Invoke-RestMethod -Method Get -Uri $uri -TimeoutSec 20
+        $item = @($answer.Items | Where-Object { "$($_.unitOfMeasure)" -eq $Unit -and $null -ne $_.retailPrice }) | Select-Object -First 1
+        if ($item) { $price = [decimal]$item.retailPrice }
+    }
+    catch {
+        Write-Verbose "Azure's price list couldn't be read: $($_.Exception.Message)"
+    }
+    $script:RetailPrices[$key] = $price
+    return $price
+}
+
+# API Management Basic v2's price for an hour in a region, the one cost that runs whatever the traffic.
+function Get-ApiManagementHourlyPrice([string] $Location = $script:Location) {
+    Get-RetailPrice -Location $Location -Unit '1 Hour' -Filter "serviceName eq 'API Management' and skuName eq 'Basic v2' and meterName eq 'Basic v2 Unit'"
+}
+
+# The region in tenant.local.json, for a message printed before the guard has run, or $null if the file can't be read.
+# The guard reads it again and stops on anything wrong.
+function Get-PinnedLocationOrNull {
+    try { return (Get-Pins).location }
+    catch { return $null }
+}
+
+# The cost warning, with API Management's price in the region in tenant.local.json. The pound sign is written as an
+# escape, so the file stays plain ASCII.
+function Get-CostWarning {
+    $location = if (Test-Path variable:script:PinnedSubscription) { $script:Location } else { Get-PinnedLocationOrNull }
+    $hourly = if ($location) { Get-ApiManagementHourlyPrice $location } else { $null }
+    if ($null -ne $hourly) {
+        return [string]::Format([Globalization.CultureInfo]::InvariantCulture,
+            "COST: API Management Basic v2 costs about `u{00A3}{0:0.00} a day (`u{00A3}{1:0.000} an hour) in {2} for as long as it exists, with or without traffic. Tear down after each session.",
+            ($hourly * 24), $hourly, $location)
+    }
+    return "COST: API Management Basic v2 is billed by the hour for as long as it exists, with or without traffic: about `u{00A3}3.76 a day in uksouth, and more in some regions. Its price for the region in tenant.local.json couldn't be read from Azure's price list just now. Tear down after each session."
+}
+
+# The tenant and subscription that the deploy scripts may use, and the region they deploy to, from
+# infra/entra/tenant.local.json, which git ignores. Without a location, the region is the default.
 function Get-Pins {
     $file = Join-Path $script:Here 'tenant.local.json'
     if (-not (Test-Path $file)) {
@@ -78,7 +136,28 @@ function Get-Pins {
         $result[$field] = $parsed.ToString()
     }
 
+    # A region's name as Azure Resource Manager spells it, such as uksouth or swedencentral. It goes into resource
+    # names and Azure CLI arguments, so nothing else is accepted. The value isn't repeated, in case it holds an id.
+    $location = if ($pins.PSObject.Properties['location'] -and $null -ne $pins.location) { "$($pins.location)" } else { $script:DefaultLocation }
+    if ($location -cnotmatch '^[a-z][a-z0-9]{1,39}$') {
+        throw "tenant.local.json's location must be the name of an Azure region in lower case, with no spaces, such as uksouth or swedencentral. Leave it out for $($script:DefaultLocation). Nothing was changed."
+    }
+    $result['location'] = $location
+
     return $result
+}
+
+# Stops if the workload is deployed in a region other than the one in tenant.local.json. The names, the checks and the
+# purges would otherwise look for resources that don't exist, and miss the ones that do. A resource group whose
+# location isn't given is left out.
+function Assert-DeployedRegion {
+    $elsewhere = @(Invoke-Az -Arguments @('group', 'list', '--tag', "app=$script:Workload") | Where-Object {
+            (Get-Tag $_ 'env') -ne 'state' -and $_.PSObject.Properties['location'] -and "$($_.location)" -and "$($_.location)" -ne $script:Location
+        })
+    if ($elsewhere.Count -gt 0) {
+        $where = @($elsewhere | ForEach-Object { "$($_.location)" } | Sort-Object -Unique) -join ', '
+        throw "The workload is deployed in $where, but tenant.local.json names $($script:Location). Set location in tenant.local.json back to $where until it is torn down. Nothing was changed."
+    }
 }
 
 # Stops, before anything is changed, unless:
@@ -96,10 +175,10 @@ function Assert-AllowedSubscription {
     $pins = Get-Pins
     Assert-AllowedTenant | Out-Null
 
-    # The names, the state storage and the model check all assume UK South, the one UK region with the models as
-    # Global Standard (decision 27). Another region would also make a redeploy see its own free tiers as taken.
-    if ($env:TF_VAR_location -and $env:TF_VAR_location -ne $script:Location) {
-        throw "These scripts deploy to UK South only, where the models are offered. Unset TF_VAR_location. Nothing was changed."
+    # The region is set in one place, tenant.local.json, which the names, the checks and Terraform all follow
+    # (decision 27). A TF_VAR_location that disagrees would send Terraform somewhere the scripts don't look.
+    if ($env:TF_VAR_location -and $env:TF_VAR_location -ne $pins.location) {
+        throw "TF_VAR_location names a region other than the one in tenant.local.json. Set the region as location in tenant.local.json, and unset TF_VAR_location. Nothing was changed."
     }
 
     $read = Invoke-AzCli @('account', 'show', '--query', 'id', '--output', 'tsv')
@@ -115,6 +194,7 @@ function Assert-AllowedSubscription {
     # quietly changing which subscription every later call names.
     Set-Variable -Name PinnedSubscription -Value $pins.subscriptionId -Scope Script -Option ReadOnly -Force -WhatIf:$false
     Set-Variable -Name PinnedTenant -Value $pins.tenantId -Scope Script -Option ReadOnly -Force -WhatIf:$false
+    $script:Location = $pins.location
     $account = Invoke-Az -Arguments @('account', 'show')
     if (-not [string]::Equals("$($account.tenantId)", $pins.tenantId, [StringComparison]::OrdinalIgnoreCase)) {
         throw "The subscription in tenant.local.json doesn't belong to the tenant in tenant.local.json. Nothing was changed."
@@ -145,6 +225,7 @@ function Assert-AllowedSubscription {
     $env:ARM_SUBSCRIPTION_ID = $pins.subscriptionId
     $env:ARM_TENANT_ID = $pins.tenantId
     $env:TF_VAR_subscription_id = $pins.subscriptionId
+    $env:TF_VAR_location = $pins.location
     if ($Cleanup) {
         Write-Host 'The default subscription matches tenant.local.json.'
     }

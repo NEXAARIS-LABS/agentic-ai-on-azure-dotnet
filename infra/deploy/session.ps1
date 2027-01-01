@@ -4,8 +4,8 @@
 Readies the deployed demo profile for a session: runs the migrator, uploads the sample documents, runs the indexer.
 
 .DESCRIPTION
-COST: API Management Basic v2 costs about GBP 3.76 a day for as long as it exists. The indexer also uses Document
-Intelligence F0 pages and embedding tokens, a few pence at most.
+COST: API Management Basic v2 costs about GBP 3.76 a day in UK South for as long as it exists, and more in some
+regions. The indexer also uses Document Intelligence F0 pages and embedding tokens, a few pence at most.
 
 Run it after deploy.ps1 -Apply and infra/entra/setup.ps1 -Azure. The steps, in order:
 - Migrate: starts the migrator job, which creates the tables, views and sample rows in Azure SQL and makes Data API

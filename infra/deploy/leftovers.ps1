@@ -41,6 +41,7 @@ param(
 . (Join-Path $PSScriptRoot 'Guard.ps1')
 
 Assert-AllowedSubscription -Cleanup
+Assert-DeployedRegion
 $names = Get-WorkloadNames $DeployProfile
 
 $script:Left = 0

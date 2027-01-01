@@ -7,7 +7,8 @@ session's limits. Read-only.
 .DESCRIPTION
 Cost Management data lags actual use by several hours, sometimes a day, so its total is usually lower than the real
 spend on the day of a session. For that reason the script also works out a floor from the clock: API Management Basic
-v2 is billed by the hour from the apply, at GBP 0.157, whatever else runs. Given the apply's time (-AppliedAt) and the
+v2 is billed by the hour from the apply, whatever else runs, at its price in the region in tenant.local.json, read from
+Azure's public price list (GBP 0.157 in UK South when read on 31 December 2026). Given the apply's time (-AppliedAt) and the
 estimates of the evaluation runs made (-RunEstimates, which evaluate.ps1 prints), it shows the spend so far for the
 limits: the larger of the Cost Management total, and the floor plus those estimates. That is the figure evaluate.ps1
 takes as -SpentSoFar.
@@ -48,7 +49,6 @@ param(
 
 # Cost Management's query API, from its REST reference (API version 2026-06-01, read on 9 December 2026).
 $script:CostApiVersion = '2026-06-01'
-$script:ApiManagementPoundsPerHour = 0.157d
 $script:Lag = 'Cost Management data lags actual use by several hours, sometimes a day. Its total is not the spend so far on the day of a session.'
 $script:Portal = 'In the portal: Cost Management, Cost analysis, scope the subscription, add the filter Tag "app" = "agenticai", and group by service name.'
 
@@ -75,17 +75,22 @@ if ($Since -gt [DateTimeOffset]::Now) {
     throw 'The time given with -Since is in the future. Nothing was read.'
 }
 
-# The floor from the clock: API Management's hours since the apply, plus the estimates of the runs made.
+Assert-AllowedSubscription -Cleanup
+
+# The floor from the clock: API Management's hours since the apply, at its price in the region in tenant.local.json,
+# plus the estimates of the runs made. Without the price there is no floor, rather than one that may be too low.
 $clock = $null
+$hourly = $null
 if ($AppliedAt) {
+    $hourly = Get-ApiManagementHourlyPrice
     $hours = [decimal]([DateTimeOffset]::Now - $AppliedAt).TotalHours
-    $floor = [Math]::Round($hours * $script:ApiManagementPoundsPerHour, 2)
     $estimates = [decimal]0
     foreach ($value in $estimateValues) { $estimates += [Math]::Round($value, 2) }
-    $clock = $floor + $estimates
+    if ($null -ne $hourly) {
+        $floor = [Math]::Round($hours * $hourly, 2)
+        $clock = $floor + $estimates
+    }
 }
-
-Assert-AllowedSubscription -Cleanup
 
 $from = $Since.ToUniversalTime().ToString("yyyy-MM-dd'T'HH:mm:ss'Z'")
 $to = [DateTimeOffset]::UtcNow.ToString("yyyy-MM-dd'T'HH:mm:ss'Z'")
@@ -175,9 +180,13 @@ Write-Host ("  {0,-32} {1}" -f 'Total', (Format-Money $total $currency))
 Write-Host ''
 Write-Host $script:Lag -ForegroundColor Yellow
 
-if ($null -ne $clock) {
+if ($AppliedAt -and $null -eq $hourly) {
     Write-Host ''
-    Write-Host ("API Management since the apply, {0:0.0} hours at `u{00A3}0.157: {1}" -f $hours, (Format-Money $floor 'GBP'))
+    Write-Host "API Management's price in $($script:Location) couldn't be read from Azure's price list just now, so there is no floor from the clock. Run this again in a minute, or take its hourly price for Basic v2 from https://azure.microsoft.com/pricing/details/api-management/ and add the hours since the apply."
+}
+elseif ($null -ne $clock) {
+    Write-Host ''
+    Write-Host ([string]::Format([Globalization.CultureInfo]::InvariantCulture, "API Management since the apply, {0:0.0} hours at `u{00A3}{1:0.000} an hour in {2}: {3}", $hours, $hourly, $script:Location, (Format-Money $floor 'GBP')))
     Write-Host ("Estimates of the {0} evaluation runs made: {1}" -f $estimateValues.Count, (Format-Money $estimates 'GBP'))
     if ($currency -ne 'GBP') {
         Write-Host "Cost Management reports in $currency, not pounds, so the two can't be compared here. Convert its total and take the larger."

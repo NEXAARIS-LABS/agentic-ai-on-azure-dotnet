@@ -142,7 +142,7 @@ In Azure, Azure AI Content Safety serves the same port. That adapter is unit-tes
 - **Scale to zero.** Every app may scale to zero, so the first request after a quiet spell waits for a start.
 
 **Not built.**
-- **One region.** Everything is in UK South ([decision 27](adr/0027-deployment-and-region.md)). There is no failover region and no disaster recovery plan. Tracked in [issue 78](https://github.com/NEXAARIS-LABS/agentic-ai-on-azure-dotnet/issues/78).
+- **One region.** Everything is in one region, UK South unless set otherwise ([decision 27](adr/0027-deployment-and-region.md)). There is no failover region and no disaster recovery plan. Tracked in [issue 78](https://github.com/NEXAARIS-LABS/agentic-ai-on-azure-dotnet/issues/78).
 - **No service level objectives** are defined or measured. Tracked in [issue 78](https://github.com/NEXAARIS-LABS/agentic-ai-on-azure-dotnet/issues/78).
 
 ## Operations and cost

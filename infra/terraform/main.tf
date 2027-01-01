@@ -140,7 +140,7 @@ module "monitoring" {
   publishers = { for app in ["web", "api", "mcp", "indexer", "migrator", "gateway"] : app => local.identity[app].principal_id }
 }
 
-# The models, in UK South, as Global Standard deployments: Microsoft may process a prompt in any of its regions.
+# The models, in the chosen region, as Global Standard deployments: Microsoft may process a prompt in any of its regions.
 # See decision 27.
 module "foundry" {
   source = "./modules/foundry"

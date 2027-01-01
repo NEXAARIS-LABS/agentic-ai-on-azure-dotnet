@@ -26,9 +26,12 @@ data "azurerm_resource_group" "workload" {
 }
 
 locals {
-  built_in          = "/providers/Microsoft.Authorization/policyDefinitions"
-  mandatory_tags    = jsondecode(file("${path.module}/../terraform/modules/tags/mandatory-tags.json"))
-  allowed_locations = { listOfAllowedLocations = { value = ["uksouth", "ukwest"] } }
+  built_in       = "/providers/Microsoft.Authorization/policyDefinitions"
+  mandatory_tags = jsondecode(file("${path.module}/../terraform/modules/tags/mandatory-tags.json"))
+
+  # Only the region the workload was deployed to, which is its resource group's. The built-in policy leaves out
+  # resources whose location is global.
+  allowed_locations = { listOfAllowedLocations = { value = [data.azurerm_resource_group.workload.location] } }
 
   # Policies for resource groups themselves, such as their tags and locations, have no effect inside one. They belong
   # to the management group assignment.
@@ -104,7 +107,7 @@ locals {
 resource "azurerm_policy_set_definition" "baseline" {
   name         = "agenticai-baseline"
   display_name = "Agentic AI baseline"
-  description  = "Mandatory tags, UK regions, no public blob access, no storage, Cosmos DB or AI services keys, Entra-only SQL sign-in, Key Vault with RBAC and purge protection, and audits for public SQL access and missing diagnostic settings."
+  description  = "Mandatory tags, the workload's own region only, no public blob access, no storage, Cosmos DB or AI services keys, Entra-only SQL sign-in, Key Vault with RBAC and purge protection, and audits for public SQL access and missing diagnostic settings."
   policy_type  = "Custom"
 
   # for_each over maps of different shapes needs JSON-encoded parameters.

@@ -159,6 +159,14 @@ function global:az {
     throw "The az stand-in doesn't know: $line"
 }
 
+# Azure's public price list. Nothing else is asked for over HTTP.
+. (Join-Path $PSScriptRoot 'RetailPrices.ps1')
+function global:Invoke-RestMethod {
+    param($Method, $Uri, $TimeoutSec)
+    if (Test-RetailPriceRequest "$Uri") { return Get-RetailPriceAnswer "$Uri" }
+    throw "The Invoke-RestMethod stand-in doesn't know: $Uri"
+}
+
 function global:terraform {
     $global:LASTEXITCODE = 0
     $call = @($args | ForEach-Object { "$_" })
@@ -503,6 +511,41 @@ try {
         $run.Error -like "*default subscription isn't the one in tenant.local.json*" -and $global:ReaderFake.Bodies.Count -eq 0 -and (Test-NothingPrinted $run.Text)
     }
 
+    # --- The region in tenant.local.json: prices are read for it ----------------------------------------------------
+    $pinPath = Join-Path $entra 'tenant.local.json'
+    @{ tenantId = $tenant; subscriptionId = $subscription; location = 'swedencentral' } | ConvertTo-Json | Set-Content $pinPath
+    try {
+        Reset-Fake
+        $global:RetailPriceRequests.Clear()
+        $run = Invoke-Script 'cost.ps1' @{ AppliedAt = [DateTimeOffset]::Now.AddHours(-4); RunEstimates = @('0.22') }
+        Test-Case 'cost: the floor from the clock uses API Management''s price in the chosen region' {
+            $run.Exit -eq 0 -and $run.Output -like "*API Management since the apply, 4.0 hours at ${pound}0.206 an hour in swedencentral: ${pound}0.82*"
+        }
+        Test-Case 'cost: the price is read for that region, without any id' {
+            $asked = @($global:RetailPriceRequests)
+            $asked.Count -eq 1 -and [uri]::UnescapeDataString($asked[0]) -like "*armRegionName eq 'swedencentral'*" -and
+            -not $asked[0].Contains($subscription) -and -not $asked[0].Contains($tenant)
+        }
+
+        Reset-Fake
+        $global:RetailPricesDown = $true
+        $run = Invoke-Script 'cost.ps1' @{ AppliedAt = [DateTimeOffset]::Now.AddHours(-4) }
+        Test-Case 'cost: without the price it gives no floor from the clock, says why, and still shows Cost Management''s total' {
+            $run.Exit -eq 0 -and $run.Output -like '*price in swedencentral couldn''t be read*no floor from the clock*' -and
+            $run.Output -like "*Total*${pound}0.46*" -and $run.Output -notlike '*Spend so far, for the limits*'
+        }
+        $run = Invoke-Script 'evaluate.ps1' @{ Set = 'tools'; Release = 'v1.0.0'; SpentSoFar = 1; WhatIf = $true }
+        Test-Case 'evaluate: without Content Safety''s price it uses UK South''s and says so' {
+            $run.Output -like "*price for the region in tenant.local.json couldn't be read*UK South's, ${pound}0.2859 per 1,000 records, is used*" -and
+            $run.Output -like "*Cost:*${pound}0.10*"
+        }
+        $global:RetailPricesDown = $false
+    }
+    finally {
+        $global:RetailPricesDown = $false
+        @{ tenantId = $tenant; subscriptionId = $subscription } | ConvertTo-Json | Set-Content $pinPath
+    }
+
     # --- inspect-images.ps1 ---------------------------------------------------------------------------------------
     Reset-Fake
     # Made-up credentials, built here so that no secret-shaped text is committed.
@@ -596,8 +639,8 @@ try {
 }
 finally {
     Remove-Item -Recurse -Force $work -ErrorAction SilentlyContinue
-    foreach ($name in 'az', 'terraform', 'dotnet', 'Read-Host', 'docker') { Remove-Item "Function:\$name" -ErrorAction SilentlyContinue }
-    Remove-Variable ReaderFake -Scope Global -ErrorAction SilentlyContinue
+    foreach ($name in 'az', 'terraform', 'dotnet', 'Read-Host', 'docker', 'Invoke-RestMethod', 'Test-RetailPriceRequest', 'Get-RetailPriceAnswer') { Remove-Item "Function:\$name" -ErrorAction SilentlyContinue }
+    foreach ($name in 'ReaderFake', 'RecordedRetailPrices', 'RetailPriceRequests', 'RetailPricesDown') { Remove-Variable $name -Scope Global -ErrorAction SilentlyContinue }
     foreach ($name in $restoreNames) { [Environment]::SetEnvironmentVariable($name, $saved[$name]) }
 }
 

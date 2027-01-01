@@ -33,6 +33,17 @@ foreach ($file in 'Guard.ps1', 'deploy.ps1', 'teardown.ps1', 'bootstrap-state.ps
 }
 # Programs that stand in for a tool that never returns, for the time-limit tests.
 . (Join-Path $repo 'infra/tests/StandIns.ps1')
+# Azure's public price list, and the SQL capabilities answers recorded from Azure.
+. (Join-Path $PSScriptRoot 'RetailPrices.ps1')
+$recordedSql = @{}
+foreach ($answer in 'available', 'visible-subscriptions-restricted', 'visible-provisioning-restricted') {
+    $recordedSql[$answer] = Get-Content (Join-Path $PSScriptRoot "recorded/sql-capabilities-$answer.json") -Raw
+}
+# The regions the subscription can use, by name and by the name the resource providers give them.
+$regionNames = [ordered]@{
+    uksouth = 'UK South'; ukwest = 'UK West'; northeurope = 'North Europe'; westeurope = 'West Europe'; swedencentral = 'Sweden Central'
+    francecentral = 'France Central'; germanywestcentral = 'Germany West Central'; eastus2 = 'East US 2'
+}
 # A made-up global.json, so the .NET SDK checks don't depend on the repository's.
 '{ "sdk": { "version": "10.0.404", "rollForward": "latestFeature" } }' | Set-Content (Join-Path $work 'global.json')
 
@@ -56,6 +67,7 @@ $secretsInOutput = @(
 )
 
 function Set-Pins([hashtable] $Pins) { $Pins | ConvertTo-Json | Set-Content $pinFile }
+function Set-Region([string] $Location) { Set-Pins @{ tenantId = $tenant; subscriptionId = $subscription; location = $Location } }
 
 function Reset-Fake {
     param(
@@ -85,7 +97,21 @@ function Reset-Fake {
         [string[]] $AzFail = @(),
         [string[]] $TfFail = @(),
         # Azure CLI calls matching these patterns time out, as Invoke-AzCli reports a call that never returns.
-        [string[]] $AzTimeout = @()
+        [string[]] $AzTimeout = @(),
+        # The location in tenant.local.json. Empty leaves it out, so the scripts use their default.
+        [string] $Location = '',
+        # What Azure SQL's capabilities API answers for each region: available, visible-subscriptions-restricted,
+        # visible-provisioning-restricted (as recorded), other (a status with no reason) or error (the call fails).
+        # A region not named here answers visible-provisioning-restricted.
+        [hashtable] $Sql = @{ uksouth = 'available' },
+        # The regions the subscription can use, and the regions the resource providers offer their types in.
+        [string[]] $Regions = @($regionNames.Keys),
+        [string[]] $ProviderLocations = @('UK South', 'UK West', 'Sweden Central'),
+        # Kinds of AI services account whose SKUs are restricted for the subscription, or not offered, in the region.
+        [string[]] $SkuRestricted = @(),
+        [string[]] $SkuMissing = @(),
+        # Regions where the chat model isn't offered as Global Standard.
+        [string[]] $NoChatModel = @()
     )
     $global:DeployFake = @{
         Tenant = $SignedIn; Default = $Default; Name = $Name; State = $State; Offer = $Offer; Spending = $Spending
@@ -97,6 +123,8 @@ function Reset-Fake {
         Printed = $secretsInOutput
         Ids = @{ Tenant = $tenant; Subscription = $subscription; OtherTenant = $otherTenant; Me = $me }
         ActionGroups = $ActionGroups
+        Sql = $Sql; Recorded = $recordedSql; ProviderLocations = $ProviderLocations; SkuRestricted = $SkuRestricted; SkuMissing = $SkuMissing
+        NoChatModel = $NoChatModel; Regions = @($Regions | ForEach-Object { @{ name = $_; displayName = $regionNames[$_] } })
         AzCalls = [Collections.Generic.List[object]]::new()
         TfCalls = [Collections.Generic.List[object]]::new()
         # Every Azure CLI and Terraform call, in the order they were made.
@@ -107,7 +135,9 @@ function Reset-Fake {
         Remove-Item "env:$name" -ErrorAction SilentlyContinue
     }
     Get-ChildItem $workload, $policy -Filter '*.tfplan' | Remove-Item -Force
-    Set-Pins @{ tenantId = $tenant; subscriptionId = $subscription }
+    if ($Location) { Set-Region $Location } else { Set-Pins @{ tenantId = $tenant; subscriptionId = $subscription } }
+    $global:RetailPricesDown = $false
+    $global:RetailPriceRequests.Clear()
     'resource_group_name = "made-up"' | Set-Content $backend
 }
 
@@ -165,6 +195,13 @@ function global:az {
     if ($line -like 'ad signed-in-user show*') { return ConvertTo-FakeJson @{ id = $fake.Ids.Me; userPrincipalName = 'someone@example.org' } }
     if ($line -like 'rest --method get --url *') {
         $url = $call[4]
+        if ($url -match '/providers/Microsoft\.Sql/locations/([^/]+)/capabilities\?api-version=2023-08-01$') {
+            $answer = if ($fake.Sql.ContainsKey($Matches[1])) { $fake.Sql[$Matches[1]] } else { 'visible-provisioning-restricted' }
+            if ($answer -eq 'error') { $global:LASTEXITCODE = 1; return }
+            if ($answer -eq 'other') { return '{"name":"made-up","status":"Default","reason":null}' }
+            return $fake.Recorded[$answer]
+        }
+        if ($url -match '/subscriptions/[^/?]+/locations\?') { return ConvertTo-FakeJson @{ value = @($fake.Regions) } }
         if ($url -match '/subscriptions/[^/?]+\?') {
             return ConvertTo-FakeJson @{ subscriptionPolicies = @{ quotaId = $fake.Offer; spendingLimit = $fake.Spending } }
         }
@@ -189,15 +226,23 @@ function global:az {
     if ($line -like 'role assignment create*') { return '{}' }
     if ($line -like 'provider show*') {
         $types = @('managedEnvironments', 'containerApps', 'jobs', 'service', 'accounts', 'searchServices', 'databaseAccounts', 'servers', 'vaults', 'storageAccounts', 'workspaces', 'components', 'userAssignedIdentities') |
-            ForEach-Object { @{ resourceType = $_; locations = @('UK South', 'UK West') } }
+            ForEach-Object { @{ resourceType = $_; locations = @($fake.ProviderLocations) } }
         return ConvertTo-FakeJson @{ registrationState = 'Registered'; resourceTypes = @($types) }
     }
     if ($line -like 'cosmosdb list*') { return ConvertTo-FakeJson @($fake.Cosmos) }
+    if ($line -like 'cognitiveservices account list-skus*') {
+        $kind = $call[[array]::IndexOf($call, '--kind') + 1]
+        if ($fake.SkuMissing -contains $kind) { return ConvertTo-FakeJson @(@{ kind = $kind; name = 'S1'; restrictions = @() }) }
+        $restrictions = if ($fake.SkuRestricted -contains $kind) { @(@{ type = 'Location'; reasonCode = 'NotAvailableForSubscription' }) } else { @() }
+        return ConvertTo-FakeJson @(@{ kind = $kind; name = 'F0'; restrictions = $restrictions }, @{ kind = $kind; name = 'S0'; restrictions = $restrictions })
+    }
     if ($line -like 'cognitiveservices account list-deleted*') { return ConvertTo-FakeJson @($fake.DeletedAccounts) }
     if ($line -like 'cognitiveservices account list*') { return ConvertTo-FakeJson @($fake.Accounts) }
     if ($line -like 'cognitiveservices account purge*') { return '' }
     if ($line -like 'cognitiveservices model list*') {
-        $models = 'gpt-5.4-nano', 'text-embedding-3-small' | ForEach-Object { @{ model = @{ name = $_; version = '1'; skus = @(@{ name = 'GlobalStandard' }) } } }
+        $region = $call[[array]::IndexOf($call, '--location') + 1]
+        $names = if ($fake.NoChatModel -contains $region) { @('text-embedding-3-small') } else { @('gpt-5.4-nano', 'text-embedding-3-small') }
+        $models = $names | ForEach-Object { @{ model = @{ name = $_; version = '1'; skus = @(@{ name = 'GlobalStandard' }) } } }
         return ConvertTo-FakeJson @($models)
     }
     if ($line -like 'cognitiveservices usage list*') {
@@ -214,6 +259,13 @@ function global:az {
     throw "The az stand-in doesn't know: $line"
 }
 
+# Azure's public price list. Nothing else is asked for over HTTP.
+function global:Invoke-RestMethod {
+    param($Method, $Uri, $TimeoutSec)
+    if (Test-RetailPriceRequest "$Uri") { return Get-RetailPriceAnswer "$Uri" }
+    throw "The Invoke-RestMethod stand-in doesn't know: $Uri"
+}
+
 # Terraform. A plan records the subscription Terraform was given; show -json gives it back.
 function global:terraform {
     $global:LASTEXITCODE = 0
@@ -221,7 +273,7 @@ function global:terraform {
     $call = @($args | ForEach-Object { "$_" })
     $folder = if ($call[0] -like '-chdir=*') { $call[0].Substring(7) } else { $null }
     $rest = if ($folder) { @($call | Select-Object -Skip 1) } else { $call }
-    $fake.TfCalls.Add([pscustomobject]@{ Folder = $folder; Args = $rest; Subscription = $env:ARM_SUBSCRIPTION_ID; Variable = $env:TF_VAR_subscription_id; CodePage = [Console]::OutputEncoding.CodePage })
+    $fake.TfCalls.Add([pscustomobject]@{ Folder = $folder; Args = $rest; Subscription = $env:ARM_SUBSCRIPTION_ID; Variable = $env:TF_VAR_subscription_id; Location = $env:TF_VAR_location; CodePage = [Console]::OutputEncoding.CodePage })
     $fake.Order.Add("terraform $($rest[0]) $(if ($folder) { Split-Path $folder -Leaf })")
     if ($fake.TfFail -contains $rest[0]) { $global:LASTEXITCODE = 1; return 'Error: a made-up failure' }
 
@@ -336,7 +388,8 @@ $refusals = @(
     @{ Name = 'tenant.local.json is empty'; Setup = { Set-Content $pinFile '' }; Message = "*tenant.local.json doesn't hold a JSON object*" },
     @{ Name = 'the CLI is signed in to another tenant'; Setup = { $global:DeployFake.Tenant = $otherTenant }; Message = "*isn't the one in tenant.local.json*" },
     @{ Name = 'the CLI''s default subscription is another one'; Setup = { $global:DeployFake.Default = $otherSubscription }; Message = "*default subscription isn't the one in tenant.local.json*" },
-    @{ Name = 'TF_VAR_location names another region'; Setup = { $env:TF_VAR_location = 'ukwest' }; Message = '*UK South only*' }
+    @{ Name = 'TF_VAR_location names another region than tenant.local.json'; Setup = { $env:TF_VAR_location = 'ukwest' }; Message = '*TF_VAR_location names a region other than the one in tenant.local.json*' },
+    @{ Name = 'the location in tenant.local.json isn''t a region''s name'; Setup = { Set-Region 'UK South' }; Message = "*location must be the name of an Azure region in lower case*" }
 )
 # Only the scripts that create things check these, so teardown and the leftovers check still work once the spending
 # limit has been reached and the subscription is disabled.
@@ -389,7 +442,7 @@ try {
         $text = $run.Output
         $text -match 'Plan finished at \d{2}:\d{2} on \d{1,2} \w+ \d{4} \(UTC[+-]\d{2}:\d{2}\)\. Nothing was deployed\.' -and
         $text -notlike '*Deploy finished*' -and $text -notlike "*about $($pound)3.76 a day*" -and $text -notlike '*tear everything down*' -and
-        $text -like "*Applying it creates API Management, which costs about $($pound)0.157 an hour until the teardown.*"
+        $text -like "*Applying it creates API Management, which costs about $($pound)0.157 an hour in uksouth until the teardown.*"
     }
     Test-Case 'it hides every id, host name, user name, IP address and resource name that Terraform prints' {
         (Test-NothingPrinted $run.Text) -and $run.Output -like '*{id}*' -and $run.Output -like '*{host}.azurecontainerapps.io*' -and
@@ -903,6 +956,211 @@ try {
         $null -eq $run.Error -and $run.Exit -eq 0 -and @(Get-AzChanges).Count -eq 1
     }
 
+    Write-Host 'The region, from location in tenant.local.json'
+
+    function Get-PlanCall { @($global:DeployFake.TfCalls | Where-Object { $_.Args[0] -eq 'plan' }) | Select-Object -First 1 }
+    # No price request may name the subscription or the tenant: the price list needs neither.
+    function Test-PriceRequestsClean {
+        $requests = @($global:RetailPriceRequests)
+        $requests.Count -gt 0 -and -not ($requests | Where-Object { $_.Contains($subscription) -or $_.Contains($tenant) })
+    }
+
+    Reset-Fake
+    $run = Invoke-Script 'deploy.ps1'
+    Test-Case 'without a location it deploys to uksouth, and hands Terraform that region' {
+        $null -eq $run.Error -and (Get-PlanCall).Location -eq 'uksouth' -and -not ($global:DeployFake.TfCalls | Where-Object { $_.Location -ne 'uksouth' })
+    }
+
+    Reset-Fake -Location 'swedencentral'
+    $run = Invoke-Script 'deploy.ps1'
+    Test-Case 'with location swedencentral it hands Terraform swedencentral in every call' {
+        $null -eq $run.Error -and $global:DeployFake.TfCalls.Count -gt 0 -and -not ($global:DeployFake.TfCalls | Where-Object { $_.Location -ne 'swedencentral' })
+    }
+    Test-Case 'the plan gives API Management''s price in swedencentral, read from the price list without any id' {
+        $run.Output -like "*Applying it creates API Management, which costs about $($pound)0.206 an hour in swedencentral until the teardown.*" -and
+        (Test-PriceRequestsClean) -and @($global:RetailPriceRequests | Where-Object { [uri]::UnescapeDataString($_) -like "*armRegionName eq 'swedencentral'*" }).Count -gt 0
+    }
+
+    Reset-Fake -Location 'swedencentral'
+    $env:TF_VAR_location = 'swedencentral'
+    $run = Invoke-Script 'deploy.ps1'
+    Test-Case 'a TF_VAR_location that names the same region is accepted' { $null -eq $run.Error -and (Get-TfCommands) -contains 'plan' }
+
+    Reset-Fake -Location 'swedencentral'
+    Invoke-Script 'deploy.ps1' | Out-Null
+    $run = Invoke-Script 'deploy.ps1' @{ Apply = $true }
+    Test-Case 'the cost warning gives the day''s and the hour''s price in swedencentral' {
+        $null -eq $run.Error -and ([regex]::Matches($run.Output, "about $($pound)4\.94 a day \($($pound)0\.206 an hour\) in swedencentral")).Count -ge 2 -and (Test-PriceRequestsClean)
+    }
+
+    Reset-Fake
+    $global:RetailPricesDown = $true
+    Invoke-Script 'deploy.ps1' | Out-Null
+    $plan = $script:LastRun
+    $run = Invoke-Script 'deploy.ps1' @{ Apply = $true }
+    Test-Case 'when the price list can''t be reached, the warning still says it is billed by the hour, and that the price couldn''t be read' {
+        $null -eq $plan.Error -and $plan.Output -like '*billed by the hour until the teardown. Its price could not be read*' -and
+        $null -eq $run.Error -and $run.Output -like '*COST: API Management Basic v2 is billed by the hour*couldn''t be read from Azure''s price list just now*' -and
+        $run.Output -like '*Deploy finished*'
+    }
+
+    $ukGroup = @{ name = 'rg-agenticai-demo-uksouth-001'; location = 'uksouth'; tags = @{ app = 'agenticai'; env = 'demo' } }
+    $ukState = @{ name = 'rg-agenticai-state-uksouth-001'; location = 'uksouth'; tags = @{ app = 'agenticai'; env = 'state' } }
+    foreach ($target in @(
+            @{ Name = 'deploy.ps1'; Arguments = @{} },
+            @{ Name = 'deploy.ps1'; Arguments = @{ Part = 'policy' }; Label = 'deploy.ps1 -Part policy' },
+            @{ Name = 'teardown.ps1'; Arguments = @{} },
+            @{ Name = 'teardown.ps1'; Arguments = @{ Apply = $true }; Label = 'teardown.ps1 -Apply' },
+            @{ Name = 'leftovers.ps1'; Arguments = @{ Purge = $true }; Label = 'leftovers.ps1 -Purge' })) {
+        $label = if ($target.Label) { $target.Label } else { $target.Name }
+        Reset-Fake -Location 'swedencentral' -Deployed $true -Groups @($ukGroup, $ukState)
+        $run = Invoke-Script $target.Name $target.Arguments
+        Test-Case "$label stops when the workload is deployed in another region, and says which, before Terraform runs" {
+            $run.Error -like '*The workload is deployed in uksouth, but tenant.local.json names swedencentral. Set location in tenant.local.json back to uksouth*Nothing was changed*' -and
+            $global:DeployFake.TfCalls.Where({ $_.Args[0] -ne 'version' }).Count -eq 0 -and (Get-AzChanges).Count -eq 0 -and (Test-NothingPrinted $run.Text)
+        }
+    }
+
+    Reset-Fake -Location 'swedencentral' -Groups @($ukState)
+    $run = Invoke-Script 'deploy.ps1'
+    Test-Case 'the state storage in another region doesn''t stop a deploy' { $null -eq $run.Error -and (Get-TfCommands) -contains 'plan' }
+
+    Reset-Fake -Location 'swedencentral' -Groups @(@{ name = 'rg-agenticai-demo-uksouth-001'; tags = @{ app = 'agenticai'; env = 'demo' } })
+    $run = Invoke-Script 'deploy.ps1'
+    Test-Case 'a resource group whose location isn''t given is left out of the region check' { $null -eq $run.Error }
+
+    Reset-Fake -Location 'swedencentral' -Groups @($ukState) -StateExists $true
+    Remove-Item $backend
+    $run = Invoke-Script 'bootstrap-state.ps1' @{ CostCenter = 'demo'; OpsTeam = 'demo' }
+    $created = @(Get-AzChanges | ForEach-Object { $_ -join ' ' })
+    Test-Case 'bootstrap-state keeps the state storage it finds by its tags in another region, and says so' {
+        $null -eq $run.Error -and -not ($created | Where-Object { $_ -like 'group create*' -or $_ -like 'storage account create*' }) -and
+        (Get-Content $backend -Raw) -like '*resource_group_name  = "rg-agenticai-state-uksouth-001"*' -and
+        $run.Output -like '*The Terraform state stays where it was made, in uksouth. The workload goes to swedencentral.*' -and (Test-NothingPrinted $run.Text)
+    }
+
+    Reset-Fake -Location 'swedencentral'
+    Remove-Item $backend
+    $run = Invoke-Script 'bootstrap-state.ps1' @{ CostCenter = 'demo'; OpsTeam = 'demo' }
+    $created = @(Get-AzChanges | ForEach-Object { $_ -join ' ' })
+    Test-Case 'with no state storage yet, bootstrap-state makes it in the chosen region' {
+        $null -eq $run.Error -and
+        ($created | Where-Object { $_ -like 'group create --name rg-agenticai-state-swedencentral-001 --location swedencentral *' }) -and
+        ($created | Where-Object { $_ -like 'storage account create*--location swedencentral *' })
+    }
+
+    Reset-Fake -Location 'swedencentral' -Groups @($ukState, @{ name = 'rg-agenticai-state-swedencentral-001'; location = 'swedencentral'; tags = @{ app = 'agenticai'; env = 'state' } })
+    $run = Invoke-Script 'bootstrap-state.ps1' @{ CostCenter = 'demo'; OpsTeam = 'demo' }
+    Test-Case 'bootstrap-state refuses when two resource groups are tagged as the state' {
+        $run.Error -like '*More than one resource group is tagged as the Terraform state*Nothing was changed*' -and (Get-AzChanges).Count -eq 0
+    }
+
+    Write-Host 'preflight.ps1: the region and Azure SQL'
+
+    Reset-Fake
+    $run = Invoke-Script 'preflight.ps1'
+    Test-Case 'by default it checks uksouth, where the recorded answer says Available, and passes' {
+        $run.Exit -eq 0 -and $run.Output -like '*Region: uksouth*' -and $run.Output -like '*PASS  Region : uksouth (UK South), from location in tenant.local.json*' -and
+        $run.Output -like '*PASS  Azure SQL : this subscription may create a server in uksouth (Available)*' -and
+        @($global:DeployFake.AzCalls | Where-Object { ($_ -join ' ') -like '*Microsoft.Sql/locations/*/capabilities*' }).Count -eq 1
+    }
+    Test-Case 'it checks the Content Safety, Document Intelligence and Foundry SKUs the demo profile uses' {
+        $run.Output -like '*PASS  Content Safety S0 : offered in uksouth*' -and $run.Output -like '*PASS  Document Intelligence F0 : offered in uksouth*' -and
+        $run.Output -like '*PASS  Foundry S0 : offered in uksouth*' -and
+        @($global:DeployFake.AzCalls | Where-Object { ($_ -join ' ') -like 'cognitiveservices account list-skus --kind * --location uksouth *' }).Count -eq 3
+    }
+    Test-Case 'it says what only a deploy can show' { $run.Output -like '*INFO  Cosmos DB and Container Apps : not checked*' -and $run.Output -like '*INFO  AI Search Free capacity : *uksouth*' }
+
+    $refused = @{
+        uksouth = 'visible-subscriptions-restricted'; ukwest = 'visible-subscriptions-restricted'
+        northeurope = 'visible-provisioning-restricted'; westeurope = 'visible-provisioning-restricted'
+        swedencentral = 'available'; germanywestcentral = 'available'; francecentral = 'error'; eastus2 = 'available'
+    }
+    Reset-Fake -Sql $refused -NoChatModel @('eastus2')
+    $run = Invoke-Script 'preflight.ps1'
+    Test-Case 'Visible, as recorded for uksouth, fails with Azure''s reason' {
+        $run.Exit -eq 1 -and
+        $run.Output -like "*FAIL  Azure SQL : this subscription may not create a server in uksouth. Azure says Visible: Subscriptions are restricted from provisioning in this region.*'Service and subscription limits'.*"
+    }
+    Test-Case 'it then names the candidate regions where Azure SQL is Available, and whether both models are offered there' {
+        $line = @($run.Output -split "`n" | Where-Object { $_ -like 'INFO  Azure SQL elsewhere : Available to this subscription in:*' }) | Select-Object -First 1
+        $line -and $line -like '*swedencentral (both models as Global Standard)*' -and $line -like '*eastus2 (not both models as Global Standard)*' -and
+        $line -like '*germanywestcentral (its name is too long for the Cosmos DB account''s)*' -and
+        $line -notlike '*ukwest*' -and $line -notlike '*northeurope*' -and $line -notlike '*francecentral*'
+    }
+    Test-Case 'a candidate whose capabilities can''t be read is named apart, not as open' {
+        $run.Output -like '*INFO  Azure SQL elsewhere : could not be read for: francecentral*'
+    }
+    Test-Case 'it changes nothing and prints no id while it looks' {
+        (Get-AzChanges).Count -eq 0 -and (Test-NothingPrinted $run.Text) -and (Test-SubscriptionNamed)
+    }
+
+    Reset-Fake -Location 'northeurope' -Sql $refused
+    $run = Invoke-Script 'preflight.ps1'
+    Test-Case 'Visible with the other recorded reason, for northeurope, fails with that reason' {
+        $run.Exit -eq 1 -and $run.Output -like '*FAIL  Azure SQL : this subscription may not create a server in northeurope. Azure says Visible: Provisioning is restricted in this region.*'
+    }
+
+    Reset-Fake -Sql @{ uksouth = 'error'; swedencentral = 'available' }
+    $run = Invoke-Script 'preflight.ps1'
+    Test-Case 'a capabilities call that fails is a FAIL, never a pass, and the candidates are still checked' {
+        $run.Exit -eq 1 -and $run.Output -like '*FAIL  Azure SQL : its capabilities in uksouth could not be read*' -and
+        $run.Output -like '*Available to this subscription in: swedencentral (both models as Global Standard)*' -and (Test-NothingPrinted $run.Text)
+    }
+
+    Reset-Fake -Sql @{ uksouth = 'other' }
+    $run = Invoke-Script 'preflight.ps1'
+    Test-Case 'any status other than Available fails, even without a reason' {
+        $run.Exit -eq 1 -and $run.Output -like '*FAIL  Azure SQL : this subscription may not create a server in uksouth. Azure says Default, with no reason given*' -and
+        $run.Output -like "*Available in none of: uksouth, ukwest*Service and subscription limits*"
+    }
+
+    Reset-Fake -Location 'swedencentral' -Sql $refused
+    $run = Invoke-Script 'preflight.ps1'
+    Test-Case 'with location swedencentral, Available as recorded, it passes, and checks the providers against Sweden Central' {
+        $run.Exit -eq 0 -and $run.Output -like '*PASS  Region : swedencentral (Sweden Central)*' -and
+        $run.Output -like '*PASS  Azure SQL : this subscription may create a server in swedencentral (Available)*' -and
+        $run.Output -like '*Resource providers in swedencentral*' -and $run.Output -like '*PASS  Microsoft.Sql*' -and
+        $run.Output -like '*Models (Global Standard, swedencentral)*' -and
+        @($global:DeployFake.AzCalls | Where-Object { ($_ -join ' ') -like 'cognitiveservices model list --location swedencentral *' }).Count -eq 1
+    }
+
+    Reset-Fake -Location 'swedencentral' -Sql $refused -ProviderLocations @('UK South', 'UK West')
+    $run = Invoke-Script 'preflight.ps1'
+    Test-Case 'a resource type not offered in the chosen region fails, named by the region''s display name' {
+        $run.Exit -eq 1 -and $run.Output -like '*FAIL  Microsoft.App : not offered in Sweden Central: managedEnvironments, containerApps, jobs*'
+    }
+
+    Reset-Fake -Location 'westus9'
+    $run = Invoke-Script 'preflight.ps1'
+    Test-Case 'a location that isn''t one of the subscription''s regions fails, and the providers are checked for registration only' {
+        $run.Exit -eq 1 -and $run.Output -like "*FAIL  Region : westus9 isn't a region this subscription can use*" -and
+        $run.Output -like '*WARN  Microsoft.Sql : registered; whether it is offered in the region is unknown*'
+    }
+
+    Reset-Fake -Location 'germanywestcentral' -Sql @{ germanywestcentral = 'available' }
+    $run = Invoke-Script 'preflight.ps1'
+    Test-Case 'a region whose name makes the Cosmos DB account''s name too long fails before anything is planned' {
+        $run.Exit -eq 1 -and $run.Output -like '*FAIL  Names : the Cosmos DB account''s name would have 49 characters in germanywestcentral, and Cosmos DB allows 44. Choose a region whose name has 13 characters or fewer*'
+    }
+
+    Reset-Fake -SkuRestricted @('ContentSafety') -SkuMissing @('FormRecognizer')
+    $run = Invoke-Script 'preflight.ps1'
+    Test-Case 'a SKU restricted for the subscription, or not offered, in the region fails' {
+        $run.Exit -eq 1 -and $run.Output -like '*FAIL  Content Safety S0 : restricted for this subscription in uksouth: NotAvailableForSubscription*' -and
+        $run.Output -like '*FAIL  Document Intelligence F0 : not offered in uksouth*' -and $run.Output -like '*PASS  Foundry S0*'
+    }
+
+    Reset-Fake -AzFail @('cognitiveservices account list-skus*')
+    $run = Invoke-Script 'preflight.ps1'
+    Test-Case 'SKUs that can''t be read fail, rather than pass' { $run.Exit -eq 1 -and $run.Output -like '*FAIL  Content Safety S0 : the SKUs could not be read*' }
+
+    Reset-Fake -Location 'swedencentral' -Sql $refused -Groups @($ukGroup)
+    $run = Invoke-Script 'preflight.ps1'
+    Test-Case 'a workload deployed in another region fails the check, and says how to put it right' {
+        $run.Exit -eq 1 -and $run.Output -like '*FAIL  The workload is deployed in another region : it is in uksouth, but tenant.local.json names swedencentral. Tear it down with location set to uksouth*'
+    }
+
     Write-Host 'Guard.ps1'
 
     Test-Case 'Protect-Output hides ids, users, hosts, IP addresses and this workload''s names, and keeps the rest' {
@@ -953,9 +1211,10 @@ try {
         -not ($hidden | Where-Object { -not (Test-NoIdPart $_) })
     }
 
-    Test-Case 'the example pin file has both fields and holds no real id' {
+    Test-Case 'the example pin file has both ids, the default region, and holds no real id' {
         $example = Get-Content (Join-Path $repo 'infra/entra/tenant.local.json.example') -Raw | ConvertFrom-Json
-        $example.tenantId -eq '00000000-0000-0000-0000-000000000000' -and $example.subscriptionId -eq '00000000-0000-0000-0000-000000000000'
+        $example.tenantId -eq '00000000-0000-0000-0000-000000000000' -and $example.subscriptionId -eq '00000000-0000-0000-0000-000000000000' -and
+        $example.location -eq 'uksouth'
     }
 
     if (-not (Get-Command git -CommandType Application -ErrorAction SilentlyContinue)) {
@@ -974,9 +1233,9 @@ try {
 }
 finally {
     Remove-Item -Recurse -Force $work
-    foreach ($name in 'az', 'terraform', 'Get-PlanKey', 'dotnet', 'git', 'New-NotInstalled') { Remove-Item "Function:\$name" -ErrorAction SilentlyContinue }
-    Remove-Variable DeployFake -Scope Global -ErrorAction SilentlyContinue
-    foreach ($name in 'ARM_SUBSCRIPTION_ID', 'ARM_TENANT_ID', 'TF_VAR_subscription_id') {
+    foreach ($name in 'az', 'terraform', 'Get-PlanKey', 'dotnet', 'git', 'New-NotInstalled', 'Invoke-RestMethod', 'Test-RetailPriceRequest', 'Get-RetailPriceAnswer') { Remove-Item "Function:\$name" -ErrorAction SilentlyContinue }
+    foreach ($name in 'DeployFake', 'RecordedRetailPrices', 'RetailPriceRequests', 'RetailPricesDown') { Remove-Variable $name -Scope Global -ErrorAction SilentlyContinue }
+    foreach ($name in 'ARM_SUBSCRIPTION_ID', 'ARM_TENANT_ID', 'TF_VAR_subscription_id', 'TF_VAR_location') {
         Remove-Item "env:$name" -ErrorAction SilentlyContinue
     }
 }

@@ -160,7 +160,7 @@ This follows Microsoft's documentation but has not been tested against a live de
 
 ## Deploy to Azure
 
-> **Cost warning.** API Management Basic v2 costs about £3.76 a day (£0.157 an hour) for as long as it exists, with or without traffic. Tear down after each session. The rest of the demo profile uses free tiers or is billed only when used.
+> **Cost warning.** API Management Basic v2 costs about £3.76 a day (£0.157 an hour) in UK South for as long as it exists, with or without traffic, and more in some regions: about £4.94 a day in Sweden Central. Tear down after each session. The rest of the demo profile uses free tiers or is billed only when used. The amounts in these pages are UK South's unless they say otherwise; the scripts read the price for your region from Azure's public price list.
 
 **What protects a session, and what doesn't.** Cost Management data lags actual use by several hours, sometimes a day. The £20 budget alerts, and the manual check of Cost Management that stops a session past £10 spent, therefore can't protect a single session: by the time they see the spend, the session is over. What does work within a session is listed below. The Terraform builds the budget and the first three, but none of them has yet been checked on Azure.
 - **The model quotas:** low tokens-a-minute limits on both Foundry deployments.
@@ -169,7 +169,9 @@ This follows Microsoft's documentation but has not been tested against a live de
 - **Teardown the same day:** API Management's charge is by the hour, whatever the traffic.
 - **The evaluation's own check:** `infra/deploy/evaluate.ps1` prices each run before it starts, and refuses one that would take the spend past £10. It counts the spend from API Management's hours and the estimates of earlier runs, not from Cost Management.
 
-**Where the data goes.** The model deployments are Global Standard. The Foundry resource is in UK South, but Global Standard may process prompts and replies in any Azure region, outside the UK included. There is no UK data zone, and regional Standard in the UK isn't offered for these models. The documents, customers, orders and tickets in this repository are synthetic, written for it. Don't send real personal data to this deployment.
+**The region.** Every resource goes to one region, the `location` in `infra/entra/tenant.local.json`, which git ignores; without it, `uksouth`. It is set there only: the scripts give Terraform the same value, and the location policy allows only that region. Choose one that Azure SQL lets your subscription create a server in, and that offers both models as Global Standard: the preflight checks both, and names regions that do when yours doesn't. Some subscriptions can't create a server in some regions: the one used for the first session could in Sweden Central but not in UK South ([Running on Azure](docs/azure-run.md)). A name in that region must also fit: Cosmos DB allows 44 characters, which rules out regions whose name is longer than 13 characters.
+
+**Where the data goes.** Data at rest stays in the chosen region. The model deployments are Global Standard, so Microsoft may process prompts and replies in any Azure region, outside the chosen one and outside the UK included. There is no UK data zone, and regional Standard in the UK isn't offered for these models. The documents, customers, orders and tickets in this repository are synthetic, written for it. Don't send real personal data to this deployment.
 
 **Terraform defines every Azure resource.** The PowerShell 7 scripts in `infra/deploy` do only what Terraform can't or shouldn't: they guard the tenant, the subscription and the spending limit, check before a deploy, run the jobs, verify, collect evidence and clean up ([decision 29](docs/adr/0029-terraform-and-powershell.md)). The one exception for now is the Terraform state storage, which `bootstrap-state.ps1` creates itself. It moves into Terraform after the first Azure session ([issue 55](https://github.com/NEXAARIS-LABS/agentic-ai-on-azure-dotnet/issues/55)).
 
@@ -194,21 +196,21 @@ az cognitiveservices account list --query "[?kind=='FormRecognizer' && sku.name=
 az cosmosdb list --query "[?enableFreeTier].{name:name, group:resourceGroup}" --output table
 ```
 
-An empty table means the free tier is available. When a deploy finishes, or stops part-way, it prints the time, the £3.76 a day warning and the exact teardown commands.
+An empty table means the free tier is available. When a deploy finishes, or stops part-way, it prints the time, the cost warning and the exact teardown commands.
 
 Terraform is given the subscription explicitly, and applies only a plan you have saved and read. Everything the scripts print has ids, domains, user names and resource names hidden.
 
-1. **Pin the subscription.** Make the Visual Studio Enterprise subscription the CLI's default, then write its id next to the tenant id. Git ignores the file.
+1. **Pin the subscription and the region.** Make the Visual Studio Enterprise subscription the CLI's default, then write its id and the region next to the tenant id. Git ignores the file.
 
    ```powershell
    az account list --query "[].name" --output tsv
    az account set --subscription "<the Visual Studio Enterprise subscription's name>"
    $account = az account show | ConvertFrom-Json
-   @{ tenantId = $account.tenantId; subscriptionId = $account.id } | ConvertTo-Json | Set-Content infra/entra/tenant.local.json
+   @{ tenantId = $account.tenantId; subscriptionId = $account.id; location = 'uksouth' } | ConvertTo-Json | Set-Content infra/entra/tenant.local.json
    git check-ignore infra/entra/tenant.local.json   # prints the path: git ignores it
    ```
 
-   **Check:** `pwsh infra/deploy/preflight.ps1` prints "The tenant and the default subscription match tenant.local.json", then PASS for each check. It only reads.
+   **Check:** `pwsh infra/deploy/preflight.ps1` prints "The tenant and the default subscription match tenant.local.json", then PASS for each check. It only reads. If it fails on Azure SQL, it names regions where the server can be created: change `location` and run it again.
 2. **Publish the images.** In GitHub, run the **Images** workflow on `main` (Actions, Images, Run workflow). It builds the web app, the API, the MCP server, the indexer, the migrator and Data API builder, and publishes them to GitHub Container Registry, tagged with the commit. The first time, make each of the six packages public in the organisation's package settings, or Container Apps can't pull them. They hold no secret.
 3. **Set the variables** for this PowerShell session. They stay in the session, not in a file.
 
