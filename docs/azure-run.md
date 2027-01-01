@@ -68,7 +68,7 @@ The order that worked was to delete both resources first, then make a fresh dest
   - **The safety check:** the provider's check on the resource group stays on, so anything else left in the group still stops the destroy.
   - **After a failed destroy:** `teardown.ps1` now says that the saved plan has been deleted and a fresh plan is needed.
   - **Not yet tried on Azure:** see [Must confirm on Azure](#must-confirm-on-azure).
-- **The region** ([pull request PRNUM](https://github.com/NEXAARIS-LABS/agentic-ai-on-azure-dotnet/pull/PRNUM)). The deploy was limited to UK South, and the preflight didn't check whether the subscription may create an Azure SQL server there.
+- **The region** ([pull request 100](https://github.com/NEXAARIS-LABS/agentic-ai-on-azure-dotnet/pull/100)). The deploy was limited to UK South, and the preflight didn't check whether the subscription may create an Azure SQL server there.
   - **The setting:** the region is `location` in the git-ignored `tenant.local.json`, `uksouth` if it names none. Every resource, the names, the location policy and the price estimates follow it.
   - **The check:** the preflight reads the SQL capabilities API and fails on anything but Available, before anything is created, with Azure's reason and the regions from a short list where the server can be created. It also checks the AI services SKUs, both models and that the longest name fits.
   - **Not yet tried on Azure:** see [Must confirm on Azure](#must-confirm-on-azure).
