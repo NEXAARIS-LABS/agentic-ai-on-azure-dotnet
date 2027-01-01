@@ -41,7 +41,7 @@ This is not an assessment against any standard, and not a certification. For det
 | Classification | Not covered | Microsoft Purview is described, not deployed ([security page](security.md#data-governance), [issue 78](https://github.com/NEXAARIS-LABS/agentic-ai-on-azure-dotnet/issues/78)) |
 | A user's rights over their data | Not covered | No export or deletion of a user's data ([issue 78](https://github.com/NEXAARIS-LABS/agentic-ai-on-azure-dotnet/issues/78)) |
 | Rows filtered per user | Not covered | Every user with `Chat.DocumentsAndData` can ask about every customer's rows ([issue 65](https://github.com/NEXAARIS-LABS/agentic-ai-on-azure-dotnet/issues/65)) |
-| Data residency | Partly covered | The policy initiative allows only UK South and UK West, but has never been deployed. The Azure models are Global Standard deployments, so prompts may be processed in any geography where the model is deployed ([models in Azure](production-readiness.md#models-in-azure)) |
+| Data residency | Partly covered | The policy initiative allows only the region the deployment is made in, set by `location` in `infra/entra/tenant.local.json` (`uksouth` by default), and data at rest stays there. It has never been deployed. The Azure models are Global Standard deployments, so prompts may be processed in any geography where the model is deployed ([models in Azure](production-readiness.md#models-in-azure)) |
 | Sample data | Covered | The documents and rows are synthetic ([`samples`](../samples)) |
 
 ## Model

@@ -45,6 +45,7 @@ param(
 Assert-Terraform
 # Teardown must work even if the spending limit has been reached or turned off, so it checks only the pins.
 Assert-AllowedSubscription -Cleanup
+Assert-DeployedRegion
 
 $planFile = "$DeployProfile.destroy.tfplan"
 

@@ -1,0 +1,7 @@
+{
+  "name": "northeurope",
+  "supportedServerVersions": [],
+  "supportedManagedInstanceVersions": [],
+  "status": "Visible",
+  "reason": "Provisioning is restricted in this region."
+}

@@ -17,7 +17,7 @@ Every command for one session, in order: what you should see after each, and rou
 
 Steps without a mark only read, or change nothing outside this computer. From step 10 until step 22, API Management is billed by the hour whatever you run, so every minute in between costs about £0.003.
 
-> **Cost.** API Management Basic v2 costs about £3.76 a day (£0.157 an hour) from the apply until the teardown, with or without traffic. The rest is free tiers or pennies, apart from the evaluation, which section 5 prices before each run. This runbook plans for about £7 a session, and stops at £20 whatever is left to run. Tear down the same day.
+> **Cost.** API Management Basic v2 costs about £3.76 a day (£0.157 an hour) in UK South from the apply until the teardown, with or without traffic, and more in some regions: about £4.94 a day (£0.206 an hour) in Sweden Central. The amounts in this runbook are UK South's; the scripts read the price for `location` in `tenant.local.json`. The rest is free tiers or pennies, apart from the evaluation, which section 5 prices before each run. This runbook plans for about £7 a session, and stops at £20 whatever is left to run. Tear down the same day.
 
 **The times are estimates.** None of these steps has run on Azure yet. The first session records the real times in [Running on Azure](azure-run.md). Without the evaluation, a session should take about 1½ to 2½ hours, which is £0.25 to £0.40 of API Management.
 
@@ -144,16 +144,19 @@ $account = az account show --output json | ConvertFrom-Json
 
 The preflight (step 7) makes the same comparison and refuses to go on if they differ.
 
-### Pin the subscription, the first time only
+### Pin the subscription and the region, the first time only
 
-The deploy scripts change only the subscription named in `infra/entra/tenant.local.json`. Git ignores that file, so the ids in it are never committed. It holds two ids, in this format:
+The deploy scripts change only the subscription named in `infra/entra/tenant.local.json`, and put every resource in its `location`. Git ignores that file, so the ids in it are never committed. It holds two ids and the region, in this format:
 
 ```json
 {
   "tenantId": "<your tenant id>",
-  "subscriptionId": "<the Visual Studio Enterprise subscription's id>"
+  "subscriptionId": "<the Visual Studio Enterprise subscription's id>",
+  "location": "uksouth"
 }
 ```
+
+`location` is a region's name as Azure spells it, in lower case with no spaces, such as `uksouth` or `swedencentral`. Without it, the region is `uksouth`. It is set only here: the scripts give Terraform the same value, and the location policy allows only that region. Changing it while the workload is deployed stops the scripts: tear down first. Choose a region where Azure SQL lets your subscription create a server, which the preflight checks, and keep in mind that API Management's price differs between regions.
 
 `tenantId` is already there from the Entra ID setup. This writes `subscriptionId` from the CLI's selected subscription, which step 4 chose, and keeps the rest of the file. It writes nothing if the CLI is signed in to another tenant, and it prints no id:
 
@@ -195,6 +198,8 @@ $env:TF_VAR_entra_client_ids = $ids | ConvertTo-Json -Compress
 
 `TF_VAR_evaluation_session` lets the two test clients ask, which `verify.ps1` and the evaluation need, and raises the limits for this session only. The deployment is torn down the same day, so it is never left on.
 
+Don't set `TF_VAR_location`: the scripts set it from `location` in `tenant.local.json`, and stop if it is already set to something else.
+
 ### If the preflight fails
 
 Every FAIL line says what it found and what it needs. Nothing has been created, so fix the cause and run step 7 again.
@@ -204,10 +209,14 @@ Every FAIL line says what it found and what it needs. Nothing has been created, 
 | A tool, under **Tools** | The tool is missing, or older than the version in the table above | Install or update it, open a new window so that `PATH` is read again, and start from step 3 |
 | **Tenant and subscription** | The CLI isn't signed in to the pinned tenant, its default subscription isn't the pinned one, or the subscription isn't a Visual Studio subscription with its spending limit on. The detail says which | Steps 3 and 4 again. The scripts deploy only where a spending limit stops the services, so don't change the check. The other checks are skipped until this passes |
 | **Your role** | You aren't an Owner of the subscription, which the deploy needs to create role assignments and the policy definition | Use an account that is an Owner, or ask the subscription's owner for the role |
-| A provider, under **Resource providers** | The provider isn't registered in the subscription, or doesn't offer a resource type in UK South | The detail prints the `az provider register` command to run. Registering is free. If a type isn't offered in UK South, don't move the deployment: the models need UK South, and the location policy allows only the UK regions ([decision 27](adr/0027-deployment-and-region.md)) |
+| **Region** | `location` in `tenant.local.json` isn't a region this subscription can use, or its name is too long for the Cosmos DB account's name | Change `location`. `az account list-locations --query "[].name" --output tsv` lists the regions |
+| **Azure SQL** | The subscription may not create a server in the region, or whether it may couldn't be read | The line gives Azure's reason, and the line after it names regions where it can. Change `location` to one that also offers both models, and run step 7 again. To stay in the region, ask for an exception with a support request of the type "Service and subscription limits" ([decision 27](adr/0027-deployment-and-region.md)) |
+| A provider, under **Resource providers** | The provider isn't registered in the subscription, or doesn't offer a resource type in the region | The detail prints the `az provider register` command to run. Registering is free. If a type isn't offered in the region, choose another `location` |
+| **AI services SKUs** | The region doesn't offer a SKU the deployment uses, or the subscription may not use it there | Choose another `location` |
+| **The workload is deployed in another region** | A deployment from an earlier session is in a different region from `location` | Set `location` back to the region the line names and tear down, then change it |
 | A tier, under **Free tiers** | The subscription already has the one free AI Search service, Document Intelligence F0 account or free Cosmos DB account it may have, or all 10 free Azure SQL databases are in use | Find them with the commands in the README's [Deploy to Azure](../README.md#deploy-to-azure). Delete one that is no longer needed, or don't deploy to this subscription |
 | A check that "didn't answer within" a number of seconds | A tool, or an Azure CLI call, didn't answer in time and was stopped. A tool is given 10 seconds, or `-TimeoutSeconds`, and an Azure CLI call 30, or `-AzureTimeoutSeconds`. After an Azure CLI call times out, the Azure checks left are skipped, because each would wait as long again | The detail gives the likely cause. For the Azure CLI it is usually a slow or blocked network, or a sign-in that needs renewing: check the connection and any proxy, run `az account show` to see whether it answers, and sign in again with `az login` if it asks |
-| A model, under **Models** | The model isn't offered as Global Standard in UK South, or the free quota is less than the deployment needs | Check the quotas in the Foundry portal for UK South. A WARN that the quota wasn't found means the same check, by hand |
+| A model, under **Models** | The model isn't offered as Global Standard in the region, or the free quota is less than the deployment needs | Check the quotas in the Foundry portal for the region. A WARN that the quota wasn't found means the same check, by hand |
 
 ## 2. Deploy
 
@@ -289,11 +298,12 @@ The rate-limit check in step 16 leaves the documents and data test client thrott
 ```powershell
 $rg = terraform -chdir=infra/terraform output -raw resource_group_name
 az policy state summarize --resource-group $rg --query "results.{nonCompliantResources:nonCompliantResources, nonCompliantPolicies:nonCompliantPolicies}" --output json
-# A storage account that breaks only the public blob access policy: it has every mandatory tag, a UK region and no
+# A storage account that breaks only the public blob access policy: it has every mandatory tag, the workload's region and no
 # shared keys, so no other policy refuses it. Prints True only if the refusal names that policy. The error itself holds
 # ids, so it stays in $refusal and isn't printed.
+$location = (Get-Content infra/entra/tenant.local.json -Raw | ConvertFrom-Json).location ?? 'uksouth'
 $name = "stdeny$(Get-Random -Minimum 100000 -Maximum 999999)"
-$refusal = az storage account create --name $name --resource-group $rg --location uksouth --sku Standard_LRS `
+$refusal = az storage account create --name $name --resource-group $rg --location $location --sku Standard_LRS `
     --allow-blob-public-access true --allow-shared-key-access false `
     --tags app=agenticai env=demo criticality=low costcenter=demo opsteam=demo --only-show-errors 2>&1 | Out-String
 $refusal -match 'RequestDisallowedByPolicy' -and $refusal -match '4fa4b6c0-31ca-4c0d-b10d-24b96f62a751|deny-public-blob-access'
@@ -317,7 +327,7 @@ A new deployment's compliance can take up to 30 minutes to appear. If the counts
 pwsh infra/deploy/cost.ps1 -AppliedAt '<the time step 10 started, for example 2026-12-10 10:05>' -RunEstimates <the estimates so far, for example 0.22,0.10>
 ```
 
-It reads only. It shows Cost Management's total for the resources tagged `app = agenticai`, by service, then "Spend so far, for the limits: £…": the larger of that total, and the hours since step 10 at £0.157 plus the estimates. **Cost Management data lags actual use by several hours, sometimes a day,** so on the day the second figure is usually the larger. If Cost Management refuses the query, the script shows the portal steps and the second figure alone: take the larger of that and the portal's total.
+It reads only. It shows Cost Management's total for the resources tagged `app = agenticai`, by service, then "Spend so far, for the limits: £…": the larger of that total, and the hours since step 10 at API Management's price in the region plus the estimates. **Cost Management data lags actual use by several hours, sometimes a day,** so on the day the second figure is usually the larger. If Cost Management refuses the query, the script shows the portal steps and the second figure alone: take the larger of that and the portal's total.
 - **Don't start a run** if the spend so far plus its estimate passes £10. `evaluate.ps1` refuses it.
 - **At £20, tear down at once** (step 20), whatever is left to run.
 
@@ -388,7 +398,7 @@ That is about **£0.01 a question on the default path.** `evaluate.ps1` uses the
 
 **What may be left, and what it costs:**
 - **The state storage:** pennies a month. It keeps the state between sessions. To remove it: **[Azure]** `pwsh infra/deploy/bootstrap-state.ps1 -Remove`. The script creates it itself, not Terraform; moving it into Terraform after the first session is [issue 55](https://github.com/NEXAARIS-LABS/agentic-ai-on-azure-dotnet/issues/55).
-- **The Key Vault:** soft-deleted for 90 days and can't be purged. It costs nothing, and the next deploy recovers it.
+- **The Key Vault:** soft-deleted for 90 days and can't be purged. It costs nothing, and the next deploy in the same region recovers it. The names include the region, so **after changing `location`** the next deploy makes a new vault, and the old one stays soft-deleted under its old name until Azure removes it. `leftovers.ps1` then reports it as another soft-deleted Key Vault with a similar name.
 - **The app registrations:** free, and kept for local use. **[Entra]** `pwsh infra/entra/teardown.ps1` removes them.
 
 **The next day:** run `pwsh infra/deploy/cost.ps1 -Since <the session's date, for example 2026-12-10>` and note the total. Cost data lags by several hours, sometimes a day, so run it again the day after if the total is still growing. It goes in [Running on Azure](azure-run.md) as the session's cost.

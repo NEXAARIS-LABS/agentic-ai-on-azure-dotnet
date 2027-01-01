@@ -4,7 +4,7 @@ This page shows how the Terraform follows Microsoft's [Cloud Adoption Framework]
 
 ## Naming
 
-Names follow the framework's [recommended components](https://learn.microsoft.com/azure/cloud-adoption-framework/ready/azure-best-practices/resource-naming): type, workload, environment, region and instance. For example, `rg-agenticai-demo-uksouth-001`. The deployment profile takes the place of the environment. Names that must be unique across Azure end with a short code, and storage accounts leave out the region because they allow only 24 characters. The [naming module](../infra/terraform/modules/naming/main.tf) builds the names.
+Names follow the framework's [recommended components](https://learn.microsoft.com/azure/cloud-adoption-framework/ready/azure-best-practices/resource-naming): type, workload, environment, region and instance. For example, `rg-agenticai-demo-uksouth-001` in the default region. The deployment profile takes the place of the environment. Names that must be unique across Azure end with a short code, and storage accounts leave out the region because they allow only 24 characters. The [naming module](../infra/terraform/modules/naming/main.tf) builds the names.
 
 ## Tags
 
@@ -23,7 +23,7 @@ The [list of tag names](../infra/terraform/modules/tags/mandatory-tags.json) is 
 ## Resource organisation
 
 - Each profile has its own resource group and its own Terraform state.
-- **demo** is for free and consumption tiers, apart from API Management Basic v2 and Content Safety S0. It uses the free tiers of AI Search, Document Intelligence, Cosmos DB and Azure SQL, and a consumption-only Container Apps environment, all in UK South ([decision 27](adr/0027-deployment-and-region.md)). **secure** is meant for private endpoints and a virtual network, but they aren't built. It uses paid tiers and turns off public access. It is validate-only: the virtual network, private endpoints and private DNS are documented, not built in Terraform, and never deployed ([issue 58](https://github.com/NEXAARIS-LABS/agentic-ai-on-azure-dotnet/issues/58)).
+- **demo** is for free and consumption tiers, apart from API Management Basic v2 and Content Safety S0. It uses the free tiers of AI Search, Document Intelligence, Cosmos DB and Azure SQL, and a consumption-only Container Apps environment, all in one region, UK South unless set otherwise ([decision 27](adr/0027-deployment-and-region.md)). **secure** is meant for private endpoints and a virtual network, but they aren't built. It uses paid tiers and turns off public access. It is validate-only: the virtual network, private endpoints and private DNS are documented, not built in Terraform, and never deployed ([issue 58](https://github.com/NEXAARIS-LABS/agentic-ai-on-azure-dotnet/issues/58)).
 - Policy is a separate Terraform configuration with its own state. It is assigned to the workload's resource group, so it can be tried with rights over that group alone. **A real landing zone assigns these policies at management group level**, where every subscription inherits them and a workload team can't remove them. The rules about resource groups themselves, their tags and their regions, only work there, so they are left out of the resource group assignment.
 
 ## Access
@@ -45,7 +45,7 @@ The [policy initiative](../infra/policy/main.tf) uses Azure's built-in definitio
 | Rule | Effect |
 |---|---|
 | Resources have every mandatory tag | Deny |
-| Resources are in UK South or UK West | Deny |
+| Resources are in the region the workload is deployed in | Deny |
 | Storage accounts do not allow public blob access | Deny |
 | Storage accounts do not allow shared key access | Deny |
 | SQL servers have Microsoft Entra-only authentication | Deny |

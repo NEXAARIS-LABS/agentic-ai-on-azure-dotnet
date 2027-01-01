@@ -6,7 +6,8 @@ infra/terraform/backend.hcl, which git ignores.
 
 .DESCRIPTION
 Makes the same checks as deploy.ps1 first. Then it creates, unless they already exist:
-- a resource group for the state, tagged like the workload with env=state;
+- a resource group for the state, tagged like the workload with env=state, in the region in tenant.local.json. One
+  that already exists is found by its tags and kept, in whatever region it was made;
 - a storage account with no keys (shared key access off), no public blob access, TLS 1.2, locally redundant, with
   blob versioning and 7 days of soft delete so that a bad write to the state can be undone;
 - the Storage Blob Data Contributor role on it for you, so Terraform can sign in with Entra ID;
@@ -44,13 +45,31 @@ Assert-AllowedSubscription -Cleanup:$Remove
 # The account name must be unique across Azure, so it ends with a hash of the subscription id: the id can't be read
 # back from it.
 $hash = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([Text.Encoding]::UTF8.GetBytes("$script:PinnedSubscription-state"))).ToLowerInvariant()
-$resourceGroup = "rg-$script:Workload-state-$script:Location-001"
 $account = "st$($script:Workload)state$($hash.Substring(0, 6))"
 $container = 'tfstate'
 $backend = Join-Path $script:DeployRoot 'infra/terraform/backend.hcl'
 
+# The state storage is found by its tags, in whatever region it was made, because its account name has no region in
+# it: a second one, made in another region, would clash with it. A new one goes to the region in tenant.local.json.
+$tagged = @(Invoke-Az -Arguments @('group', 'list', '--tag', "app=$script:Workload"))
+$stateGroups = @($tagged | Where-Object { (Get-Tag $_ 'env') -eq 'state' })
+if ($stateGroups.Count -gt 1) {
+    throw 'More than one resource group is tagged as the Terraform state (app=agenticai, env=state). Keep one, then try again. Nothing was changed.'
+}
+if ($stateGroups.Count -eq 1) {
+    $resourceGroup = "$($stateGroups[0].name)"
+    $stateLocation = if ($stateGroups[0].PSObject.Properties['location'] -and "$($stateGroups[0].location)") { "$($stateGroups[0].location)" } else { $script:Location }
+    if ($stateLocation -ne $script:Location) {
+        Write-Host "The Terraform state stays where it was made, in $stateLocation. The workload goes to $($script:Location). To keep the state in the same region, remove it with -Remove while nothing is deployed, then run this again."
+    }
+}
+else {
+    $resourceGroup = "rg-$script:Workload-state-$script:Location-001"
+    $stateLocation = $script:Location
+}
+
 if ($Remove) {
-    $workloadGroups = @(Invoke-Az -Arguments @('group', 'list', '--tag', "app=$script:Workload") | Where-Object { (Get-Tag $_ 'env') -ne 'state' })
+    $workloadGroups = @($tagged | Where-Object { (Get-Tag $_ 'env') -ne 'state' })
     if ($workloadGroups.Count -gt 0) {
         throw 'The workload is still deployed. Tear it down first with teardown.ps1, because its state is kept here. Nothing was changed.'
     }
@@ -77,7 +96,7 @@ $tags = @("app=$script:Workload", 'env=state', 'criticality=low', "costcenter=$C
 
 if (-not (Invoke-Az -Arguments @('group', 'exists', '--name', $resourceGroup))) {
     if ($PSCmdlet.ShouldProcess('a resource group for the Terraform state', 'Create')) {
-        Invoke-Az -Arguments (@('group', 'create', '--name', $resourceGroup, '--location', $script:Location, '--tags') + $tags) | Out-Null
+        Invoke-Az -Arguments (@('group', 'create', '--name', $resourceGroup, '--location', $stateLocation, '--tags') + $tags) | Out-Null
         Write-Host 'Created the resource group for the Terraform state.'
     }
 }
@@ -90,7 +109,7 @@ if (-not $existing) {
     if ($PSCmdlet.ShouldProcess('a storage account for the Terraform state, with no keys and no public access', 'Create')) {
         $existing = Invoke-Az -Arguments (@(
                 'storage', 'account', 'create', '--name', $account, '--resource-group', $resourceGroup,
-                '--location', $script:Location, '--sku', 'Standard_LRS', '--kind', 'StorageV2', '--https-only', 'true',
+                '--location', $stateLocation, '--sku', 'Standard_LRS', '--kind', 'StorageV2', '--https-only', 'true',
                 '--min-tls-version', 'TLS1_2', '--allow-blob-public-access', 'false', '--allow-shared-key-access', 'false',
                 '--tags') + $tags)
         Write-Host 'Created the storage account for the Terraform state, with shared keys and public blob access off.'

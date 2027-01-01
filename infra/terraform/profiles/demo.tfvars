@@ -1,4 +1,4 @@
-# Free and consumption tiers, apart from API Management Basic v2, at about £3.76 a day while it exists, and Content
+# Free and consumption tiers, apart from API Management Basic v2, at about £3.76 a day in UK South while it exists, and Content
 # Safety S0, paid per check. Tear down the same day. The cost centre, the operations team, the image tag and the Entra
 # client ids come from TF_VAR_cost_center, TF_VAR_ops_team, TF_VAR_image_tag and TF_VAR_entra_client_ids.
 profile     = "demo"

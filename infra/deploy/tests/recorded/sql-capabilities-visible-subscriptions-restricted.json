@@ -1,0 +1,7 @@
+{
+  "name": "uksouth",
+  "supportedServerVersions": [],
+  "supportedManagedInstanceVersions": [],
+  "status": "Visible",
+  "reason": "Subscriptions are restricted from provisioning in this region. Please choose a different region. For exceptions to this rule please open a support request with Issue type of 'Service and subscription limits'."
+}

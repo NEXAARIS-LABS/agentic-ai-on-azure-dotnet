@@ -52,6 +52,11 @@ output "search_service" {
 output "document_intelligence" {
   description = "Azure Document Intelligence name."
   value       = "di-${local.suffix}-${local.unique}"
+
+  precondition {
+    condition     = length("di-${local.suffix}-${local.unique}") >= 2 && length("di-${local.suffix}-${local.unique}") <= 64
+    error_message = "Azure AI services account names allow 2 to 64 characters, and this one has ${length("di-${local.suffix}-${local.unique}")}. Choose a region with a shorter name."
+  }
 }
 
 output "sql_server" {
@@ -67,6 +72,11 @@ output "sql_database" {
 output "cosmos_account" {
   description = "Cosmos DB account name. It must be unique across Azure."
   value       = "cosmos-${local.suffix}-${local.unique}"
+
+  precondition {
+    condition     = length("cosmos-${local.suffix}-${local.unique}") >= 3 && length("cosmos-${local.suffix}-${local.unique}") <= 44
+    error_message = "Cosmos DB account names allow 3 to 44 characters, and this one has ${length("cosmos-${local.suffix}-${local.unique}")}. Choose a region with a shorter name."
+  }
 }
 
 output "storage_account" {
@@ -87,6 +97,11 @@ output "key_vault" {
 output "content_safety" {
   description = "Azure AI Content Safety account name, also its subdomain."
   value       = "cs-${local.suffix}-${local.unique}"
+
+  precondition {
+    condition     = length("cs-${local.suffix}-${local.unique}") >= 2 && length("cs-${local.suffix}-${local.unique}") <= 64
+    error_message = "Azure AI services account names allow 2 to 64 characters, and this one has ${length("cs-${local.suffix}-${local.unique}")}. Choose a region with a shorter name."
+  }
 }
 
 output "log_analytics" {
@@ -97,16 +112,31 @@ output "log_analytics" {
 output "application_insights" {
   description = "Application Insights name."
   value       = "appi-${local.suffix}"
+
+  precondition {
+    condition     = length("appi-${local.suffix}") >= 1 && length("appi-${local.suffix}") <= 260
+    error_message = "Application Insights names allow 1 to 260 characters, and this one has ${length("appi-${local.suffix}")}. Choose a region with a shorter name."
+  }
 }
 
 output "foundry" {
   description = "Foundry (Azure AI services) account name, also its subdomain, so it must be unique across Azure."
   value       = "aif-${local.suffix}-${local.unique}"
+
+  precondition {
+    condition     = length("aif-${local.suffix}-${local.unique}") >= 2 && length("aif-${local.suffix}-${local.unique}") <= 64
+    error_message = "Azure AI services account names allow 2 to 64 characters, and this one has ${length("aif-${local.suffix}-${local.unique}")}. Choose a region with a shorter name."
+  }
 }
 
 output "api_management" {
   description = "API Management name, also its host name, so it must be unique across Azure."
   value       = "apim-${local.suffix}-${local.unique}"
+
+  precondition {
+    condition     = length("apim-${local.suffix}-${local.unique}") >= 1 && length("apim-${local.suffix}-${local.unique}") <= 50
+    error_message = "API Management names allow 1 to 50 characters, and this one has ${length("apim-${local.suffix}-${local.unique}")}. Choose a region with a shorter name."
+  }
 }
 
 output "container_app_environment" {
@@ -127,4 +157,9 @@ output "container_app_job" {
 output "budget" {
   description = "Budget name."
   value       = "budget-${local.suffix}"
+
+  precondition {
+    condition     = length("budget-${local.suffix}") >= 1 && length("budget-${local.suffix}") <= 63
+    error_message = "Budget names allow 1 to 63 characters, and this one has ${length("budget-${local.suffix}")}. Choose a region with a shorter name."
+  }
 }

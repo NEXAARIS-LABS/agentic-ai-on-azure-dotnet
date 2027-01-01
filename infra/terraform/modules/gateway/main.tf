@@ -1,5 +1,5 @@
 # API Management Basic v2 in front of the API and the models (decision 28). It is billed by the hour for as long as it
-# exists, about £3.76 a day, whatever the traffic. Two APIs:
+# exists, about £3.76 a day in UK South, whatever the traffic. Two APIs:
 # - chat, in front of the API: a token for the API from Entra ID, a limit per user, and replies streamed as they come;
 # - models, in front of Foundry: only the API's and the indexer's managed identities, and the gateway's own managed
 #   identity to call Foundry. Chat completions have a token limit per minute, a daily token quota and a metric of the

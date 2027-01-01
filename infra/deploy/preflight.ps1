@@ -11,13 +11,20 @@ It reads only. It checks:
 - the same tenant and subscription guard as deploy.ps1, which also checks that the subscription is a
   Visual Studio one (its offer) with its spending limit on;
 - that you are an Owner of it, which creating role assignments and the policy definition needs;
-- that each resource provider is registered and offers its resource type in UK South;
+- that the region named as location in tenant.local.json (uksouth if it names none) is one the subscription can use,
+  and that Azure SQL lets this subscription create a server there: Microsoft.Sql/locations/<region>/capabilities must
+  say Available. Otherwise it prints Azure's reason and names the regions from a short list where it is Available,
+  and whether both models are offered there as Global Standard;
+- that each resource provider is registered and offers its resource type in that region;
+- that the region offers the Content Safety, Document Intelligence and Foundry SKUs the demo profile uses;
 - that the subscription's one free Cosmos DB account, free AI Search service and Document Intelligence F0 account
   aren't already used elsewhere, and that a free SQL database is still available;
-- that the chat and embedding models are offered as Global Standard in UK South, with enough quota left;
-- that nothing from an earlier session is still deployed or soft-deleted under a name the deploy needs.
+- that the chat and embedding models are offered as Global Standard in that region, with enough quota left;
+- that nothing from an earlier session is still deployed, in that region or another, or soft-deleted under a name the
+  deploy needs.
 
-Some things only a deploy can show, such as whether AI Search has free capacity in the region at that moment.
+Some things only a deploy can show, such as whether AI Search has free capacity in the region at that moment, or
+whether Cosmos DB and Container Apps have room for this subscription there.
 
 Each tool check may take -TimeoutSeconds, and each Azure CLI call -AzureTimeoutSeconds. A tool that doesn't answer
 in time is stopped and its check fails with the likely cause and what to do. An Azure CLI call that doesn't answer
@@ -60,6 +67,46 @@ function Write-Check([ValidateSet('PASS', 'WARN', 'FAIL', 'INFO')] [string] $Out
 
 function Test-InWorkload($Resource) {
     "$($Resource.id)" -match "/resourceGroups/rg-$($script:Workload)-[a-z]+-$($script:Location)-\d{3}/"
+}
+
+# Regions tried when Azure SQL refuses the one in tenant.local.json: Europe first, then a few elsewhere. The check reads
+# each one; nothing here says that a server can be created there, or that the models are offered.
+$script:CandidateRegions = @(
+    'uksouth', 'ukwest', 'northeurope', 'westeurope', 'swedencentral', 'francecentral', 'germanywestcentral',
+    'switzerlandnorth', 'norwayeast', 'polandcentral', 'italynorth', 'spaincentral', 'eastus2', 'westus3',
+    'canadacentral', 'centralindia', 'australiaeast', 'japaneast'
+)
+
+# The SKUs the demo profile deploys, as infra/terraform/profiles/demo.tfvars and the foundry module set them.
+$script:AccountSkus = @(
+    @{ Name = 'Content Safety'; Kind = 'ContentSafety'; Sku = 'S0' },
+    @{ Name = 'Document Intelligence'; Kind = 'FormRecognizer'; Sku = 'F0' },
+    @{ Name = 'Foundry'; Kind = 'AIServices'; Sku = 'S0' }
+)
+
+# Whether this subscription may create an Azure SQL server in a region, from the capabilities API: Status is Available,
+# Visible or another value Azure gives, with its reason, or $null if the answer couldn't be read.
+function Get-SqlCapability([string] $Region) {
+    $answer = Invoke-ArmGet -Path "/providers/Microsoft.Sql/locations/$Region/capabilities" -ApiVersion '2023-08-01' -AllowFailure
+    if (-not $answer -or -not $answer.PSObject.Properties['status']) { return [pscustomobject]@{ Status = $null; Reason = '' } }
+    $reason = if ($answer.PSObject.Properties['reason'] -and $answer.reason) { "$($answer.reason)".Trim() } else { '' }
+    return [pscustomobject]@{ Status = "$($answer.status)"; Reason = $reason }
+}
+
+# The length of the demo profile's Cosmos DB account name in a region, the longest name with the region in it, as the
+# naming module builds it. Cosmos DB allows 44 characters, and the module's check refuses a longer one at plan time.
+$script:CosmosNameLimit = 44
+function Get-CosmosNameLength([string] $Region) { "cosmos-$($script:Workload)-demo-$Region-001-0000".Length }
+
+# Whether both models are offered as Global Standard in a region, or $null if the list couldn't be read.
+function Test-ModelsOffered([string] $Region) {
+    $offered = Invoke-Az -AllowFailure -Arguments @('cognitiveservices', 'model', 'list', '--location', $Region)
+    if ($null -eq $offered) { return $null }
+    foreach ($name in $ChatModel, $EmbeddingModel) {
+        $found = @($offered | Where-Object { "$($_.model.name)" -eq $name -and @($_.model.skus | Where-Object { "$($_.name)" -eq 'GlobalStandard' }).Count -gt 0 })
+        if ($found.Count -eq 0) { return $false }
+    }
+    return $true
 }
 
 # What a tool prints, within the time limit: Found = $false if it isn't installed, Late = $true if it didn't answer in
@@ -159,7 +206,66 @@ else {
 }
 
 Write-Host ''
-Write-Host 'Resource providers in UK South'
+Write-Host "Region: $($script:Location)"
+# The regions the subscription can use, with the names the resource providers give them, such as "UK South".
+$regions = Invoke-ArmGet -Path '/locations' -ApiVersion '2022-12-01' -AllowFailure
+$region = if ($regions -and $regions.PSObject.Properties['value']) { @($regions.value | Where-Object { "$($_.name)" -eq $script:Location }) | Select-Object -First 1 } else { $null }
+$displayName = $null
+if (-not $regions) {
+    Write-Check FAIL 'Region' "the subscription's regions could not be read, so whether $($script:Location) is one of them is unknown"
+}
+elseif (-not $region) {
+    Write-Check FAIL 'Region' "$($script:Location) isn't a region this subscription can use. Set location in tenant.local.json to one that is: az account list-locations --query `"[].name`" --output tsv"
+}
+else {
+    $displayName = "$($region.displayName)"
+    Write-Check PASS 'Region' "$($script:Location) ($displayName), from location in tenant.local.json"
+}
+$cosmosLength = Get-CosmosNameLength $script:Location
+if ($cosmosLength -gt $script:CosmosNameLimit) {
+    $longest = $script:CosmosNameLimit - ($cosmosLength - $script:Location.Length)
+    Write-Check FAIL 'Names' "the Cosmos DB account's name would have $cosmosLength characters in $($script:Location), and Cosmos DB allows $($script:CosmosNameLimit). Choose a region whose name has $longest characters or fewer"
+}
+
+# Azure SQL can refuse to create a server in a region for some subscriptions, and says so only when asked, or when an
+# apply reaches the server. Only Available passes.
+$sql = Get-SqlCapability $script:Location
+if ($sql.Status -eq 'Available') {
+    Write-Check PASS 'Azure SQL' "this subscription may create a server in $($script:Location) (Available)"
+}
+else {
+    $detail = if ($null -eq $sql.Status) { "its capabilities in $($script:Location) could not be read, so whether this subscription may create a server there is unknown" }
+    elseif ($sql.Reason) { "this subscription may not create a server in $($script:Location). Azure says $($sql.Status): $($sql.Reason)" }
+    else { "this subscription may not create a server in $($script:Location). Azure says $($sql.Status), with no reason given" }
+    Write-Check FAIL 'Azure SQL' $detail
+
+    $open = [Collections.Generic.List[string]]::new()
+    $unread = [Collections.Generic.List[string]]::new()
+    foreach ($candidate in @($script:CandidateRegions | Where-Object { $_ -ne $script:Location })) {
+        $capability = Get-SqlCapability $candidate
+        if ($capability.Status -eq 'Available') {
+            $note = if ((Get-CosmosNameLength $candidate) -gt $script:CosmosNameLimit) { 'its name is too long for the Cosmos DB account''s' }
+            else {
+                $models = Test-ModelsOffered $candidate
+                if ($models -eq $true) { 'both models as Global Standard' } elseif ($models -eq $false) { 'not both models as Global Standard' } else { 'models not read' }
+            }
+            $open.Add("$candidate ($note)")
+        }
+        elseif ($null -eq $capability.Status) { $unread.Add($candidate) }
+    }
+    if ($open.Count -gt 0) {
+        Write-Check INFO 'Azure SQL elsewhere' "Available to this subscription in: $($open -join ', '). Set location in tenant.local.json to one with both models"
+    }
+    else {
+        Write-Check INFO 'Azure SQL elsewhere' "Available in none of: $($script:CandidateRegions -join ', '). Ask for an exception with a support request of the type 'Service and subscription limits'"
+    }
+    if ($unread.Count -gt 0) {
+        Write-Check INFO 'Azure SQL elsewhere' "could not be read for: $($unread -join ', ')"
+    }
+}
+
+Write-Host ''
+Write-Host "Resource providers in $($script:Location)"
 $needed = [ordered]@{
     'Microsoft.App'                 = @('managedEnvironments', 'containerApps', 'jobs')
     'Microsoft.ApiManagement'       = @('service')
@@ -183,13 +289,33 @@ foreach ($namespace in $needed.Keys) {
         continue
     }
 
+    # The providers list a type's regions by their display names. Without one, only the registration is checked.
+    if (-not $displayName) {
+        Write-Check WARN $namespace 'registered; whether it is offered in the region is unknown, because the region could not be found'
+        continue
+    }
     $missing = @($needed[$namespace] | Where-Object {
             $type = $_
             $entry = @($provider.resourceTypes | Where-Object resourceType -eq $type) | Select-Object -First 1
-            -not $entry -or @($entry.locations) -notcontains 'UK South'
+            -not $entry -or @($entry.locations) -notcontains $displayName
         })
-    if ($missing.Count -gt 0) { Write-Check FAIL $namespace "not offered in UK South: $($missing -join ', ')" }
+    if ($missing.Count -gt 0) { Write-Check FAIL $namespace "not offered in $displayName`: $($missing -join ', ')" }
     else { Write-Check PASS $namespace }
+}
+
+Write-Host ''
+Write-Host "AI services SKUs in $($script:Location)"
+foreach ($want in $script:AccountSkus) {
+    $skus = Invoke-Az -AllowFailure -Arguments @('cognitiveservices', 'account', 'list-skus', '--kind', $want.Kind, '--location', $script:Location)
+    if ($null -eq $skus) { Write-Check FAIL "$($want.Name) $($want.Sku)" "the SKUs could not be read, or none are offered in $($script:Location)"; continue }
+    $sku = @($skus | Where-Object { "$($_.name)" -eq $want.Sku -and "$($_.kind)" -eq $want.Kind }) | Select-Object -First 1
+    if (-not $sku) { Write-Check FAIL "$($want.Name) $($want.Sku)" "not offered in $($script:Location)"; continue }
+    $restrictions = @(if ($sku.PSObject.Properties['restrictions']) { @($sku.restrictions) | Where-Object { $_ } })
+    if ($restrictions.Count -gt 0) {
+        $codes = @($restrictions | ForEach-Object { "$($_.reasonCode)" } | Where-Object { $_ } | Sort-Object -Unique) -join ', '
+        Write-Check FAIL "$($want.Name) $($want.Sku)" "restricted for this subscription in $($script:Location)$(if ($codes) { ": $codes" })"
+    }
+    else { Write-Check PASS "$($want.Name) $($want.Sku)" "offered in $($script:Location)" }
 }
 
 Write-Host ''
@@ -211,7 +337,8 @@ foreach ($database in $databases) {
 }
 if ($free -ge 10) { Write-Check FAIL 'Azure SQL free offer' 'all 10 free databases are in use' }
 else { Write-Check PASS 'Azure SQL free offer' "$free of 10 free databases in use elsewhere" }
-Write-Check INFO 'AI Search Free capacity' 'only a deploy can show whether UK South has free capacity at that moment'
+Write-Check INFO 'AI Search Free capacity' "only a deploy can show whether $($script:Location) has free capacity at that moment"
+Write-Check INFO 'Cosmos DB and Container Apps' "not checked: only a deploy can show whether $($script:Location) has room for this subscription"
 
 Write-Host ''
 Write-Host "Models (Global Standard, $script:Location)"
@@ -243,7 +370,9 @@ foreach ($want in @(@{ Name = $ChatModel; Capacity = $ChatCapacity }, @{ Name = 
 Write-Host ''
 Write-Host 'Left from an earlier session'
 $groups = @(Invoke-Az -Arguments @('group', 'list', '--tag', "app=$script:Workload") | Where-Object { (Get-Tag $_ 'env') -ne 'state' })
-if ($groups.Count -gt 0) { Write-Check WARN 'The workload is already deployed' "$($script:CostWarning) Tear it down if this is not the session you meant to continue" }
+$elsewhere = @($groups | Where-Object { $_.PSObject.Properties['location'] -and "$($_.location)" -and "$($_.location)" -ne $script:Location } | ForEach-Object { "$($_.location)" } | Sort-Object -Unique)
+if ($elsewhere.Count -gt 0) { Write-Check FAIL 'The workload is deployed in another region' "it is in $($elsewhere -join ', '), but tenant.local.json names $($script:Location). Tear it down with location set to $($elsewhere -join ', '), then change it" }
+elseif ($groups.Count -gt 0) { Write-Check WARN 'The workload is already deployed' "$(Get-CostWarning) Tear it down if this is not the session you meant to continue" }
 else { Write-Check PASS 'Nothing of the workload is deployed' }
 
 # Only this deployment's exact names block the deploy. The names come from the same hash of the subscription id that

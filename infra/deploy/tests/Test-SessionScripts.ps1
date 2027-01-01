@@ -248,9 +248,11 @@ function global:dotnet {
     "EntraTests:DocumentsOnly:ClientSecret = $($fake.Clients.do.Secret)"
 }
 
-# Entra ID's token endpoint, for the test clients.
+# Entra ID's token endpoint, for the test clients, and Azure's public price list.
+. (Join-Path $PSScriptRoot 'RetailPrices.ps1')
 function global:Invoke-RestMethod {
-    param($Method, $Uri, $Body, $ContentType)
+    param($Method, $Uri, $Body, $ContentType, $TimeoutSec)
+    if (Test-RetailPriceRequest "$Uri") { return Get-RetailPriceAnswer "$Uri" }
     $fake = $global:SessionFake
     $fake.TokenRequests.Add([pscustomobject]@{ Uri = $Uri; Scope = $Body.scope; ClientId = $Body.client_id })
     $client = @($fake.Clients.Values | Where-Object { $_.Id -eq $Body.client_id -and $_.Secret -eq $Body.client_secret }) | Select-Object -First 1
@@ -467,7 +469,8 @@ finally {
     if ($gatewayState.Listener) { $gatewayState.Listener.Stop() }
     $gateway | Remove-Job -Force -ErrorAction SilentlyContinue
     Remove-Item -Recurse -Force $work
-    foreach ($name in 'az', 'terraform', 'dotnet', 'Invoke-RestMethod', 'Start-Sleep') { Remove-Item "Function:\$name" -ErrorAction SilentlyContinue }
+    foreach ($name in 'az', 'terraform', 'dotnet', 'Invoke-RestMethod', 'Start-Sleep', 'Test-RetailPriceRequest', 'Get-RetailPriceAnswer') { Remove-Item "Function:\$name" -ErrorAction SilentlyContinue }
+    foreach ($name in 'RecordedRetailPrices', 'RetailPriceRequests', 'RetailPricesDown') { Remove-Variable $name -Scope Global -ErrorAction SilentlyContinue }
     Remove-Variable SessionFake -Scope Global -ErrorAction SilentlyContinue
     foreach ($name in 'ARM_SUBSCRIPTION_ID', 'ARM_TENANT_ID', 'TF_VAR_subscription_id') { Remove-Item "env:$name" -ErrorAction SilentlyContinue }
 }

@@ -1,6 +1,6 @@
 # Foundry (an Azure AI services account) with the chat and embedding deployments. Global Standard: the account is in
-# UK South, but prompts may be processed in any Azure region (see decision 27). Each deployment's quota, in thousands
-# of tokens a minute, is set low, so that a mistake within a session is cut off by Azure itself.
+# the chosen region, but prompts may be processed in any Azure region (see decision 27). Each deployment's quota, in
+# thousands of tokens a minute, is set low, so that a mistake within a session is cut off by Azure itself.
 terraform {
   required_version = "~> 1.17"
 
